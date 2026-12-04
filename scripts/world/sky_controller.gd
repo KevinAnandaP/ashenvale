@@ -107,7 +107,58 @@ static func apply_to_environment(world_env: WorldEnvironment, cloud_density: flo
 	env.fog_height = -3.0
 	env.fog_height_density = 0.010
 	env.fog_sky_affect = 0.02
+
+	# Apply player's persisted Bloom & Fog sliders immediately!
+	apply_graphics_settings(world_env, 1.0, 0.0, 1.0)
 	return mat
+
+
+## Applies the player's Bloom & Fog slider settings (0.0 = Off .. 1.0 = Full) live to any WorldEnvironment.
+static func apply_graphics_settings(
+	world_env: WorldEnvironment,
+	day_amt: float = 1.0,
+	sunset_amt: float = 0.0,
+	biome_fog_range_mult: float = 1.0
+) -> void:
+	if world_env == null or world_env.environment == null:
+		return
+	var env: Environment = world_env.environment
+	var bloom_s: float = 0.35
+	var fog_s: float = 0.35
+	var sm: Node = world_env.get_node_or_null("/root/SaveManager")
+	if sm != null:
+		var sdict: Dictionary = sm.get("settings") as Dictionary
+		if sdict != null:
+			bloom_s = clampf(float(sdict.get("bloom_strength", 0.35)), 0.0, 1.0)
+			fog_s = clampf(float(sdict.get("fog_strength", 0.35)), 0.0, 1.0)
+
+	# 1. Live Bloom slider (0% = Off, 35% = Subtle Default, 100% = Lush Cinematic Halo)
+	if bloom_s <= 0.005:
+		env.glow_enabled = false
+	else:
+		env.glow_enabled = true
+		env.glow_intensity = lerpf(0.10, 0.78, bloom_s)
+		env.glow_strength = lerpf(0.48, 1.05, bloom_s)
+		env.glow_hdr_threshold = lerpf(1.62, 0.96, bloom_s)
+		var base_bloom: float = lerpf(0.02, 0.28, bloom_s)
+		var evening_boost: float = lerpf(1.0, 1.45, clampf(sunset_amt * 0.7 + (1.0 - day_amt) * 0.45, 0.0, 1.0))
+		env.glow_bloom = base_bloom * evening_boost
+
+	# 2. Live Fog slider (0% = Off, 35% = Crisp Distant Mist, 100% = Dense Atmospheric Haze)
+	if fog_s <= 0.005:
+		env.fog_enabled = false
+	else:
+		env.fog_enabled = true
+		var day_begin: float = lerpf(165.0, 26.0, fog_s)
+		var night_begin: float = lerpf(90.0, 14.0, fog_s)
+		var day_end: float = lerpf(920.0, 220.0, fog_s)
+		var night_end: float = lerpf(560.0, 145.0, fog_s)
+		env.fog_depth_begin = lerpf(night_begin, day_begin, day_amt) * biome_fog_range_mult
+		env.fog_depth_end = lerpf(night_end, day_end, day_amt) * biome_fog_range_mult
+		env.fog_depth_curve = lerpf(2.0, 1.25, fog_s)
+		env.fog_light_energy = lerpf(0.36, 0.62, day_amt) * lerpf(0.75, 1.38, fog_s)
+		env.fog_sun_scatter = lerpf(0.08, 0.20, clampf(day_amt + sunset_amt * 0.5, 0.0, 1.0)) * lerpf(0.6, 2.2, fog_s)
+		env.fog_height_density = lerpf(0.003, 0.032, fog_s)
 
 
 ## Updates DirectionalLight3D orbit + Environment lighting/fog/bloom for time_0_to_1
@@ -143,12 +194,7 @@ static func update_day_night(
 		var base_fog_col: Color = Color(0.08, 0.14, 0.28).lerp(Color(0.62, 0.80, 0.94), day_amt).lerp(Color(0.92, 0.56, 0.32), sunset_amt * 0.72)
 		var lit_biome_fog: Color = biome_fog_color * lerpf(0.32, 0.94, day_amt)
 		env.fog_light_color = base_fog_col.lerp(lit_biome_fog, clampf(biome_fog_weight, 0.0, 0.65))
-		env.fog_light_energy = lerpf(0.42, 0.76, day_amt)
-		env.fog_depth_begin = lerpf(48.0, 96.0, day_amt) * biome_fog_range_mult
-		env.fog_depth_end = lerpf(340.0, 580.0, day_amt) * biome_fog_range_mult
-		env.fog_sun_scatter = lerpf(0.10, 0.28, clampf(day_amt + sunset_amt * 0.5, 0.0, 1.0))
-		# Subtle bloom by day, gently warmer at sunset/night so torches & stars glow cleanly
-		env.glow_bloom = lerpf(0.06, 0.14, clampf(sunset_amt * 0.7 + (1.0 - day_amt) * 0.45, 0.0, 1.0))
+		apply_graphics_settings(world_env, day_amt, sunset_amt, biome_fog_range_mult)
 
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("day_night_mix", clampf(sun_elev, -1.0, 1.0))

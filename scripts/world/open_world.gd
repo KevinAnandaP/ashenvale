@@ -115,6 +115,8 @@ func _ready() -> void:
 
 	_apply_lighting_for_time()
 	_check_player_biome(true)
+	if SaveManager != null and not SaveManager.settings_changed.is_connected(_apply_lighting_for_time):
+		SaveManager.settings_changed.connect(_apply_lighting_for_time)
 
 
 func _unhandled_input(event: InputEvent) -> void:

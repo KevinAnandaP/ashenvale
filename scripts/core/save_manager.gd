@@ -2,6 +2,8 @@ extends Node
 ## Layer-0 autoload: pure JSON persistence for hero save data and audio/camera settings.
 ## Intentionally has ZERO dependencies on other autoloads to prevent circular compile errors.
 
+signal settings_changed()
+
 const SAVE_PATH := "user://ashenvale_save.json"
 const SETTINGS_PATH := "user://ashenvale_settings.json"
 
@@ -21,6 +23,8 @@ var settings: Dictionary = {
 	"mouse_sensitivity": 0.0028,
 	"display_mode": "windowed",
 	"resolution_index": 0,
+	"bloom_strength": 0.35,
+	"fog_strength": 0.35,
 }
 
 
@@ -104,12 +108,17 @@ func delete_save() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 
+func notify_settings_changed() -> void:
+	settings_changed.emit()
+
+
 func save_settings() -> void:
 	var file: FileAccess = FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
 	if file == null:
 		return
 	file.store_string(JSON.stringify(settings, "\t"))
 	file.close()
+	settings_changed.emit()
 
 
 func load_settings() -> void:

@@ -34,6 +34,12 @@ func _process(delta: float) -> void:
 
 func _setup_sky_shader() -> void:
 	_sky_mat = SkyController.apply_to_environment(world_env, 0.58)
+	_refresh_sky_lighting()
+	if SaveManager != null and not SaveManager.settings_changed.is_connected(_refresh_sky_lighting):
+		SaveManager.settings_changed.connect(_refresh_sky_lighting)
+
+
+func _refresh_sky_lighting() -> void:
 	var sun: DirectionalLight3D = get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		SkyController.update_day_night(0.36, sun, world_env, _sky_mat)

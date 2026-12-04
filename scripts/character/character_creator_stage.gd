@@ -79,7 +79,8 @@ func _build_glade_stage() -> void:
 	_place("res://assets/models/nature/Grass_Common_Tall.gltf", Vector3(-1.5, 0.0, -1.6), 0.0, Vector3(1.3, 1.3, 1.3))
 	_place("res://assets/models/nature/Grass_Common_Tall.gltf", Vector3(1.6, 0.0, -1.8), 80.0, Vector3(1.3, 1.3, 1.3))
 	_place("res://assets/models/nature/Mushroom_Common.gltf", Vector3(-1.4, 0.0, 0.1), 25.0, Vector3(1.1, 1.1, 1.1))
-	_place("res://assets/models/props/Torch_Metal.gltf", Vector3(2.0, 0.0, -1.4), 0.0, Vector3(1.0, 1.0, 1.0))
+	_place("res://assets/models/village/Corner_Exterior_Wood.gltf", Vector3(2.0, -0.15, -1.4), 0.0, Vector3(0.85, 0.65, 0.85))
+	_place("res://assets/models/props/Torch_Metal.gltf", Vector3(2.0, 1.48, -1.31), 0.0, Vector3(1.15, 1.15, 1.15))
 
 
 func _place(path: String, pos: Vector3, yaw_deg: float, sc: Vector3) -> Node3D:

@@ -93,8 +93,9 @@ func _build_landscape_landmarks() -> void:
 	var torch_x: float = 1.9
 	var torch_z: float = -2.2
 	var torch_y: float = _terrain.get_height(torch_x, torch_z)
-	_place("res://assets/models/props/Torch_Metal.gltf", Vector3(torch_x, torch_y, torch_z), 0.0, Vector3(1.05, 1.05, 1.05))
-	camp_light.position = Vector3(torch_x, torch_y + 1.9, torch_z)
+	_place("res://assets/models/village/Corner_Exterior_Wood.gltf", Vector3(torch_x, torch_y - 0.15, torch_z), 0.0, Vector3(0.85, 0.65, 0.85))
+	_place("res://assets/models/props/Torch_Metal.gltf", Vector3(torch_x, torch_y + 1.48, torch_z + 0.09), 0.0, Vector3(1.15, 1.15, 1.15))
+	camp_light.position = Vector3(torch_x, torch_y + 2.0, torch_z + 0.42)
 
 	# --- Lush Green Trees (Left & Mid Valley, like Reference Image 3!) ---
 	var green_trees: Array = [

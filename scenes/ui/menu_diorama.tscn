@@ -1,0 +1,57 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/menu_diorama.gd" id="1_diorama"]
+
+[sub_resource type="Environment" id="Environment_menu"]
+background_mode = 1
+background_color = Color(0.55, 0.45, 0.42, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.66, 0.62, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+glow_intensity = 0.45
+glow_bloom = 0.18
+fog_enabled = true
+fog_light_color = Color(0.76, 0.62, 0.48, 1)
+fog_density = 0.016
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_meadow"]
+albedo_color = Color(0.24, 0.39, 0.18, 1)
+roughness = 0.94
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_meadow"]
+material = SubResource("StandardMaterial3D_meadow")
+size = Vector2(90, 90)
+
+[node name="MenuDiorama" type="Node3D"]
+script = ExtResource("1_diorama")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_menu")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 14, 0)
+light_color = Color(1, 0.82, 0.58, 1)
+light_energy = 1.45
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_meadow")
+
+[node name="CampLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 2.0, -1.6)
+light_color = Color(1, 0.64, 0.25, 1)
+light_energy = 2.3
+omni_range = 9.5
+
+[node name="PropsRoot" type="Node3D" parent="."]
+
+[node name="CameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0, -2.0)
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+transform = Transform3D(0.996195, -0.00759612, 0.0868241, 0, 0.996195, 0.0871557, -0.0871557, -0.0868241, 0.992404, 0.2, 2.35, 9.2)
+fov = 52.0
+current = true

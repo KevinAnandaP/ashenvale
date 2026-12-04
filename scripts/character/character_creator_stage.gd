@@ -54,7 +54,7 @@ func preview_action(state_name: String) -> void:
 
 
 func _setup_sky() -> void:
-	var sky_mat: ShaderMaterial = SkyController.apply_to_environment(world_env, 1.25)
+	var sky_mat: ShaderMaterial = SkyController.apply_to_environment(world_env, 0.54)
 	var sun: DirectionalLight3D = get_node_or_null("KeySun") as DirectionalLight3D
 	if sun != null:
 		SkyController.update_day_night(0.38, sun, world_env, sky_mat)

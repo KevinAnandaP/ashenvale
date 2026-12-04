@@ -11,7 +11,7 @@ const CLOUD_02_PATH := "res://assets/shaders/sky/textures/clouds/clouds_02.tres"
 const CLOUD_05_PATH := "res://assets/shaders/sky/textures/clouds/clouds_05.tres"
 
 
-static func apply_to_environment(world_env: WorldEnvironment, cloud_density: float = 1.35) -> ShaderMaterial:
+static func apply_to_environment(world_env: WorldEnvironment, cloud_density: float = 0.60) -> ShaderMaterial:
 	if world_env == null or world_env.environment == null:
 		return null
 	if not ResourceLoader.exists(SKY_SHADER_PATH):
@@ -35,30 +35,30 @@ static func apply_to_environment(world_env: WorldEnvironment, cloud_density: flo
 	mat.set_shader_parameter("use_directional_light", true)
 	mat.set_shader_parameter("horizon_exponent", 2.2)
 
-	# Layered drifting clouds
+	# Layered drifting fluffy clouds (density < 0.7 keeps wide open blue sky so Sun & Moon shine clearly!)
 	if ResourceLoader.exists(CLOUD_01_PATH):
 		mat.set_shader_parameter("cloud_tex_01", load(CLOUD_01_PATH))
 	if ResourceLoader.exists(CLOUD_02_PATH):
 		mat.set_shader_parameter("cloud_tex_02", load(CLOUD_02_PATH))
-	mat.set_shader_parameter("cloud_color", Color(1.0, 0.99, 0.96, 1.0))
-	mat.set_shader_parameter("cloud_tiling", Vector2(1.25, 1.25))
-	mat.set_shader_parameter("wind_speed", Vector2(0.18, 0.09))
-	mat.set_shader_parameter("cloud_density", cloud_density)
-	mat.set_shader_parameter("cloud_depth", 2.2)
-	mat.set_shader_parameter("cloud_shape_exponent", 1.55)
-	mat.set_shader_parameter("cloud_occlude_exponent", 1.2)
+	mat.set_shader_parameter("cloud_color", Color(0.96, 0.97, 0.99, 1.0))
+	mat.set_shader_parameter("cloud_tiling", Vector2(1.15, 1.15))
+	mat.set_shader_parameter("wind_speed", Vector2(0.16, 0.08))
+	mat.set_shader_parameter("cloud_density", clampf(cloud_density, 0.25, 0.72))
+	mat.set_shader_parameter("cloud_depth", 1.8)
+	mat.set_shader_parameter("cloud_shape_exponent", 2.0)
+	mat.set_shader_parameter("cloud_occlude_exponent", 2.6)
 
 	# Starfield noise textures for starry nights
 	mat.set_shader_parameter("night_noise_01", _make_star_noise(101, 0.12))
 	mat.set_shader_parameter("night_noise_02", _make_star_noise(202, 0.04))
 
-	# Sun & Moon discs
-	mat.set_shader_parameter("sun_scale", 0.042)
-	mat.set_shader_parameter("sun_strength", 14.0)
-	mat.set_shader_parameter("sun_color", Color(1.0, 0.93, 0.65, 1.0))
-	mat.set_shader_parameter("moon_scale", 0.028)
-	mat.set_shader_parameter("moon_strength", 10.0)
-	mat.set_shader_parameter("moon_color", Color(0.70, 0.80, 1.0, 1.0))
+	# Crisp visible Sun & Moon discs (bright enough to catch subtle HDR bloom without blowing out sky!)
+	mat.set_shader_parameter("sun_scale", 0.068)
+	mat.set_shader_parameter("sun_strength", 4.5)
+	mat.set_shader_parameter("sun_color", Color(1.0, 0.94, 0.72, 1.0))
+	mat.set_shader_parameter("moon_scale", 0.048)
+	mat.set_shader_parameter("moon_strength", 4.0)
+	mat.set_shader_parameter("moon_color", Color(0.76, 0.86, 1.0, 1.0))
 
 	var sky := Sky.new()
 	sky.sky_material = mat
@@ -67,46 +67,46 @@ static func apply_to_environment(world_env: WorldEnvironment, cloud_density: flo
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.65
+	env.ambient_light_sky_contribution = 0.62
 
-	# Cinematic ACES Tonemapping + Color Grading + Crisp Stylized Screen Bloom + Aerial Depth/Valley Fog
+	# Balanced ACES Tonemapping + Subtle HDR Bloom (ONLY true light sources bloom, never grass/armor/sky!)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 0.96
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.06
-	env.adjustment_saturation = 1.14
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.10
 
-	# Lush stylized Bloom halo on sun horizon, torches, lanterns, fireflies, weapon glints & magic gems
 	env.glow_enabled = true
 	env.glow_normalized = false
-	env.glow_intensity = 0.72
-	env.glow_strength = 0.96
-	env.glow_bloom = 0.24
-	env.glow_hdr_threshold = 0.90
-	env.glow_hdr_scale = 2.0
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_intensity = 0.34
+	env.glow_strength = 0.72
+	env.glow_bloom = 0.07
+	env.glow_hdr_threshold = 1.38
+	env.glow_hdr_scale = 1.6
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.set("glow_levels/1", 0.0)
-	env.set("glow_levels/2", 0.45)
-	env.set("glow_levels/3", 1.0)
-	env.set("glow_levels/4", 0.80)
-	env.set("glow_levels/5", 0.45)
-	env.set("glow_levels/6", 0.18)
+	env.set("glow_levels/2", 0.22)
+	env.set("glow_levels/3", 0.60)
+	env.set("glow_levels/4", 0.35)
+	env.set("glow_levels/5", 0.12)
+	env.set("glow_levels/6", 0.0)
 	env.set("glow_levels/7", 0.0)
 
 	env.ssao_enabled = true
 	env.ssao_radius = 0.85
-	env.ssao_intensity = 1.35
+	env.ssao_intensity = 1.25
 
-	# Stylized Depth + Low-Valley Mist Fog: crystal-clear hero foreground, sun-scattered haze on distant ridges!
+	# Light Stylized Distance Fog: completely crisp near & mid-range, subtle painterly haze on distant ridges!
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 32.0
-	env.fog_depth_end = 280.0
-	env.fog_depth_curve = 1.35
-	env.fog_sun_scatter = 0.55
-	env.fog_height = -1.5
-	env.fog_height_density = 0.035
-	env.fog_sky_affect = 0.12
+	env.fog_depth_begin = 90.0
+	env.fog_depth_end = 560.0
+	env.fog_depth_curve = 1.65
+	env.fog_light_energy = 0.72
+	env.fog_sun_scatter = 0.26
+	env.fog_height = -3.0
+	env.fog_height_density = 0.010
+	env.fog_sky_affect = 0.02
 	return mat
 
 
@@ -131,24 +131,24 @@ static func update_day_night(
 	var sunset_amt: float = clampf(1.0 - absf(sun_elev) * 3.4, 0.0, 1.0)
 	var is_night: bool = sun_elev < -0.08
 
-	sun.light_energy = lerpf(0.22, 1.65, day_amt)
-	var day_sun := Color(1.0, 0.96, 0.84)
-	var sunset_sun := Color(1.0, 0.54, 0.22)
+	sun.light_energy = lerpf(0.24, 1.38, day_amt)
+	var day_sun := Color(1.0, 0.96, 0.86)
+	var sunset_sun := Color(1.0, 0.56, 0.24)
 	var night_moon := Color(0.42, 0.56, 0.88)
 	sun.light_color = night_moon.lerp(day_sun, day_amt).lerp(sunset_sun, sunset_amt * 0.78)
 
 	var env: Environment = world_env.environment
 	if env != null:
-		env.ambient_light_energy = lerpf(0.28, 0.72, day_amt)
-		var base_fog_col: Color = Color(0.08, 0.14, 0.28).lerp(Color(0.66, 0.84, 0.97), day_amt).lerp(Color(0.96, 0.56, 0.30), sunset_amt * 0.78)
-		var lit_biome_fog: Color = biome_fog_color * lerpf(0.32, 1.0, day_amt)
-		env.fog_light_color = base_fog_col.lerp(lit_biome_fog, clampf(biome_fog_weight, 0.0, 0.85))
-		env.fog_light_energy = lerpf(0.58, 1.18, day_amt)
-		env.fog_depth_begin = lerpf(18.0, 34.0, day_amt) * biome_fog_range_mult
-		env.fog_depth_end = lerpf(165.0, 290.0, day_amt) * biome_fog_range_mult
-		env.fog_sun_scatter = lerpf(0.18, 0.58, clampf(day_amt + sunset_amt * 0.65, 0.0, 1.0))
-		# Slightly dreamier bloom at sunset & starry night so torches, fireflies, and horizon glow richly!
-		env.glow_bloom = lerpf(0.22, 0.32, clampf(sunset_amt * 0.8 + (1.0 - day_amt) * 0.45, 0.0, 1.0))
+		env.ambient_light_energy = lerpf(0.28, 0.66, day_amt)
+		var base_fog_col: Color = Color(0.08, 0.14, 0.28).lerp(Color(0.62, 0.80, 0.94), day_amt).lerp(Color(0.92, 0.56, 0.32), sunset_amt * 0.72)
+		var lit_biome_fog: Color = biome_fog_color * lerpf(0.32, 0.94, day_amt)
+		env.fog_light_color = base_fog_col.lerp(lit_biome_fog, clampf(biome_fog_weight, 0.0, 0.65))
+		env.fog_light_energy = lerpf(0.42, 0.76, day_amt)
+		env.fog_depth_begin = lerpf(48.0, 96.0, day_amt) * biome_fog_range_mult
+		env.fog_depth_end = lerpf(340.0, 580.0, day_amt) * biome_fog_range_mult
+		env.fog_sun_scatter = lerpf(0.10, 0.28, clampf(day_amt + sunset_amt * 0.5, 0.0, 1.0))
+		# Subtle bloom by day, gently warmer at sunset/night so torches & stars glow cleanly
+		env.glow_bloom = lerpf(0.06, 0.14, clampf(sunset_amt * 0.7 + (1.0 - day_amt) * 0.45, 0.0, 1.0))
 
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("day_night_mix", clampf(sun_elev, -1.0, 1.0))

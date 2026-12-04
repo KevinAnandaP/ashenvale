@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 
 
 func _setup_sky_shader() -> void:
-	_sky_mat = SkyController.apply_to_environment(world_env, 1.35)
+	_sky_mat = SkyController.apply_to_environment(world_env, 0.58)
 	var sun: DirectionalLight3D = get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		SkyController.update_day_night(0.36, sun, world_env, _sky_mat)

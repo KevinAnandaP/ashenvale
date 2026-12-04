@@ -90,7 +90,7 @@ func _ready() -> void:
 	_foliage_shader = load(FOLIAGE_SHADER_PATH) as Shader if ResourceLoader.exists(FOLIAGE_SHADER_PATH) else null
 	_desert_rock_tex = load(DESERT_ROCK_TEX_PATH) as Texture2D if ResourceLoader.exists(DESERT_ROCK_TEX_PATH) else null
 
-	_sky_mat = SkyController.apply_to_environment(world_env, 1.38)
+	_sky_mat = SkyController.apply_to_environment(world_env, 0.60)
 	_init_open_world_terrain()
 
 	# Build center 3x3 chunks immediately so spawn ground & outpost sightlines are solid on frame 1!
@@ -131,22 +131,22 @@ func advance_time_of_day(step: float = 0.14) -> void:
 
 
 func _process(delta: float) -> void:
-	# Smoothly adapt stylized fog tint & depth range to the current biome
-	var target_fog_col := Color(0.64, 0.84, 0.96)
-	var target_fog_w: float = 0.22
+	# Smoothly adapt subtle stylized distance fog tint & range to the current biome
+	var target_fog_col := Color(0.62, 0.82, 0.94)
+	var target_fog_w: float = 0.15
 	var target_range: float = 1.0
 	if _current_biome == "Amber Autumn Ridge":
-		target_fog_col = Color(0.94, 0.78, 0.56)
-		target_fog_w = 0.52
-		target_range = 0.94
+		target_fog_col = Color(0.90, 0.76, 0.56)
+		target_fog_w = 0.32
+		target_range = 0.95
 	elif _current_biome == "Sunbleached Badlands":
-		target_fog_col = Color(0.96, 0.84, 0.64)
-		target_fog_w = 0.60
-		target_range = 0.90
+		target_fog_col = Color(0.92, 0.81, 0.64)
+		target_fog_w = 0.38
+		target_range = 0.92
 	elif _current_biome == "Shadowed Twisted Grove":
-		target_fog_col = Color(0.36, 0.26, 0.54)
-		target_fog_w = 0.78
-		target_range = 0.58
+		target_fog_col = Color(0.36, 0.28, 0.52)
+		target_fog_w = 0.55
+		target_range = 0.68
 	var fog_blend: float = clampf(delta * 1.4, 0.0, 1.0)
 	_fog_biome_color = _fog_biome_color.lerp(target_fog_col, fog_blend)
 	_fog_biome_weight = lerpf(_fog_biome_weight, target_fog_w, fog_blend)

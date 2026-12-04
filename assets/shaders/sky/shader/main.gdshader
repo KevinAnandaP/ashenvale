@@ -44,15 +44,15 @@ float plane_intersection(vec3 origin, vec3 normal, vec3 ray_start, vec3 ray_dir)
 
 float get_cloud_height(sampler2D tex, vec2 uv) {
 	float height = texture(tex, uv).r;
-	height = clamp((height - (1.0 - cloud_density)) / (cloud_density), 0.0, 1.0);
+	height = clamp((height - (1.0 - cloud_density)) / max(cloud_density, 0.001), 0.0, 1.0);
 	return pow(height, cloud_shape_exponent);
 }
 
 void sky() {
 	float t = plane_intersection(vec3(0.0, 1.0, 0.0), vec3(0.0, -1.0, 0.0), vec3(0.0), EYEDIR);
-	
+
 	float blend = day_night_mix;
-	if(use_directional_light){
+	if (use_directional_light) {
 		blend = LIGHT0_DIRECTION.y;
 	}
 
@@ -61,55 +61,79 @@ void sky() {
 	vec3 sky_color = vec3(0.0);
 
 	float cloud_value = 0.0;
-	if(t >= 0.0){
+	float cloud_lit = 1.0;
+	if (t >= 0.0) {
 		vec3 wind = vec3(wind_speed.x, 0.0, wind_speed.y) * TIME * 0.1;
 		vec3 tiling = vec3(cloud_tiling.x, 1.0, cloud_tiling.y) * 0.2;
 		vec3 cloud_pos1 = EYEDIR * t * tiling + wind;
-		vec3 cloud_pos2 = EYEDIR * t * tiling + (wind*0.5);
+		vec3 cloud_pos2 = EYEDIR * t * tiling + (wind * 0.5);
 
 		float height1 = get_cloud_height(cloud_tex_01, cloud_pos1.xz);
 		float height2 = get_cloud_height(cloud_tex_02, cloud_pos2.xz);
 		cloud_pos1 += EYEDIR * height1 * cloud_depth * 0.1;
 		cloud_pos2 += EYEDIR * height2 * cloud_depth * 0.1;
-		height1 = get_cloud_height(cloud_tex_01,cloud_pos1.xz);
-		height2 = get_cloud_height(cloud_tex_02,cloud_pos2.xz);
+		height1 = get_cloud_height(cloud_tex_01, cloud_pos1.xz);
+		height2 = get_cloud_height(cloud_tex_02, cloud_pos2.xz);
 		cloud_value = min(height1, height1 * height2);
+
+		// Directional cloud self-shadowing toward the sun/moon for volumetric Ghibli puff depth!
+		vec2 light_step = normalize(LIGHT0_DIRECTION.xz + vec2(0.0001)) * 0.045;
+		float h_toward_sun = get_cloud_height(cloud_tex_01, cloud_pos1.xz + light_step);
+		cloud_lit = clamp(1.0 - (h_toward_sun - height1) * 1.65, 0.42, 1.18);
 
 		cloud_value *= smoothstep(0.0, 0.2, EYEDIR.y);
 	}
 
-	float sun_distance = clamp(1.0 - distance(EYEDIR, LIGHT0_DIRECTION) - pow(cloud_value,cloud_occlude_exponent),0.0,1.0);
+	float sun_dot = clamp(dot(EYEDIR, LIGHT0_DIRECTION), 0.0, 1.0);
+	float sun_distance = clamp(1.0 - distance(EYEDIR, LIGHT0_DIRECTION) - pow(cloud_value, cloud_occlude_exponent), 0.0, 1.0);
 	float sun_disc = clamp(smoothstep(1.0 - sun_scale, 1.0, sun_distance), 0.0, 1.0);
-	float sun_glow = clamp(0.0, 1.0, (pow(sun_distance, 4.0)*0.07));
+	float sun_corona = pow(sun_dot, 18.0) * 0.32 * (1.0 - cloud_value * 0.7);
+	float sun_glow = clamp(pow(sun_distance, 4.0) * 0.08 + sun_corona * 0.12, 0.0, 1.0);
 	vec3 sun = mix(vec3(0.0), sun_color.rgb * sun_strength, max(sun_disc, sun_glow));
-	
-	float moon_distance = clamp(1.0 - distance(EYEDIR, -LIGHT0_DIRECTION) - pow(cloud_value,cloud_occlude_exponent * 2.0),0.0,1.0);
+
+	float moon_dot = clamp(dot(EYEDIR, -LIGHT0_DIRECTION), 0.0, 1.0);
+	float moon_distance = clamp(1.0 - distance(EYEDIR, -LIGHT0_DIRECTION) - pow(cloud_value, cloud_occlude_exponent * 2.0), 0.0, 1.0);
 	float moon_disc = clamp(smoothstep(1.0 - moon_scale, 1.0, moon_distance), 0.0, 1.0);
-	float moon_glow = clamp(0.0, 1.0, (pow(moon_distance, 8.0)*0.07));
+	float moon_halo = pow(moon_dot, 24.0) * 0.22 * (1.0 - cloud_value * 0.7);
+	float moon_glow = clamp(pow(moon_distance, 8.0) * 0.07 + moon_halo * 0.14, 0.0, 1.0);
 	vec3 moon = mix(vec3(0.0), moon_color.rgb * moon_strength, max(moon_disc, moon_glow));
 
-	float night_noise = texture(night_noise_02, (EYEDIR / ((1.0 - abs(t) * 0.05))).xz).r;
-	float stars = smoothstep(0.9, .95, texture(night_noise_01, (EYEDIR / ((1.0 - abs(t) * 0.05))).xz).r);
-	float night_blend = clamp(0.0,1.0,0.0 - blend);
-	stars = clamp(clamp((stars - cloud_value * 2.0), 0.0, 1.0) * night_blend, 0.0, 1.0) + (night_noise*0.01);
+	// Twinkling procedural night starfield
+	vec2 star_uv = (EYEDIR / ((1.0 - abs(t) * 0.05))).xz;
+	float night_noise = texture(night_noise_02, star_uv).r;
+	float star_raw = texture(night_noise_01, star_uv).r;
+	float star_twinkle = 0.72 + 0.28 * sin(TIME * 2.4 + star_raw * 62.83 + night_noise * 18.0);
+	float stars = smoothstep(0.89, 0.95, star_raw) * star_twinkle;
+	float night_blend = clamp(0.0 - blend, 0.0, 1.0);
+	stars = clamp(clamp((stars - cloud_value * 2.2), 0.0, 1.0) * night_blend, 0.0, 1.0) + (night_noise * 0.008 * night_blend);
 
-	horizon_color = mix(horizon_sunset, horizon_day, clamp(blend,0.0,1.0)).rgb;
-	horizon_color = mix(horizon_night.rgb, horizon_color, pow(clamp(1.0+blend,0.0,1.0), 4.0)).rgb;
+	horizon_color = mix(horizon_sunset, horizon_day, clamp(blend, 0.0, 1.0)).rgb;
+	horizon_color = mix(horizon_night.rgb, horizon_color, pow(clamp(1.0 + blend, 0.0, 1.0), 4.0)).rgb;
 
 	vec3 sky_night_mix = sky_night.rgb * (night_noise * 0.5 + 0.5);
-	sky_color = mix(sky_sunset, sky_day, clamp(blend,0.0,1.0)).rgb;
-	sky_color = mix(sky_night_mix, sky_color, clamp(pow(1.0+blend, 4.0),0.0,1.0)).rgb;
+	sky_color = mix(sky_sunset, sky_day, clamp(blend, 0.0, 1.0)).rgb;
+	sky_color = mix(sky_night_mix, sky_color, clamp(pow(1.0 + blend, 4.0), 0.0, 1.0)).rgb;
 
 	sky = mix(sky_color, horizon_color, pow(1.0 - abs(EYEDIR.y), horizon_exponent));
-	sky = mix(sky, cloud_color.rgb * 1.0, pow(cloud_value, 0.8));
 
+	// Subtle Mie atmospheric forward-scatter warmth toward the sun near sunrise/sunset (zero at night!)
+	float sunset_band = clamp(1.0 - abs(blend) * 2.6, 0.0, 1.0);
+	float sun_scatter_vis = clamp(blend + 0.22, 0.0, 1.0);
+	sky += sun_color.rgb * pow(sun_dot, 5.0) * (0.10 + sunset_band * 0.26) * sun_scatter_vis * clamp(EYEDIR.y + 0.35, 0.0, 1.0);
 
-	sky += stars * 1.0;
+	// Painterly shaded clouds with warm silver-lining near the sun!
+	vec3 cloud_shadow_tint = mix(sky_color * 0.75, horizon_color * 0.85, 0.55);
+	vec3 shaded_cloud = mix(cloud_shadow_tint, cloud_color.rgb, clamp(cloud_lit, 0.0, 1.0));
+	float silver_lining = pow(sun_dot, 8.0) * smoothstep(0.05, 0.45, cloud_value) * (1.0 - smoothstep(0.45, 0.92, cloud_value)) * clamp(blend + 0.35, 0.0, 1.0);
+	shaded_cloud += sun_color.rgb * silver_lining * 0.42;
+	sky = mix(sky, shaded_cloud, pow(cloud_value, 0.8));
+
+	sky += stars * 1.15;
 
 	sky = mix(sky, mix(sky_color * 0.5, horizon_color, EYEDIR.y + 1.0).rgb, clamp(pow(1.0 - EYEDIR.y, 2.0), 0.0, 1.0));
-	if(use_directional_light) {
-		sky += sun * clamp(pow(EYEDIR.y + 1.0, 16.0),0.0,1.0);
-		sky += moon * clamp(pow(EYEDIR.y + 1.0, 16.0),0.0,1.0);
+	if (use_directional_light) {
+		sky += sun * clamp(pow(EYEDIR.y + 1.0, 16.0), 0.0, 1.0);
+		sky += moon * clamp(pow(EYEDIR.y + 1.0, 16.0), 0.0, 1.0);
 	}
 
 	COLOR = sky;

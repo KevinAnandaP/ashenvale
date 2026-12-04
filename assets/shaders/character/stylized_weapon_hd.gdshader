@@ -42,10 +42,11 @@ float noise3d(vec3 p) {
 }
 
 float fbm_metal(vec3 p) {
+	// Brushed forged steel sheen elongated softly along blade axis + fine hammered micro-pitting
 	float v = 0.0;
-	v += 0.55 * noise3d(p * 18.0);
-	v += 0.30 * noise3d(p * 42.0);
-	v += 0.15 * noise3d(p * 86.0);
+	v += 0.45 * noise3d(vec3(p.x * 24.0, p.y * 10.0, p.z * 24.0));
+	v += 0.35 * noise3d(p * 44.0);
+	v += 0.20 * noise3d(p * 92.0);
 	return v;
 }
 
@@ -123,6 +124,7 @@ void fragment() {
 	ROUGHNESS = rough_val;
 	SPECULAR = mix(0.48, 0.78, clamp(is_steel + is_gold + is_gem, 0.0, 1.0));
 
-	// Only genuine enchanted crystals/gems emit faint glow in darkness (steel & gold reflect real lights only!)
-	EMISSION = base_col * base_col * is_gem * gem_emission_strength;
+	// Only genuine enchanted crystals/gems emit a gentle living arcane pulse in darkness!
+	float gem_pulse = 0.85 + 0.15 * sin(TIME * 2.6 + v_local_pos.y * 5.0);
+	EMISSION = base_col * base_col * is_gem * gem_emission_strength * gem_pulse;
 }

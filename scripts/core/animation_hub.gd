@@ -8,6 +8,7 @@ const UAL2_PATH := "res://assets/models/animations/UAL2_Standard.glb"
 const LOOPING_ANIMS: PackedStringArray = [
 	"Idle_Loop",
 	"Sword_Idle",
+	"Sword_Block",
 	"Idle_Shield_Loop",
 	"Walk_Loop",
 	"Walk_Formal_Loop",

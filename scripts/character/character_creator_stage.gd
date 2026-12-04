@@ -46,12 +46,10 @@ func update_hero(profile: Dictionary, weapon_id: String, offhand_id: String) -> 
 
 
 func preview_locomotion(speed: float) -> void:
-	hero_rig.travel("Locomotion")
 	hero_rig.set_locomotion_speed(speed)
 
 
 func preview_action(state_name: String) -> void:
-	hero_rig.set_locomotion_speed(0.0)
 	hero_rig.play_action(state_name)
 
 

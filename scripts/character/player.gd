@@ -543,9 +543,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _is_paused:
 					set_paused(false)
 				return
-			elif jb.button_index == JOY_BUTTON_DPAD_DOWN and _is_loadout_open:
-				set_loadout_open(false)
-				return
 
 	if event is InputEventKey:
 		var mk: InputEventKey = event as InputEventKey
@@ -581,6 +578,34 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				elif jb.button_index == JOY_BUTTON_DPAD_UP:
 					toggle_torch()
+					return
+				elif jb.button_index == JOY_BUTTON_DPAD_LEFT:
+					var next_sheath: bool = not hero_rig.is_weapons_sheathed()
+					hero_rig.set_weapons_sheathed(next_sheath)
+					_emit_attuned_skills_state()
+					var am_s: Node = _am()
+					if am_s != null:
+						am_s.call("play_sfx", "dodge", -9.0)
+					var gm_s: Node = _gm()
+					if gm_s != null:
+						gm_s.call("notify", "Weapons sheathed on back." if next_sheath else "Weapons drawn!")
+					return
+				elif jb.button_index == JOY_BUTTON_DPAD_RIGHT:
+					var ow: Node = get_tree().get_first_node_in_group("open_world")
+					if ow != null and ow.has_method("advance_time_of_day"):
+						ow.call("advance_time_of_day", 0.14)
+					return
+				elif jb.button_index == JOY_BUTTON_DPAD_DOWN:
+					# Cycle 3rd-person camera zoom distance cleanly on Xbox (Close / Standard / Wide)!
+					if _target_spring_len < 4.2:
+						_target_spring_len = 5.0
+					elif _target_spring_len < 6.0:
+						_target_spring_len = 6.8
+					else:
+						_target_spring_len = 3.5
+					var am_z: Node = _am()
+					if am_z != null:
+						am_z.call("play_ui", "cursor", -9.0)
 					return
 			match jb.button_index:
 				JOY_BUTTON_RIGHT_SHOULDER:

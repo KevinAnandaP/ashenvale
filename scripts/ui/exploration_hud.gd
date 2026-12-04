@@ -67,6 +67,7 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 
 @onready var map_overlay: ColorRect = $Root/MapOverlay
 @onready var map_panel: PanelContainer = $Root/MapOverlay/Margin/MapPanel
+@onready var map_hint_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/TopBar/HintLbl
 @onready var close_map_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/TopBar/CloseMapBtn
 @onready var full_map_canvas: WorldMapCanvas = $Root/MapOverlay/Margin/MapPanel/VBox/Body/MapFrame/FullMapCanvas
 @onready var hero_loc_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/HeroLocLbl
@@ -409,17 +410,41 @@ func _process(delta: float) -> void:
 		var pos: Vector3 = _player.global_position
 		var cam_yaw: float = _player.get_camera_yaw()
 		var face_yaw: float = _player.get_facing_yaw()
+		var map_tag: String = "[Back]" if _using_gamepad else "[M]"
 
 		if _has_waypoint:
 			var wp_dist: int = int(round(Vector2(pos.x, pos.z).distance_to(_waypoint_pos)))
 			compass_lbl.text = "%s | %d, %d | WP %dm" % [dir_str, int(round(pos.x)), int(round(pos.z)), wp_dist]
-			minimap_footer.text = "WP: %dm  [M]" % wp_dist
+			minimap_footer.text = "WP: %dm  %s" % [wp_dist, map_tag]
 		else:
 			compass_lbl.text = "%s  |  %d, %d" % [dir_str, int(round(pos.x)), int(round(pos.z))]
-			minimap_footer.text = "[M] World Map"
+			minimap_footer.text = "%s World Map" % map_tag
 
 		minimap_canvas.update_player(pos, face_yaw, cam_yaw)
 		if map_overlay.visible:
+			var pads: Array[int] = Input.get_connected_joypads()
+			if not pads.is_empty():
+				var dev: int = pads[0]
+				var ls := Vector2(Input.get_joy_axis(dev, JOY_AXIS_LEFT_X), Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y))
+				if ls.length() > 0.18:
+					if not _using_gamepad:
+						_on_input_mode_changed(true)
+					var norm_ls: float = clampf((ls.length() - 0.18) / 0.82, 0.0, 1.0)
+					full_map_canvas.move_pad_cursor(ls.normalized() * (norm_ls * norm_ls), delta)
+				var ry: float = Input.get_joy_axis(dev, JOY_AXIS_RIGHT_Y)
+				var rt: float = Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT)
+				var lt: float = Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT)
+				var z_delta: float = 0.0
+				if absf(ry) > 0.20:
+					z_delta -= ry * 2.1
+				if rt > 0.25:
+					z_delta += rt * 2.2
+				if lt > 0.25:
+					z_delta -= lt * 2.2
+				if absf(z_delta) > 0.05:
+					if not _using_gamepad:
+						_on_input_mode_changed(true)
+					full_map_canvas.adjust_zoom(z_delta * delta)
 			full_map_canvas.update_player(pos, face_yaw, cam_yaw)
 			hero_loc_lbl.text = "%s\nCoords: %d, %d" % [_current_biome_name, int(round(pos.x)), int(round(pos.z))]
 			zoom_lbl.text = "%d%%" % int(round(full_map_canvas.get_zoom() * 100.0))
@@ -428,6 +453,101 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
 			toast_lbl.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	# Intercept Xbox Controller & Esc inputs for Full World Map, Settings sub-menu, Loadout LB/RB, & focus recovery!
+	if pause_overlay.visible and settings_margin.visible and event.is_action_pressed("pause"):
+		_on_close_settings()
+		get_viewport().set_input_as_handled()
+		return
+
+	if map_overlay.visible:
+		if event is InputEventJoypadMotion:
+			var jm: InputEventJoypadMotion = event as InputEventJoypadMotion
+			if absf(jm.axis_value) > 0.25 and not _using_gamepad:
+				_on_input_mode_changed(true)
+			# Swallow stick/trigger motion so Godot GUI focus never grabs Sidebar buttons while panning/zooming!
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton:
+			var mjb: InputEventJoypadButton = event as InputEventJoypadButton
+			if mjb.pressed:
+				if not _using_gamepad:
+					_on_input_mode_changed(true)
+				match mjb.button_index:
+					JOY_BUTTON_A:
+						full_map_canvas.place_waypoint_at_cursor()
+					JOY_BUTTON_X:
+						full_map_canvas.clear_waypoint()
+					JOY_BUTTON_Y:
+						_on_center_hero()
+						AudioManager.play_ui("select", -7.0)
+					JOY_BUTTON_RIGHT_STICK:
+						_on_reset_map_view()
+						AudioManager.play_ui("select", -7.0)
+					JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_RIGHT_SHOULDER:
+						full_map_canvas.cycle_landmark(1)
+						AudioManager.play_ui("cursor", -8.0)
+					JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_LEFT_SHOULDER:
+						full_map_canvas.cycle_landmark(-1)
+						AudioManager.play_ui("cursor", -8.0)
+					JOY_BUTTON_DPAD_UP:
+						_on_zoom_in()
+						AudioManager.play_ui("cursor", -9.0)
+					JOY_BUTTON_DPAD_DOWN:
+						_on_zoom_out()
+						AudioManager.play_ui("cursor", -9.0)
+					JOY_BUTTON_B, JOY_BUTTON_BACK, JOY_BUTTON_START:
+						_on_close_map_btn()
+			# Swallow all joypad button press & release events while World Map is open!
+			get_viewport().set_input_as_handled()
+			return
+
+	if not (event is InputEventJoypadButton):
+		if event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.35:
+			_ensure_overlay_focus()
+		return
+	var jb: InputEventJoypadButton = event as InputEventJoypadButton
+	if not jb.pressed:
+		return
+
+	if pause_overlay.visible and settings_margin.visible:
+		if jb.button_index == JOY_BUTTON_B or jb.button_index == JOY_BUTTON_START:
+			_on_close_settings()
+			get_viewport().set_input_as_handled()
+			return
+		_ensure_overlay_focus()
+		return
+
+	if loadout_overlay.visible:
+		if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			_select_loadout_slot((_selected_loadout_slot + 3) % 4)
+			get_viewport().set_input_as_handled()
+			return
+		elif jb.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			_select_loadout_slot((_selected_loadout_slot + 1) % 4)
+			get_viewport().set_input_as_handled()
+			return
+		_ensure_overlay_focus()
+		return
+
+	if pause_overlay.visible or death_overlay.visible:
+		_ensure_overlay_focus()
+
+
+func _ensure_overlay_focus() -> void:
+	if get_viewport().gui_get_focus_owner() != null:
+		return
+	if death_overlay.visible:
+		respawn_btn.grab_focus()
+	elif loadout_overlay.visible:
+		pick_slot_0.grab_focus()
+	elif pause_overlay.visible:
+		if settings_margin.visible:
+			render_dist_slider.grab_focus()
+		else:
+			resume_btn.grab_focus()
 
 
 func _heading_to_cardinal(deg: float) -> String:
@@ -479,11 +599,15 @@ func _on_biome_changed(b_name: String, b_sub: String) -> void:
 
 
 func _on_time_updated(label: String, is_night: bool) -> void:
-	time_lbl.text = label + ("  [L: Light Torch]" if is_night else "  [N: Advance Time]")
+	if _using_gamepad:
+		time_lbl.text = label + ("  [LT+↑: Torch]" if is_night else "  [LT+→: Time]")
+	else:
+		time_lbl.text = label + ("  [L: Light Torch]" if is_night else "  [N: Advance Time]")
 
 
 func _on_torch_changed(enabled: bool) -> void:
-	torch_btn.text = "Stow Torch [L]" if enabled else "Light Torch [L]"
+	var tag: String = "[LT+↑]" if _using_gamepad else "[L]"
+	torch_btn.text = ("Stow Torch " if enabled else "Light Torch ") + tag
 
 
 func _show_toast(text: String) -> void:
@@ -514,8 +638,7 @@ func _on_loadout_toggled(open: bool) -> void:
 	loadout_overlay.visible = open
 	crosshair_dot.visible = not open and not pause_overlay.visible and not map_overlay.visible
 	if open:
-		_rebuild_loadout_lists()
-		pick_slot_0.grab_focus()
+		_rebuild_loadout_lists("", _selected_loadout_slot)
 	AudioManager.play_ui("popup_open" if open else "popup_close", -6.0)
 
 
@@ -526,14 +649,12 @@ func _on_close_loadout_btn() -> void:
 
 func _on_loadout_changed() -> void:
 	_refresh_attuned_slots()
-	if loadout_overlay.visible:
-		_rebuild_loadout_lists()
 
 
 func _select_loadout_slot(slot_idx: int) -> void:
 	_selected_loadout_slot = clampi(slot_idx, 0, 3)
 	AudioManager.play_ui("select", -7.0)
-	_rebuild_loadout_lists()
+	_rebuild_loadout_lists("", _selected_loadout_slot)
 	var sid: String = GameManager.get_equipped_skill_id(_selected_loadout_slot)
 	_show_skill_description(sid)
 
@@ -553,7 +674,7 @@ func _show_skill_description(sid: String) -> void:
 	]
 
 
-func _rebuild_loadout_lists() -> void:
+func _rebuild_loadout_lists(focus_skill_id: String = "", focus_slot: int = -1) -> void:
 	var slot_btns: Array[Button] = [pick_slot_0, pick_slot_1, pick_slot_2, pick_slot_3]
 	var kb_tags: PackedStringArray = ["[1]", "[2]", "[3]", "[4]"]
 	var pad_tags: PackedStringArray = ["LT+X", "LT+Y", "LT+B", "LT+A"]
@@ -570,6 +691,7 @@ func _rebuild_loadout_lists() -> void:
 	for child in spell_skill_list.get_children():
 		child.queue_free()
 
+	var focus_target: Control = null
 	for sid in GameManager.COMBAT_SKILL_ORDER:
 		var sdata: Dictionary = GameManager.get_skill_data(sid)
 		var btn := Button.new()
@@ -587,6 +709,8 @@ func _rebuild_loadout_lists() -> void:
 		btn.mouse_entered.connect(func(): _show_skill_description(sid))
 		btn.focus_entered.connect(func(): _show_skill_description(sid))
 		combat_skill_list.add_child(btn)
+		if sid == focus_skill_id:
+			focus_target = btn
 
 	for sid in GameManager.SPELL_SKILL_ORDER:
 		var sdata: Dictionary = GameManager.get_skill_data(sid)
@@ -605,9 +729,16 @@ func _rebuild_loadout_lists() -> void:
 		btn.mouse_entered.connect(func(): _show_skill_description(sid))
 		btn.focus_entered.connect(func(): _show_skill_description(sid))
 		spell_skill_list.add_child(btn)
+		if sid == focus_skill_id:
+			focus_target = btn
 
 	UIThemeFactory.bind_button_sfx(loadout_panel)
 	_show_skill_description(GameManager.get_equipped_skill_id(_selected_loadout_slot))
+	if loadout_overlay.visible:
+		if focus_target != null:
+			focus_target.call_deferred("grab_focus")
+		elif focus_slot >= 0 and focus_slot < slot_btns.size():
+			slot_btns[focus_slot].call_deferred("grab_focus")
 
 
 func _on_pick_combat_skill(sid: String) -> void:
@@ -615,6 +746,7 @@ func _on_pick_combat_skill(sid: String) -> void:
 	_selected_loadout_slot = target_slot
 	GameManager.set_combat_skill(target_slot, sid)
 	AudioManager.play_ui("select", -5.0)
+	_rebuild_loadout_lists(sid, -1)
 
 
 func _on_pick_spell_skill(sid: String) -> void:
@@ -622,6 +754,7 @@ func _on_pick_spell_skill(sid: String) -> void:
 	_selected_loadout_slot = target_slot + 2
 	GameManager.set_spell_skill(target_slot, sid)
 	AudioManager.play_ui("select", -5.0)
+	_rebuild_loadout_lists(sid, -1)
 
 
 func _on_open_settings() -> void:
@@ -630,6 +763,7 @@ func _on_open_settings() -> void:
 	settings_margin.visible = true
 	# Keep overlay super light while in Settings so you see live Bloom & Fog changes in the world!
 	pause_overlay.color = Color(0.03, 0.04, 0.06, 0.14)
+	render_dist_slider.grab_focus()
 	AudioManager.play_ui("popup_open", -6.0)
 
 
@@ -638,6 +772,7 @@ func _on_close_settings() -> void:
 	settings_margin.visible = false
 	pause_center.visible = true
 	pause_overlay.color = Color(0.03, 0.04, 0.06, 0.65)
+	settings_btn.grab_focus()
 	AudioManager.play_ui("popup_close", -6.0)
 
 
@@ -776,10 +911,14 @@ func _on_return_menu() -> void:
 
 func _on_map_toggled(is_open: bool) -> void:
 	map_overlay.visible = is_open
-	crosshair_dot.visible = not is_open and not pause_overlay.visible
+	crosshair_dot.visible = not is_open and not pause_overlay.visible and not loadout_overlay.visible
 	AudioManager.play_ui("popup_open" if is_open else "popup_close", -6.0)
 	if is_open and _player != null:
 		full_map_canvas.update_player(_player.global_position, _player.get_facing_yaw(), _player.get_camera_yaw())
+		if _using_gamepad or not Input.get_connected_joypads().is_empty():
+			# Release focus from Sidebar buttons so Left Stick, D-Pad & A/X/Y/B drive the Map directly!
+			get_viewport().gui_release_focus()
+			full_map_canvas.activate_gamepad_cursor(true)
 		hero_loc_lbl.text = "%s\nCoords: %d, %d" % [
 			_current_biome_name,
 			int(round(_player.global_position.x)),
@@ -987,6 +1126,12 @@ func _refresh_input_glyphs() -> void:
 		weapon_swap_tag.text = "[D-Pad →]"
 		loadout_btn.text = "Skill Loadout [D-Pad ↓]"
 		close_loadout_btn.text = "Close [B]"
+		close_map_btn.text = "Close [B]"
+		center_hero_btn.text = "Center on Hero [Y]"
+		clear_wp_btn.text = "Clear Waypoint [X]"
+		reset_view_btn.text = "Show Full World [R3]"
+		map_hint_lbl.text = "LS: Cursor  |  RS / LT-RT: Zoom  |  A: Waypoint  |  X: Clear  |  D-Pad: Landmarks  |  B: Close"
+		time_btn.text = "Advance Time [LT+→]"
 		controls_lbl.text = "LS/RS: Move/Cam | B: Roll/Sprint | R3: Lock | Y: Use | D-Pad ↓: Loadout\nX/RB: Light | Y/RT: Heavy | LB: Guard/Parry | LT+XYBA: Skills | D-Pad ↑: Flask"
 	else:
 		slot_lmb_key.text = "LMB"
@@ -997,7 +1142,15 @@ func _refresh_input_glyphs() -> void:
 		weapon_swap_tag.text = "[Tab]"
 		loadout_btn.text = "Skill Loadout [K]"
 		close_loadout_btn.text = "Close [K]"
+		close_map_btn.text = "Close [M]"
+		center_hero_btn.text = "Center on Hero"
+		clear_wp_btn.text = "Clear Waypoint"
+		reset_view_btn.text = "Show Full World"
+		map_hint_lbl.text = "Drag: Pan  |  Scroll: Zoom  |  Left-Click: Waypoint  |  Right-Click: Clear"
+		time_btn.text = "Advance Time [N]"
 		controls_lbl.text = "WASD: Move | Q: Roll | G/MMB: Lock | E: Use | K: Loadout\nLMB/RMB: Atk | V: Guard | B: Parry | 1-4: Skills | F: Flask"
+	if _player != null:
+		_on_torch_changed(_player.is_torch_enabled())
 	_refresh_attuned_slots()
 
 

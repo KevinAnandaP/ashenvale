@@ -10,6 +10,7 @@ const CLASS_IDS: Array[String] = ["vanguard", "ranger", "arcanist", "warden"]
 
 @onready var stage_viewport: SubViewportContainer = $StageViewport
 @onready var stage: Node3D = $StageViewport/SubViewport/CharacterCreatorStage
+@onready var drag_hint_lbl: Label = $Margin/DragHint
 
 @onready var name_edit: LineEdit = $Margin/MainSplit/LeftPanel/Box/NameRow/NameEdit
 @onready var body_btn: Button = $Margin/MainSplit/LeftPanel/Box/BodyRow/BodyBtn
@@ -100,9 +101,87 @@ func _ready() -> void:
 
 	UIThemeFactory.bind_button_sfx(self)
 	_refresh_all()
+	body_btn.grab_focus()
+	if not Input.get_connected_joypads().is_empty():
+		_set_pad_hint(true)
+
+
+func _set_pad_hint(using_pad: bool) -> void:
+	if drag_hint_lbl == null:
+		return
+	if using_pad:
+		drag_hint_lbl.text = "\n\nRS: Rotate  |  LB/RB: Class  |  Y: Random  |  X: Swing  |  R3: Zoom  |  Start: Begin  |  B: Back"
+	else:
+		drag_hint_lbl.text = "\n\nDrag hero to rotate 360°"
+
+
+func _process(delta: float) -> void:
+	var pads: Array[int] = Input.get_connected_joypads()
+	if not pads.is_empty():
+		var rx: float = Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X)
+		if absf(rx) > 0.18:
+			_set_pad_hint(true)
+			stage.call("rotate_hero", rx * 2.8 * delta)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event as InputEventJoypadButton
+		_set_pad_hint(true)
+		if not jb.pressed:
+			return
+		if get_viewport().gui_get_focus_owner() == null:
+			body_btn.grab_focus()
+		match jb.button_index:
+			JOY_BUTTON_START:
+				_on_begin_adventure()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_B:
+				if name_edit.has_focus():
+					body_btn.grab_focus()
+				else:
+					_on_back()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_Y:
+				_on_randomize()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_X:
+				AudioManager.play_sfx("sword_swing")
+				stage.call("preview_action", "Attack_A")
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_LEFT_SHOULDER:
+				_class_idx = (_class_idx - 1 + CLASS_IDS.size()) % CLASS_IDS.size()
+				var cid: String = CLASS_IDS[_class_idx]
+				_profile["hero_class"] = cid
+				var cls: Dictionary = GameManager.CLASS_CATALOG[cid] as Dictionary
+				_profile["outfit"] = str(cls["starter_outfit"])
+				AudioManager.play_ui("select", -6.0)
+				_refresh_all()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_RIGHT_SHOULDER:
+				AudioManager.play_ui("select", -6.0)
+				_on_cycle_class()
+				get_viewport().set_input_as_handled()
+			JOY_BUTTON_RIGHT_STICK:
+				AudioManager.play_ui("select", -6.0)
+				_on_toggle_closeup()
+				get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.35:
+		_set_pad_hint(true)
+		if get_viewport().gui_get_focus_owner() == null:
+			body_btn.grab_focus()
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_set_pad_hint(false)
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event as InputEventJoypadButton
+		if jb.pressed and jb.button_index == JOY_BUTTON_B and name_edit.has_focus():
+			body_btn.grab_focus()
+			AudioManager.play_ui("cancel", -7.0)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:

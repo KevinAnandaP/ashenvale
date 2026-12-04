@@ -70,11 +70,20 @@ func _ready() -> void:
 		new_game_btn.grab_focus()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	var is_pad: bool = event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf((event as InputEventJoypadMotion).axis_value) > 0.35)
+	if is_pad and get_viewport().gui_get_focus_owner() == null:
+		if settings_overlay.visible:
+			render_dist_slider.grab_focus()
+		elif not continue_btn.disabled:
+			continue_btn.grab_focus()
+		else:
+			new_game_btn.grab_focus()
 	if settings_overlay.visible:
-		var back_pad: bool = event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
+		var back_pad: bool = event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and ((event as InputEventJoypadButton).button_index == JOY_BUTTON_B or (event as InputEventJoypadButton).button_index == JOY_BUTTON_START)
 		if event.is_action_pressed("pause") or back_pad:
 			_on_close_settings()
+			get_viewport().set_input_as_handled()
 
 
 func _refresh_continue_state() -> void:
@@ -148,16 +157,28 @@ func _on_continue() -> void:
 		SceneTransition.change_scene(GAME_WORLD_SCENE, 0.55)
 
 
+func _set_main_menu_focusable(enabled: bool) -> void:
+	var fm: Control.FocusMode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	new_game_btn.focus_mode = fm
+	continue_btn.focus_mode = fm
+	settings_btn.focus_mode = fm
+	quit_btn.focus_mode = fm
+
+
 func _on_open_settings() -> void:
 	AudioManager.play_ui("popup_open", -6.0)
 	_sync_settings_ui()
+	_set_main_menu_focusable(false)
 	settings_overlay.visible = true
+	render_dist_slider.grab_focus()
 
 
 func _on_close_settings() -> void:
 	SaveManager.save_settings()
 	AudioManager.play_ui("popup_close", -6.0)
 	settings_overlay.visible = false
+	_set_main_menu_focusable(true)
+	settings_btn.grab_focus()
 
 
 func _on_test_audio() -> void:

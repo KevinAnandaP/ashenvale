@@ -31,6 +31,9 @@ var _drag_start_mouse := Vector2.ZERO
 var _drag_start_center := Vector2.ZERO
 var _hovered_marker_idx: int = -1
 var _last_mouse_local := Vector2(-9999.0, -9999.0)
+var _pad_cursor_world := Vector2.ZERO
+var _pad_cursor_active: bool = false
+var _selected_landmark_idx: int = -1
 
 
 func _ready() -> void:
@@ -142,7 +145,7 @@ func mark_boss_cleared(boss_id: String) -> void:
 	for mk in _markers:
 		if str(mk.get("boss_id", "")) == boss_id:
 			mk["kind"] = "boss_cleared"
-			mk["subtitle"] = "Vanquished — Approach Shrine [E] for Rematch"
+			mk["subtitle"] = "Vanquished — Approach Shrine for Rematch"
 			dirty = true
 	if dirty:
 		queue_redraw()
@@ -150,24 +153,112 @@ func mark_boss_cleared(boss_id: String) -> void:
 
 func center_on_player() -> void:
 	_view_center_world = _player_pos
+	_pad_cursor_world = _player_pos
 	_clamp_view_center()
+	if _pad_cursor_active:
+		_update_hover(_world_to_screen(_pad_cursor_world))
 	queue_redraw()
 
 
 func reset_full_view() -> void:
 	_zoom = 1.0
 	_view_center_world = Vector2.ZERO
+	_pad_cursor_world = Vector2.ZERO
+	if _pad_cursor_active:
+		_update_hover(_world_to_screen(_pad_cursor_world))
 	queue_redraw()
 
 
 func adjust_zoom(delta_zoom: float) -> void:
 	_zoom = clampf(_zoom + delta_zoom, 1.0, 3.6)
+	if _pad_cursor_active:
+		_view_center_world = _pad_cursor_world
 	_clamp_view_center()
+	if _pad_cursor_active:
+		_update_hover(_world_to_screen(_pad_cursor_world))
 	queue_redraw()
 
 
 func get_zoom() -> float:
 	return _zoom
+
+
+## Activates the Xbox / Gamepad Cartographer Reticle on the full World Map.
+func activate_gamepad_cursor(start_on_hero: bool = true) -> void:
+	_pad_cursor_active = true
+	if start_on_hero:
+		_pad_cursor_world = _player_pos
+		if _zoom > 1.01:
+			_view_center_world = _player_pos
+			_clamp_view_center()
+	_update_hover(_world_to_screen(_pad_cursor_world))
+	queue_redraw()
+
+
+func move_pad_cursor(stick_vec: Vector2, delta: float) -> void:
+	if is_minimap:
+		return
+	_pad_cursor_active = true
+	var speed: float = (440.0 / maxf(1.0, _zoom))
+	_pad_cursor_world += stick_vec * speed * delta
+	var lim: float = _world_size * 0.47
+	_pad_cursor_world.x = clampf(_pad_cursor_world.x, -lim, lim)
+	_pad_cursor_world.y = clampf(_pad_cursor_world.y, -lim, lim)
+	if _zoom > 1.01:
+		_view_center_world = _view_center_world.lerp(_pad_cursor_world, clampf(delta * 10.0, 0.0, 1.0))
+		_clamp_view_center()
+	_update_hover(_world_to_screen(_pad_cursor_world))
+	queue_redraw()
+
+
+func place_waypoint_at_cursor() -> void:
+	if is_minimap:
+		return
+	var target_wp: Vector2 = _pad_cursor_world
+	if _hovered_marker_idx >= 0 and _hovered_marker_idx < _markers.size():
+		var mk: Dictionary = _markers[_hovered_marker_idx]
+		target_wp = mk.get("pos", target_wp) as Vector2
+	var lim: float = _world_size * 0.47
+	target_wp.x = clampf(target_wp.x, -lim, lim)
+	target_wp.y = clampf(target_wp.y, -lim, lim)
+	_has_waypoint = true
+	_waypoint_pos = target_wp
+	waypoint_changed.emit(true, _waypoint_pos)
+	queue_redraw()
+
+
+func clear_waypoint() -> void:
+	if _has_waypoint:
+		_has_waypoint = false
+		waypoint_changed.emit(false, Vector2.ZERO)
+		queue_redraw()
+
+
+func cycle_landmark(step: int) -> void:
+	if is_minimap or _markers.is_empty():
+		return
+	var major: Array[int] = []
+	for i in _markers.size():
+		if str(_markers[i].get("kind", "")) != "npc":
+			major.append(i)
+	if major.is_empty():
+		return
+	var pos_in_major: int = major.find(_selected_landmark_idx)
+	if pos_in_major == -1:
+		pos_in_major = 0 if step >= 0 else (major.size() - 1)
+	else:
+		pos_in_major = (pos_in_major + step + major.size()) % major.size()
+	_selected_landmark_idx = major[pos_in_major]
+	var mk: Dictionary = _markers[_selected_landmark_idx]
+	var mpos: Vector2 = mk.get("pos", Vector2.ZERO) as Vector2
+	_pad_cursor_active = true
+	_pad_cursor_world = mpos
+	if _zoom < 1.35:
+		_zoom = 1.65
+	_view_center_world = mpos
+	_clamp_view_center()
+	_update_hover(_world_to_screen(_pad_cursor_world))
+	queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -218,6 +309,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		_pad_cursor_active = false
 		_last_mouse_local = mm.position
 		if _is_dragging:
 			var delta_px: Vector2 = mm.position - _drag_start_mouse
@@ -289,9 +381,10 @@ func _update_hover(mouse_pos: Vector2) -> void:
 		var r: Rect2 = _get_full_map_rect()
 		if r.has_point(mouse_pos):
 			var wpos: Vector2 = _screen_to_world(mouse_pos)
+			var hint_str: String = "A: Set Waypoint  |  X: Clear  |  D-Pad: Landmarks" if _pad_cursor_active else "Left-click: Set Waypoint  |  Right-click: Clear"
 			hover_info_changed.emit(
 				_biome_name_at(wpos),
-				"Left-click: Set Waypoint  |  Right-click: Clear",
+				hint_str,
 				wpos,
 				_player_pos.distance_to(wpos)
 			)
@@ -439,6 +532,18 @@ func _draw_full_map() -> void:
 	# 6. Draw Hero camera cone & direction arrow
 	_draw_camera_cone(p_screen, 52.0)
 	_draw_player_arrow(p_screen, 10.5)
+
+	# 6b. Draw Xbox / Gamepad Cartographer Cursor Reticle
+	if _pad_cursor_active:
+		var cpos: Vector2 = _world_to_screen(_pad_cursor_world)
+		var locked_on_poi: bool = (_hovered_marker_idx >= 0)
+		var r_col: Color = Color(1.0, 0.94, 0.42, 0.98) if locked_on_poi else Color(0.96, 0.94, 0.86, 0.92)
+		var rad: float = 15.0 if locked_on_poi else 12.0
+		draw_arc(cpos, rad, 0.0, TAU, 28, Color(0.08, 0.06, 0.04, 0.85), 3.6, true)
+		draw_arc(cpos, rad, 0.0, TAU, 28, r_col, 2.0, true)
+		for dir_v in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			draw_line(cpos + dir_v * (rad - 3.0), cpos + dir_v * (rad + 6.0), r_col, 2.0)
+		draw_circle(cpos, 2.6, r_col)
 
 	# 7. Crisp bronze frame around map viewport
 	draw_rect(r, Color(0.78, 0.62, 0.34, 0.88), false, 2.5)

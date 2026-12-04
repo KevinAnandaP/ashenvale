@@ -35,13 +35,15 @@ static func get_theme() -> Theme:
 	if tex_00 != null:
 		var btn_normal: StyleBoxTexture = _make_9slice(tex_00, Rect2(0, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
 		var btn_hover: StyleBoxTexture = _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
+		var btn_focus: StyleBoxTexture = _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
+		btn_focus.modulate_color = Color(1.24, 1.15, 0.84, 1.0)
 		var btn_pressed: StyleBoxTexture = _make_9slice(tex_00, Rect2(64, 85, 48, 22), 8, 8, 8, 8, 22, 13, 22, 11)
 		var btn_disabled: StyleBoxTexture = _make_9slice(tex_00, Rect2(64, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
 		btn_disabled.modulate_color = Color(0.55, 0.55, 0.58, 0.75)
 
 		theme.set_stylebox("normal", "Button", btn_normal)
 		theme.set_stylebox("hover", "Button", btn_hover)
-		theme.set_stylebox("focus", "Button", btn_hover)
+		theme.set_stylebox("focus", "Button", btn_focus)
 		theme.set_stylebox("pressed", "Button", btn_pressed)
 		theme.set_stylebox("disabled", "Button", btn_disabled)
 
@@ -50,12 +52,14 @@ static func get_theme() -> Theme:
 		panel_bg.modulate_color = Color(0.92, 0.90, 0.96, 0.95)
 		theme.set_stylebox("panel", "PanelContainer", panel_bg)
 
-		# --- HSlider (Pixel UI track, bronze fill, pixel grabber) ---
+		# --- HSlider (Pixel UI track, bronze fill, bright golden focus highlight, pixel grabber) ---
 		var slider_bg: StyleBoxTexture = _make_9slice(tex_00, Rect2(68, 68, 38, 8), 4, 2, 4, 2, 0, 5, 0, 5)
 		var slider_fill: StyleBoxTexture = _make_9slice(tex_00, Rect2(132, 68, 38, 8), 4, 2, 4, 2, 0, 5, 0, 5)
+		var slider_fill_hl: StyleBoxTexture = _make_9slice(tex_00, Rect2(132, 68, 38, 8), 4, 2, 4, 2, 0, 5, 0, 5)
+		slider_fill_hl.modulate_color = Color(1.38, 1.24, 0.78, 1.0)
 		theme.set_stylebox("slider", "HSlider", slider_bg)
 		theme.set_stylebox("grabber_area", "HSlider", slider_fill)
-		theme.set_stylebox("grabber_area_highlight", "HSlider", slider_fill)
+		theme.set_stylebox("grabber_area_highlight", "HSlider", slider_fill_hl)
 
 		var grabber_tex: AtlasTexture = make_atlas(UI_SHEET_00, Rect2(51, 51, 10, 10))
 		var grabber_hl: AtlasTexture = make_atlas(UI_SHEET_00, Rect2(179, 51, 10, 10))
@@ -83,8 +87,10 @@ static func get_theme() -> Theme:
 	le_normal.content_margin_right = 12.0
 	le_normal.content_margin_top = 8.0
 	le_normal.content_margin_bottom = 8.0
+	var le_focus: StyleBoxFlat = le_normal.duplicate() as StyleBoxFlat
+	le_focus.border_color = Color(1.0, 0.88, 0.36, 1.0)
 	theme.set_stylebox("normal", "LineEdit", le_normal)
-	theme.set_stylebox("focus", "LineEdit", le_normal)
+	theme.set_stylebox("focus", "LineEdit", le_focus)
 	theme.set_color("font_color", "LineEdit", Color(0.98, 0.94, 0.82, 1.0))
 
 	_cached_theme = theme
@@ -186,16 +192,35 @@ static func _make_9slice(
 	return sb
 
 
-## Connects JDSherbert cursor hover & select click SFX to every BaseButton inside root.
+## Connects JDSherbert cursor hover, gamepad focus & select click SFX to every control inside root.
 static func bind_button_sfx(root: Node) -> void:
 	if root is BaseButton:
 		var btn: BaseButton = root as BaseButton
 		if not btn.mouse_entered.is_connected(_on_btn_hover):
 			btn.mouse_entered.connect(_on_btn_hover.bind(btn))
+		if not btn.focus_entered.is_connected(_on_btn_hover):
+			btn.focus_entered.connect(_on_btn_hover.bind(btn))
 		if not btn.pressed.is_connected(_on_btn_press):
 			btn.pressed.connect(_on_btn_press.bind(btn))
+	elif root is Slider:
+		var sl: Slider = root as Slider
+		if not sl.focus_entered.is_connected(_on_slider_focus):
+			sl.focus_entered.connect(_on_slider_focus.bind(sl))
+		if not sl.focus_exited.is_connected(_on_slider_unfocus):
+			sl.focus_exited.connect(_on_slider_unfocus.bind(sl))
 	for child in root.get_children():
 		bind_button_sfx(child)
+
+
+static func _on_slider_focus(sl: Slider) -> void:
+	sl.modulate = Color(1.26, 1.18, 0.88, 1.0)
+	var am: Node = sl.get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call("play_ui", "cursor", -9.0, 1.08)
+
+
+static func _on_slider_unfocus(sl: Slider) -> void:
+	sl.modulate = Color.WHITE
 
 
 static func _on_btn_hover(btn: BaseButton) -> void:

@@ -60,98 +60,98 @@ const CLASS_CATALOG: Dictionary = {
 ## Full Zero-Waste KayKit Fantasy Weapons Catalog (22 playable weapons across 6 combat archetypes!).
 ## Remaining display/ammo models (arrow_A/B, bow_A/B unstrung, fistweapon_A/B_stacked) are used as live projectiles & Outpost rack props!
 const WEAPON_CATALOG: Dictionary = {
-	# --- 1H SWORDS (melee: crisp 3-hit slash combo + Sword Dash heavy) ---
+	# --- 1H SWORDS & KATANA & GREATSWORD (melee: crisp 3-hit seamless slash combos + signature heavies) ---
 	"sword_a": {
-		"id": "sword_a", "name": "Iron Shortsword", "archetype": "melee", "rarity": "Common",
+		"id": "sword_a", "name": "Iron Shortsword", "archetype": "melee", "style": "sword", "rarity": "Common",
 		"model": "res://assets/models/weapons/sword_A.gltf", "damage": 18, "range": 2.4, "cost": 0,
 	},
 	"sword_b": {
-		"id": "sword_b", "name": "Knight's Broadsword", "archetype": "melee", "rarity": "Uncommon",
+		"id": "sword_b", "name": "Knight's Broadsword", "archetype": "melee", "style": "sword", "rarity": "Uncommon",
 		"model": "res://assets/models/weapons/sword_B.gltf", "damage": 25, "range": 2.6, "cost": 55,
 	},
 	"sword_c": {
-		"id": "sword_c", "name": "Ranger Longsword", "archetype": "melee", "rarity": "Rare",
-		"model": "res://assets/models/weapons/sword_C.gltf", "damage": 33, "range": 2.7, "cost": 90,
+		"id": "sword_c", "name": "Ranger Katana", "archetype": "melee", "style": "katana", "rarity": "Rare",
+		"model": "res://assets/models/weapons/sword_C.gltf", "damage": 33, "range": 2.75, "cost": 90,
 	},
 	"sword_d": {
-		"id": "sword_d", "name": "Gilded Claymore", "archetype": "melee", "rarity": "Epic",
+		"id": "sword_d", "name": "Gilded Claymore", "archetype": "melee", "style": "sword", "rarity": "Epic",
 		"model": "res://assets/models/weapons/sword_D.gltf", "damage": 42, "range": 2.9, "cost": 145,
 	},
 	"sword_e": {
-		"id": "sword_e", "name": "Ashen Runeblade", "archetype": "melee", "rarity": "Legendary",
-		"model": "res://assets/models/weapons/sword_E.gltf", "damage": 54, "range": 3.0, "cost": 220,
+		"id": "sword_e", "name": "Ashen Runeblade", "archetype": "melee", "style": "greatsword", "rarity": "Legendary",
+		"model": "res://assets/models/weapons/sword_E.gltf", "damage": 54, "range": 3.15, "cost": 220,
 	},
-	# --- DAGGERS (dagger: ultra-fast slashes + swift lunge heavy) ---
+	# --- DAGGERS (dagger: blistering 4-hit rogue flurry + shadowstep lunge heavy) ---
 	"dagger_a": {
-		"id": "dagger_a", "name": "Hunter's Dagger", "archetype": "dagger", "rarity": "Common",
+		"id": "dagger_a", "name": "Hunter's Dagger", "archetype": "dagger", "style": "dagger", "rarity": "Common",
 		"model": "res://assets/models/weapons/dagger_A.gltf", "damage": 16, "range": 2.1, "cost": 35,
 	},
 	"dagger_b": {
-		"id": "dagger_b", "name": "Nightfang Kris", "archetype": "dagger", "rarity": "Rare",
+		"id": "dagger_b", "name": "Nightfang Kris", "archetype": "dagger", "style": "dagger", "rarity": "Rare",
 		"model": "res://assets/models/weapons/dagger_B.gltf", "damage": 29, "range": 2.2, "cost": 85,
 	},
-	# --- FIST WEAPONS (fist: Jab -> Cross -> Hook brawler combo + smash heavy) ---
+	# --- FIST & CLAW WEAPONS (fist: dual-wield Jab -> Cross -> Hook + smash/feral rip heavy) ---
 	"fist_a": {
-		"id": "fist_a", "name": "Iron Knuckles", "archetype": "fist", "rarity": "Uncommon",
-		"model": "res://assets/models/weapons/fistweapon_A.gltf", "damage": 21, "range": 2.0, "cost": 50,
+		"id": "fist_a", "name": "Iron Knuckles", "archetype": "fist", "style": "fist", "rarity": "Uncommon",
+		"model": "res://assets/models/weapons/fistweapon_A.gltf", "damage": 21, "range": 2.05, "cost": 50,
 	},
 	"fist_b": {
-		"id": "fist_b", "name": "Cinder Claw Gauntlet", "archetype": "fist", "rarity": "Epic",
-		"model": "res://assets/models/weapons/fistweapon_B.gltf", "damage": 38, "range": 2.1, "cost": 140,
+		"id": "fist_b", "name": "Cinder Claw Gauntlet", "archetype": "fist", "style": "claw", "rarity": "Epic",
+		"model": "res://assets/models/weapons/fistweapon_B.gltf", "damage": 38, "range": 2.2, "cost": 140,
 	},
-	# --- HEAVY WEAPONS (heavy: devastating cleaves & heavy spin-smash AoE) ---
+	# --- HEAVY WEAPONS (distinct Axe, Hammer, Spear & Halberd movesets!) ---
 	"axe_a": {
-		"id": "axe_a", "name": "Woodcutter's Axe", "archetype": "heavy", "rarity": "Common",
+		"id": "axe_a", "name": "Woodcutter's Axe", "archetype": "heavy", "style": "axe", "rarity": "Common",
 		"model": "res://assets/models/weapons/axe_A.gltf", "damage": 24, "range": 2.6, "cost": 0,
 	},
 	"axe_b": {
-		"id": "axe_b", "name": "Badlands Cleaver", "archetype": "heavy", "rarity": "Rare",
+		"id": "axe_b", "name": "Badlands Cleaver", "archetype": "heavy", "style": "axe", "rarity": "Rare",
 		"model": "res://assets/models/weapons/axe_B.gltf", "damage": 36, "range": 2.8, "cost": 100,
 	},
 	"axe_c": {
-		"id": "axe_c", "name": "Warden Greataxe", "archetype": "heavy", "rarity": "Epic",
+		"id": "axe_c", "name": "Warden Greataxe", "archetype": "heavy", "style": "axe", "rarity": "Epic",
 		"model": "res://assets/models/weapons/axe_C.gltf", "damage": 48, "range": 3.0, "cost": 175,
 	},
 	"hammer_a": {
-		"id": "hammer_a", "name": "Outpost Maul", "archetype": "heavy", "rarity": "Uncommon",
+		"id": "hammer_a", "name": "Outpost Maul", "archetype": "heavy", "style": "hammer", "rarity": "Uncommon",
 		"model": "res://assets/models/weapons/hammer_A.gltf", "damage": 28, "range": 2.6, "cost": 65,
 	},
 	"hammer_b": {
-		"id": "hammer_b", "name": "Crag Warhammer", "archetype": "heavy", "rarity": "Rare",
+		"id": "hammer_b", "name": "Crag Warhammer", "archetype": "heavy", "style": "hammer", "rarity": "Rare",
 		"model": "res://assets/models/weapons/hammer_B.gltf", "damage": 42, "range": 2.8, "cost": 135,
 	},
 	"hammer_c": {
-		"id": "hammer_c", "name": "Titan Sunhammer", "archetype": "heavy", "rarity": "Legendary",
+		"id": "hammer_c", "name": "Titan Sunhammer", "archetype": "heavy", "style": "hammer", "rarity": "Legendary",
 		"model": "res://assets/models/weapons/hammer_C.gltf", "damage": 56, "range": 3.0, "cost": 230,
 	},
 	"spear_a": {
-		"id": "spear_a", "name": "Wildwood Spear", "archetype": "heavy", "rarity": "Rare",
-		"model": "res://assets/models/weapons/spear_A.gltf", "damage": 35, "range": 3.3, "cost": 95,
+		"id": "spear_a", "name": "Wildwood Spear", "archetype": "heavy", "style": "spear", "rarity": "Rare",
+		"model": "res://assets/models/weapons/spear_A.gltf", "damage": 35, "range": 3.35, "cost": 95,
 	},
 	"halberd": {
-		"id": "halberd", "name": "Outpost Halberd", "archetype": "heavy", "rarity": "Legendary",
-		"model": "res://assets/models/weapons/halberd.gltf", "damage": 54, "range": 3.4, "cost": 220,
+		"id": "halberd", "name": "Outpost Halberd", "archetype": "heavy", "style": "halberd", "rarity": "Legendary",
+		"model": "res://assets/models/weapons/halberd.gltf", "damage": 54, "range": 3.45, "cost": 220,
 	},
-	# --- RANGED BOWS (ranged: Light arrow_A quick-shot + Heavy 3-arrow arrow_B volley) ---
+	# --- RANGED BOWS (ranged: aimed archer stance, quick-shot + 3-arrow fiery volley) ---
 	"bow_a": {
-		"id": "bow_a", "name": "Ashwood Bow", "archetype": "ranged", "rarity": "Common",
+		"id": "bow_a", "name": "Ashwood Bow", "archetype": "ranged", "style": "bow", "rarity": "Common",
 		"model": "res://assets/models/weapons/bow_A_withString.gltf", "damage": 20, "range": 28.0, "cost": 0,
 	},
 	"bow_b": {
-		"id": "bow_b", "name": "Grove Recurve Bow", "archetype": "ranged", "rarity": "Epic",
+		"id": "bow_b", "name": "Grove Recurve Bow", "archetype": "ranged", "style": "bow", "rarity": "Epic",
 		"model": "res://assets/models/weapons/bow_B_withString.gltf", "damage": 38, "range": 34.0, "cost": 130,
 	},
-	# --- MAGIC STAVES & WANDS (magic: Light arcane bolt + Heavy explosive spell burst) ---
+	# --- MAGIC STAVES & WANDS (magic: mystic focus stance, crisp bolts + heavy arcane nova) ---
 	"staff_a": {
-		"id": "staff_a", "name": "Elderwood Staff", "archetype": "magic", "rarity": "Common",
+		"id": "staff_a", "name": "Elderwood Staff", "archetype": "magic", "style": "staff", "rarity": "Common",
 		"model": "res://assets/models/weapons/staff_A.gltf", "damage": 22, "range": 22.0, "cost": 0,
 	},
 	"staff_b": {
-		"id": "staff_b", "name": "Starlight Staff", "archetype": "magic", "rarity": "Epic",
+		"id": "staff_b", "name": "Starlight Staff", "archetype": "magic", "style": "staff", "rarity": "Epic",
 		"model": "res://assets/models/weapons/staff_B.gltf", "damage": 42, "range": 26.0, "cost": 155,
 	},
 	"wand_a": {
-		"id": "wand_a", "name": "Ember Wand", "archetype": "magic", "rarity": "Rare",
+		"id": "wand_a", "name": "Ember Wand", "archetype": "magic", "style": "wand", "rarity": "Rare",
 		"model": "res://assets/models/weapons/wand_A.gltf", "damage": 30, "range": 20.0, "cost": 75,
 	},
 }

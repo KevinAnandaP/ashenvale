@@ -40,6 +40,33 @@ const LOOPING_ANIMS: PackedStringArray = [
 	"Idle_Lantern_Loop",
 	"Idle_Torch",
 	"Idle_Torch_Loop",
+	"Pistol_Idle",
+	"Pistol_Idle_Loop",
+]
+
+## Repeatable one-shot action clips get a "_Alt" alias so ModularCharacterRig can
+## ping-pong between them and crossfade seamlessly on rapid repeats without calling stop()!
+const REPEATABLE_ALT_CLIPS: PackedStringArray = [
+	"Pistol_Shoot",
+	"Bow_Volley_Draw",
+	"Spell_Simple_Shoot",
+	"Spell_Simple_Enter",
+	"OverhandThrow",
+	"Sword_Dash",
+	"Sword_Attack",
+	"Heavy_Cleave_A",
+	"Heavy_Cleave_B",
+	"Heavy_Overhead_Smash",
+	"Axe_Overhead_Chop",
+	"Claw_Rip",
+	"Polearm_Sweep",
+	"Shield_Dash",
+	"Shield_OneShot",
+	"Roll",
+	"Hit_Chest",
+	"Punch_Jab",
+	"Punch_Cross",
+	"Melee_Hook",
 ]
 
 var _master_library: AnimationLibrary = null
@@ -59,6 +86,98 @@ func _build_master_library() -> void:
 	_master_library = AnimationLibrary.new()
 	_merge_glb(UAL1_PATH)
 	_merge_glb(UAL2_PATH)
+	_synthesize_weapon_clips()
+
+
+func _synthesize_weapon_clips() -> void:
+	# Extract 3 distinct heavy swings out of the 4.33s Sword_Heavy_Combo!
+	if _master_library.has_animation("Sword_Heavy_Combo"):
+		var src_hc: Animation = _master_library.get_animation("Sword_Heavy_Combo")
+		_add_sliced_clip("Heavy_Cleave_A", src_hc, 0.06, 0.90, false)
+		_add_sliced_clip("Heavy_Cleave_B", src_hc, 0.95, 2.10, false)
+		_add_sliced_clip("Heavy_Overhead_Smash", src_hc, 2.15, 3.92, false)
+
+	# Authentic overhead battle-axe / maul chop from TreeChopping_Loop
+	if _master_library.has_animation("TreeChopping_Loop"):
+		var src_chop: Animation = _master_library.get_animation("TreeChopping_Loop")
+		_add_sliced_clip("Axe_Overhead_Chop", src_chop, 0.00, 0.72, false)
+
+	# Ferocious lunging claw/dagger rip from Zombie_Scratch
+	if _master_library.has_animation("Zombie_Scratch"):
+		var src_claw: Animation = _master_library.get_animation("Zombie_Scratch")
+		_add_sliced_clip("Claw_Rip", src_claw, 0.24, 1.32, false)
+
+	# Sweeping long-reach halberd / polearm cleave from Farm_Harvest
+	if _master_library.has_animation("Farm_Harvest"):
+		var src_harv: Animation = _master_library.get_animation("Farm_Harvest")
+		_add_sliced_clip("Polearm_Sweep", src_harv, 0.12, 1.38, false)
+
+	# Dramatic multi-arrow bow draw & release from Pistol_Reload
+	if _master_library.has_animation("Pistol_Reload"):
+		var src_rel: Animation = _master_library.get_animation("Pistol_Reload")
+		_add_sliced_clip("Bow_Volley_Draw", src_rel, 0.12, 1.24, false)
+
+	# Register zero-pop "_Alt" aliases for rapid repeat crossfades
+	for clip_name in REPEATABLE_ALT_CLIPS:
+		if _master_library.has_animation(clip_name):
+			var alt_name: String = clip_name + "_Alt"
+			if not _master_library.has_animation(alt_name):
+				var dup: Animation = _master_library.get_animation(clip_name).duplicate(true) as Animation
+				if dup != null:
+					dup.loop_mode = Animation.LOOP_NONE
+					_master_library.add_animation(alt_name, dup)
+
+
+func _add_sliced_clip(clip_name: String, src: Animation, start_t: float, end_t: float, should_loop: bool) -> void:
+	if src == null or _master_library.has_animation(clip_name):
+		return
+	var sliced: Animation = _slice_animation(src, start_t, end_t, should_loop)
+	if sliced != null:
+		_master_library.add_animation(clip_name, sliced)
+
+
+func _slice_animation(src: Animation, start_t: float, end_t: float, should_loop: bool) -> Animation:
+	var s_t: float = clampf(start_t, 0.0, src.length)
+	var e_t: float = clampf(end_t, s_t + 0.05, src.length)
+	var dur: float = e_t - s_t
+	var dst := Animation.new()
+	dst.length = dur
+	dst.step = src.step
+	dst.loop_mode = Animation.LOOP_LINEAR if should_loop else Animation.LOOP_NONE
+
+	for t in src.get_track_count():
+		var ttype: Animation.TrackType = src.track_get_type(t)
+		if ttype != Animation.TYPE_POSITION_3D and ttype != Animation.TYPE_ROTATION_3D and ttype != Animation.TYPE_SCALE_3D:
+			continue
+		if src.track_get_key_count(t) == 0:
+			continue
+		var dt: int = dst.add_track(ttype)
+		dst.track_set_path(dt, src.track_get_path(t))
+		dst.track_set_interpolation_type(dt, src.track_get_interpolation_type(t))
+		dst.track_set_interpolation_loop_wrap(dt, src.track_get_interpolation_loop_wrap(t))
+
+		if ttype == Animation.TYPE_POSITION_3D:
+			dst.position_track_insert_key(dt, 0.0, src.position_track_interpolate(t, s_t))
+			for k in src.track_get_key_count(t):
+				var kt: float = src.track_get_key_time(t, k)
+				if kt > s_t + 0.002 and kt < e_t - 0.002:
+					dst.position_track_insert_key(dt, kt - s_t, src.track_get_key_value(t, k) as Vector3)
+			dst.position_track_insert_key(dt, dur, src.position_track_interpolate(t, e_t))
+		elif ttype == Animation.TYPE_ROTATION_3D:
+			dst.rotation_track_insert_key(dt, 0.0, src.rotation_track_interpolate(t, s_t))
+			for k in src.track_get_key_count(t):
+				var kt: float = src.track_get_key_time(t, k)
+				if kt > s_t + 0.002 and kt < e_t - 0.002:
+					dst.rotation_track_insert_key(dt, kt - s_t, src.track_get_key_value(t, k) as Quaternion)
+			dst.rotation_track_insert_key(dt, dur, src.rotation_track_interpolate(t, e_t))
+		elif ttype == Animation.TYPE_SCALE_3D:
+			dst.scale_track_insert_key(dt, 0.0, src.scale_track_interpolate(t, s_t))
+			for k in src.track_get_key_count(t):
+				var kt: float = src.track_get_key_time(t, k)
+				if kt > s_t + 0.002 and kt < e_t - 0.002:
+					dst.scale_track_insert_key(dt, kt - s_t, src.track_get_key_value(t, k) as Vector3)
+			dst.scale_track_insert_key(dt, dur, src.scale_track_interpolate(t, e_t))
+	return dst
 
 
 func _merge_glb(path: String) -> void:

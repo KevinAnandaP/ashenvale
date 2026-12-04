@@ -1,27 +1,6 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/exploration_hud.gd" id="1_hud"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hp"]
-bg_color = Color(0.84, 0.2, 0.22, 1)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stam"]
-bg_color = Color(0.28, 0.78, 0.34, 1)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_mana"]
-bg_color = Color(0.24, 0.56, 0.94, 1)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
 
 [node name="ExplorationHUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -49,40 +28,133 @@ theme_override_constants/margin_right = 20
 theme_override_constants/margin_bottom = 18
 
 [node name="TopLeft" type="PanelContainer" parent="Root/Margin"]
-custom_minimum_size = Vector2(275, 0)
+custom_minimum_size = Vector2(325, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/TopLeft"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 7
 
-[node name="HeroTitle" type="Label" parent="Root/Margin/TopLeft/Box"]
+[node name="HeaderRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_constants/separation = 8
+
+[node name="StarIcon" type="TextureRect" parent="Root/Margin/TopLeft/Box/HeaderRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 5
+
+[node name="HeroTitle" type="Label" parent="Root/Margin/TopLeft/Box/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.99, 0.88, 0.52, 1)
+theme_override_font_sizes/font_size = 20
 text = "Aric — Lvl 1 Vanguard"
 
-[node name="HpBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box"]
-custom_minimum_size = Vector2(0, 14)
+[node name="HpRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_styles/fill = SubResource("StyleBoxFlat_hp")
+theme_override_constants/separation = 8
+
+[node name="HeartIcon" type="TextureRect" parent="Root/Margin/TopLeft/Box/HpRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 22)
+layout_mode = 2
+size_flags_vertical = 4
+stretch_mode = 5
+
+[node name="HpBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box/HpRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+size_flags_horizontal = 3
 value = 100.0
 show_percentage = false
 
-[node name="StamBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box"]
-custom_minimum_size = Vector2(0, 10)
+[node name="Val" type="Label" parent="Root/Margin/TopLeft/Box/HpRow/HpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 15
+text = "120 / 120"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StamRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_styles/fill = SubResource("StyleBoxFlat_stam")
+theme_override_constants/separation = 8
+
+[node name="Tag" type="Label" parent="Root/Margin/TopLeft/Box/StamRow"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.58, 0.94, 0.52, 1)
+theme_override_font_sizes/font_size = 15
+text = "ST"
+horizontal_alignment = 1
+
+[node name="StamBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box/StamRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+size_flags_horizontal = 3
 value = 100.0
 show_percentage = false
 
-[node name="ManaBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box"]
-custom_minimum_size = Vector2(0, 10)
+[node name="Val" type="Label" parent="Root/Margin/TopLeft/Box/StamRow/StamBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 13
+text = "100 / 100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ManaRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_styles/fill = SubResource("StyleBoxFlat_mana")
-value = 100.0
+theme_override_constants/separation = 8
+
+[node name="Tag" type="Label" parent="Root/Margin/TopLeft/Box/ManaRow"]
+custom_minimum_size = Vector2(28, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.80, 1.0, 1)
+theme_override_font_sizes/font_size = 15
+text = "MP"
+horizontal_alignment = 1
+
+[node name="ManaBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box/ManaRow"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 20)
+layout_mode = 2
+size_flags_horizontal = 3
+value = 60.0
+show_percentage = false
+
+[node name="Val" type="Label" parent="Root/Margin/TopLeft/Box/ManaRow/ManaBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 13
+text = "50 / 50"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="XpBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+value = 0.0
 show_percentage = false
 
 [node name="TopCenter" type="VBoxContainer" parent="Root/Margin"]
@@ -92,19 +164,19 @@ size_flags_vertical = 0
 theme_override_constants/separation = 4
 
 [node name="CompassPanel" type="PanelContainer" parent="Root/Margin/TopCenter"]
-custom_minimum_size = Vector2(210, 0)
+custom_minimum_size = Vector2(235, 0)
 layout_mode = 2
 
 [node name="CompassLabel" type="Label" parent="Root/Margin/TopCenter/CompassPanel"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.9, 0.62, 1)
+theme_override_colors/font_color = Color(0.99, 0.90, 0.60, 1)
 theme_override_font_sizes/font_size = 19
-text = "N  (0, 6)"
+text = "N   |   0, 6"
 horizontal_alignment = 1
 
 [node name="TimeLabel" type="Label" parent="Root/Margin/TopCenter"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.88, 0.9, 0.84, 0.92)
+theme_override_colors/font_color = Color(0.92, 0.92, 0.86, 0.95)
 theme_override_font_sizes/font_size = 15
 text = "Morning  [N: Advance Time]"
 horizontal_alignment = 1
@@ -126,13 +198,20 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -320.0
-offset_top = 115.0
-offset_right = 320.0
-offset_bottom = 200.0
+offset_left = -340.0
+offset_top = 104.0
+offset_right = 340.0
+offset_bottom = 225.0
 grow_horizontal = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
+
+[node name="BiomeCrest" type="TextureRect" parent="Root/BiomeBanner"]
+texture_filter = 1
+custom_minimum_size = Vector2(124, 58)
+layout_mode = 2
+size_flags_horizontal = 4
+stretch_mode = 5
 
 [node name="BiomeTitle" type="Label" parent="Root/BiomeBanner"]
 layout_mode = 2

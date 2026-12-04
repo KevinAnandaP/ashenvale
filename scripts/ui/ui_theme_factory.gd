@@ -6,6 +6,7 @@ extends RefCounted
 const FONT_PATH := "res://assets/fonts/alagard.ttf"
 const UI_SHEET_00 := "res://assets/ui/pixel_ui/00.png"
 const UI_SHEET_01 := "res://assets/ui/pixel_ui/01.png"
+const UI_SHEET_04 := "res://assets/ui/pixel_ui/04.png"
 
 static var _cached_theme: Theme = null
 
@@ -106,6 +107,39 @@ static func make_atlas(sheet_path: String, region: Rect2) -> AtlasTexture:
 
 static func make_winged_crest_gold() -> AtlasTexture:
 	return make_atlas(UI_SHEET_01, Rect2(78, 100, 82, 40))
+
+
+static func make_pixel_heart() -> AtlasTexture:
+	return make_atlas(UI_SHEET_00, Rect2(114, 114, 12, 11))
+
+
+static func make_pixel_star() -> AtlasTexture:
+	return make_atlas(UI_SHEET_00, Rect2(66, 114, 12, 12))
+
+
+## Builds a pixel-crisp 9-sliced StyleBoxTexture for Pixel UI Pack 3 (04.png) status bar frames & fills.
+static func make_pixel_bar_bg(bronze: bool = true) -> StyleBoxTexture:
+	var tex_04: Texture2D = load(UI_SHEET_04) as Texture2D
+	if tex_04 == null:
+		return StyleBoxTexture.new()
+	var rect: Rect2 = Rect2(6, 163, 38, 11) if bronze else Rect2(6, 131, 38, 11)
+	var sb: StyleBoxTexture = _make_9slice(tex_04, rect, 7, 3, 7, 3, 4, 3, 4, 3)
+	return sb
+
+
+static func make_pixel_bar_fill(color_key: String) -> StyleBoxTexture:
+	var tex_04: Texture2D = load(UI_SHEET_04) as Texture2D
+	if tex_04 == null:
+		return StyleBoxTexture.new()
+	var rect := Rect2(57, 133, 32, 5) # red (HP)
+	match color_key:
+		"green", "stamina":
+			rect = Rect2(57, 181, 32, 5)
+		"blue", "mana":
+			rect = Rect2(57, 149, 32, 5)
+		"gold", "xp", "exhausted":
+			rect = Rect2(57, 165, 32, 5)
+	return _make_9slice(tex_04, rect, 3, 1, 3, 1, 0, 0, 0, 0)
 
 
 static func _make_9slice(

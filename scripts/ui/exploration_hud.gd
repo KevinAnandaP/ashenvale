@@ -1,20 +1,29 @@
 extends CanvasLayer
-## Alagard + Pixel UI Exploration HUD for Ashenvale Open World.
-## Features live Compass, Time-of-Day indicator, Biome Discovery Banner, Hero Status Bars,
-## Toast notifications, and Esc Pause Menu.
+## Medieval Pixel-Art ARPG HUD styled with Alagard font + sliced Pixel UI Pack 3 (00/01/04.png).
+## Features beveled bronze-framed pixel HP/Stamina/Mana/XP bars, stamina exhaustion feedback,
+## ornate compass ribbon, winged-crest Biome Discovery Banners, and Esc Pause Menu.
 
 const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 
 @onready var root_control: Control = $Root
-@onready var hero_name_lbl: Label = $Root/Margin/TopLeft/Box/HeroTitle
-@onready var hp_bar: ProgressBar = $Root/Margin/TopLeft/Box/HpBar
-@onready var stam_bar: ProgressBar = $Root/Margin/TopLeft/Box/StamBar
-@onready var mana_bar: ProgressBar = $Root/Margin/TopLeft/Box/ManaBar
+@onready var vitals_panel: PanelContainer = $Root/Margin/TopLeft
+@onready var star_icon: TextureRect = $Root/Margin/TopLeft/Box/HeaderRow/StarIcon
+@onready var hero_name_lbl: Label = $Root/Margin/TopLeft/Box/HeaderRow/HeroTitle
+@onready var heart_icon: TextureRect = $Root/Margin/TopLeft/Box/HpRow/HeartIcon
+@onready var hp_bar: ProgressBar = $Root/Margin/TopLeft/Box/HpRow/HpBar
+@onready var hp_val_lbl: Label = $Root/Margin/TopLeft/Box/HpRow/HpBar/Val
+@onready var stam_bar: ProgressBar = $Root/Margin/TopLeft/Box/StamRow/StamBar
+@onready var stam_val_lbl: Label = $Root/Margin/TopLeft/Box/StamRow/StamBar/Val
+@onready var mana_bar: ProgressBar = $Root/Margin/TopLeft/Box/ManaRow/ManaBar
+@onready var mana_val_lbl: Label = $Root/Margin/TopLeft/Box/ManaRow/ManaBar/Val
+@onready var xp_bar: ProgressBar = $Root/Margin/TopLeft/Box/XpBar
 
+@onready var compass_panel: PanelContainer = $Root/Margin/TopCenter/CompassPanel
 @onready var compass_lbl: Label = $Root/Margin/TopCenter/CompassPanel/CompassLabel
 @onready var time_lbl: Label = $Root/Margin/TopCenter/TimeLabel
 
 @onready var biome_banner: VBoxContainer = $Root/BiomeBanner
+@onready var biome_crest: TextureRect = $Root/BiomeBanner/BiomeCrest
 @onready var biome_title: Label = $Root/BiomeBanner/BiomeTitle
 @onready var biome_sub: Label = $Root/BiomeBanner/BiomeSub
 
@@ -32,11 +41,38 @@ var _world: Node = null
 var _player: PlayerController = null
 var _toast_timer: float = 0.0
 var _banner_tween: Tween = null
+var _stam_fill_normal: StyleBoxTexture = null
+var _stam_fill_exhausted: StyleBoxTexture = null
 
 
 func _ready() -> void:
 	root_control.theme = UIThemeFactory.get_theme()
+	vitals_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+	compass_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	pause_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+
+	# Pixel UI Pack 3 icons & 9-sliced beveled fantasy status bars!
+	star_icon.texture = UIThemeFactory.make_pixel_star()
+	heart_icon.texture = UIThemeFactory.make_pixel_heart()
+	biome_crest.texture = UIThemeFactory.make_winged_crest_gold()
+
+	var bronze_bar_bg: StyleBoxTexture = UIThemeFactory.make_pixel_bar_bg(true)
+	var steel_bar_bg: StyleBoxTexture = UIThemeFactory.make_pixel_bar_bg(false)
+	_stam_fill_normal = UIThemeFactory.make_pixel_bar_fill("stamina")
+	_stam_fill_exhausted = UIThemeFactory.make_pixel_bar_fill("exhausted")
+
+	hp_bar.add_theme_stylebox_override("background", bronze_bar_bg)
+	hp_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("red"))
+
+	stam_bar.add_theme_stylebox_override("background", bronze_bar_bg)
+	stam_bar.add_theme_stylebox_override("fill", _stam_fill_normal)
+
+	mana_bar.add_theme_stylebox_override("background", steel_bar_bg)
+	mana_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("mana"))
+
+	xp_bar.add_theme_stylebox_override("background", steel_bar_bg)
+	xp_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("xp"))
+
 	pause_overlay.visible = false
 	biome_banner.modulate.a = 0.0
 	toast_lbl.visible = false
@@ -65,6 +101,7 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 	if _player != null:
 		_player.pause_toggled.connect(_on_pause_toggled)
 		_player.torch_state_changed.connect(_on_torch_changed)
+		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
 
 
 func _process(delta: float) -> void:
@@ -72,7 +109,7 @@ func _process(delta: float) -> void:
 		var deg: float = fposmod(rad_to_deg(-_player.get_camera_yaw()), 360.0)
 		var dir_str: String = _heading_to_cardinal(deg)
 		var pos: Vector3 = _player.global_position
-		compass_lbl.text = "%s  (%d, %d)" % [dir_str, int(round(pos.x)), int(round(pos.z))]
+		compass_lbl.text = "%s   |   %d, %d" % [dir_str, int(round(pos.x)), int(round(pos.z))]
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -96,10 +133,23 @@ func _refresh_hero_header() -> void:
 func _refresh_bars() -> void:
 	hp_bar.max_value = GameManager.max_hp
 	hp_bar.value = GameManager.hp
+	hp_val_lbl.text = "%d / %d" % [int(ceil(GameManager.hp)), int(GameManager.max_hp)]
+
 	stam_bar.max_value = GameManager.max_stamina
 	stam_bar.value = GameManager.stamina
+	stam_val_lbl.text = "%d / %d" % [int(round(GameManager.stamina)), int(GameManager.max_stamina)]
+
 	mana_bar.max_value = GameManager.max_mana
 	mana_bar.value = GameManager.mana
+	mana_val_lbl.text = "%d / %d" % [int(round(GameManager.mana)), int(GameManager.max_mana)]
+
+	xp_bar.max_value = GameManager.xp_to_next
+	xp_bar.value = GameManager.xp
+
+
+func _on_stamina_exhausted_changed(exhausted: bool) -> void:
+	stam_bar.add_theme_stylebox_override("fill", _stam_fill_exhausted if exhausted else _stam_fill_normal)
+	stam_val_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42) if exhausted else Color(0.95, 0.96, 0.90))
 
 
 func _on_biome_changed(b_name: String, b_sub: String) -> void:

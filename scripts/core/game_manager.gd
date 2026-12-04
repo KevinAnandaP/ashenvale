@@ -141,18 +141,18 @@ const WEAPON_CATALOG: Dictionary = {
 		"id": "bow_b", "name": "Grove Recurve Bow", "archetype": "ranged", "style": "bow", "rarity": "Epic",
 		"model": "res://assets/models/weapons/bow_B_withString.gltf", "damage": 38, "range": 34.0, "cost": 130,
 	},
-	# --- MAGIC STAVES & WANDS (magic: mystic focus stance, crisp bolts + heavy arcane nova) ---
+	# --- MAGIC STAVES & WANDS (each has its own unique elemental power!) ---
 	"staff_a": {
-		"id": "staff_a", "name": "Elderwood Staff", "archetype": "magic", "style": "staff", "rarity": "Common",
-		"model": "res://assets/models/weapons/staff_A.gltf", "damage": 22, "range": 22.0, "cost": 0,
+		"id": "staff_a", "name": "Elderwood Staff", "archetype": "magic", "style": "staff_nature", "rarity": "Common",
+		"model": "res://assets/models/weapons/staff_A.gltf", "damage": 24, "range": 22.0, "cost": 0,
 	},
 	"staff_b": {
-		"id": "staff_b", "name": "Starlight Staff", "archetype": "magic", "style": "staff", "rarity": "Epic",
-		"model": "res://assets/models/weapons/staff_B.gltf", "damage": 42, "range": 26.0, "cost": 155,
+		"id": "staff_b", "name": "Starlight Staff", "archetype": "magic", "style": "staff_star", "rarity": "Epic",
+		"model": "res://assets/models/weapons/staff_B.gltf", "damage": 44, "range": 28.0, "cost": 155,
 	},
 	"wand_a": {
-		"id": "wand_a", "name": "Ember Wand", "archetype": "magic", "style": "wand", "rarity": "Rare",
-		"model": "res://assets/models/weapons/wand_A.gltf", "damage": 30, "range": 20.0, "cost": 75,
+		"id": "wand_a", "name": "Ember Wand", "archetype": "magic", "style": "wand_ember", "rarity": "Rare",
+		"model": "res://assets/models/weapons/wand_A.gltf", "damage": 30, "range": 22.0, "cost": 75,
 	},
 }
 
@@ -161,7 +161,8 @@ const SHIELD_CATALOG: Dictionary = {
 	"shield_b": {"id": "shield_b", "name": "Iron Kite Shield", "kind": "shield", "model": "res://assets/models/weapons/shield_B.gltf", "defense": 12, "cost": 70},
 	"shield_c": {"id": "shield_c", "name": "Warden Heater Shield", "kind": "shield", "model": "res://assets/models/weapons/shield_C.gltf", "defense": 18, "cost": 140},
 	"shield_wood": {"id": "shield_wood", "name": "Outpost Round Shield", "kind": "shield", "model": "res://assets/models/props/Shield_Wooden.gltf", "defense": 9, "cost": 45},
-	"grimoire_a": {"id": "grimoire_a", "name": "Wildwood Grimoire", "kind": "book", "model": "res://assets/models/props/Book_5.gltf", "defense": 2, "cost": 0},
+	"grimoire_a": {"id": "grimoire_a", "name": "Wildwood Grimoire", "kind": "book", "spell_power": 1.15, "model": "res://assets/models/props/Book_5.gltf", "defense": 2, "cost": 0},
+	"grimoire_b": {"id": "grimoire_b", "name": "Starweaver Codex", "kind": "book", "spell_power": 1.25, "model": "res://assets/models/props/Book_7.gltf", "defense": 4, "cost": 120},
 	"dagger_off": {"id": "dagger_off", "name": "Off-Hand Dirk", "kind": "weapon", "model": "res://assets/models/weapons/dagger_B.gltf", "defense": 4, "cost": 60},
 }
 
@@ -265,6 +266,20 @@ func get_attack_damage(multiplier: float = 1.0) -> int:
 	var w: Dictionary = get_equipped_weapon()
 	var base: float = float(w.get("damage", 18)) + float((level - 1) * 5)
 	return int(round(base * multiplier))
+
+
+func has_book_equipped() -> bool:
+	if equipped_offhand_id.is_empty() or not SHIELD_CATALOG.has(equipped_offhand_id):
+		return false
+	var sdata: Dictionary = SHIELD_CATALOG[equipped_offhand_id] as Dictionary
+	return str(sdata.get("kind", "")) == "book"
+
+
+func get_spell_power_mult() -> float:
+	if not has_book_equipped():
+		return 1.0
+	var sdata: Dictionary = SHIELD_CATALOG[equipped_offhand_id] as Dictionary
+	return float(sdata.get("spell_power", 1.15))
 
 
 func unlock_weapon(weapon_id: String, auto_equip: bool = false) -> bool:

@@ -64,6 +64,52 @@ const PRESETS: Dictionary = {
 		"h": 7, "v": 6, "fps": 32.0, "px": 0.014, "tint": Color(1.0, 0.95, 0.72),
 		"light_color": Color(1.0, 0.88, 0.42), "light_energy": 2.0, "light_range": 5.5,
 	},
+	# --- Staff-Specific & Grimoire Spell VFX ---
+	"nature_burst": {
+		"path": "res://assets/vfx/super_pixel/Fantasy Spells/spell_poison_001/spell_poison_001_large_green/spritesheet.png",
+		"h": 17, "v": 1, "fps": 26.0, "px": 0.020, "tint": Color(0.55, 1.0, 0.62),
+		"light_color": Color(0.32, 0.92, 0.44), "light_energy": 2.8, "light_range": 7.5,
+	},
+	"nature_tentacles": {
+		"path": "res://assets/vfx/vfx_free/Effect_Tentacles_1_453x337.png",
+		"h": 6, "v": 5, "fps": 30.0, "px": 0.0068, "tint": Color(0.42, 0.96, 0.46),
+		"light_color": Color(0.28, 0.88, 0.36), "light_energy": 3.0, "light_range": 8.0,
+	},
+	"star_constellation": {
+		"path": "res://assets/vfx/vfx_free/Effect_Constellation_1_299x313.png",
+		"h": 6, "v": 5, "fps": 32.0, "px": 0.0072, "tint": Color(0.76, 0.95, 1.0),
+		"light_color": Color(0.56, 0.88, 1.0), "light_energy": 3.6, "light_range": 9.5,
+	},
+	"magma_eruption": {
+		"path": "res://assets/vfx/vfx_free/Effect_Magma_1_381x186.png",
+		"h": 6, "v": 5, "fps": 30.0, "px": 0.0074, "tint": Color(1.0, 0.78, 0.42),
+		"light_color": Color(1.0, 0.44, 0.10), "light_energy": 3.5, "light_range": 8.5,
+	},
+	"sanctuary_ring": {
+		"path": "res://assets/vfx/vfx_free/Effect_EldenRing_1_421x425.png",
+		"h": 6, "v": 5, "fps": 28.0, "px": 0.0062, "tint": Color(1.0, 0.92, 0.52),
+		"light_color": Color(1.0, 0.86, 0.36), "light_energy": 3.2, "light_range": 8.0,
+	},
+	"spell_mend": {
+		"path": "res://assets/vfx/super_pixel/Fantasy Spells/spell_heal_001/spell_heal_001_large_red/spritesheet.png",
+		"h": 16, "v": 1, "fps": 22.0, "px": 0.022, "tint": Color(0.56, 1.0, 0.68),
+		"light_color": Color(0.42, 0.98, 0.58), "light_energy": 2.8, "light_range": 7.0,
+	},
+	"haste_aura": {
+		"path": "res://assets/vfx/super_pixel/Fantasy Spells/spell_haste_001/spell_haste_001_large_green/spritesheet.png",
+		"h": 29, "v": 1, "fps": 26.0, "px": 0.019, "tint": Color(0.52, 1.0, 0.82, 0.88),
+		"light_color": Color(0.36, 0.96, 0.78), "light_energy": 2.0, "light_range": 6.5,
+	},
+	"void_absorb": {
+		"path": "res://assets/vfx/super_pixel/Fantasy Spells/spell_absorb_001/spell_absorb_001_large_violet/spritesheet.png",
+		"h": 31, "v": 1, "fps": 28.0, "px": 0.028, "tint": Color(0.86, 0.58, 1.0),
+		"light_color": Color(0.68, 0.32, 1.0), "light_energy": 4.2, "light_range": 10.5,
+	},
+	"anima_surge": {
+		"path": "res://assets/vfx/vfx_free/Effect_Anima_1_437x437.png",
+		"h": 6, "v": 5, "fps": 30.0, "px": 0.0064, "tint": Color(0.84, 0.66, 1.0),
+		"light_color": Color(0.70, 0.42, 1.0), "light_energy": 3.4, "light_range": 9.0,
+	},
 }
 
 static var _tex_cache: Dictionary = {}

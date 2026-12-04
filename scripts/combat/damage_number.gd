@@ -56,6 +56,18 @@ func _setup(text: String, kind: String) -> void:
 			_label.font_size = 44
 			_label.modulate = Color(0.84, 0.56, 1.0)
 			_base_scale = 1.05
+		"nature":
+			_label.font_size = 46
+			_label.modulate = Color(0.44, 0.98, 0.48)
+			_base_scale = 1.08
+		"starlight":
+			_label.font_size = 50
+			_label.modulate = Color(0.68, 0.95, 1.0)
+			_base_scale = 1.15
+		"mana":
+			_label.font_size = 42
+			_label.modulate = Color(0.46, 0.78, 1.0)
+			_base_scale = 1.0
 		"heal":
 			_label.font_size = 44
 			_label.modulate = Color(0.42, 0.98, 0.54)

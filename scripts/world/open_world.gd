@@ -777,6 +777,14 @@ func _build_ranger_outpost() -> void:
 		PackedStringArray(["shield_a", "shield_wood", "grimoire_a"]),
 		35, 2
 	)
+	_spawn_loot_chest(
+		"chest_herbalist_arcane",
+		"Mira's Arcane Study Chest",
+		Vector2(8.2, -0.4), -125.0,
+		PackedStringArray(["staff_a", "wand_a", "staff_b"]),
+		PackedStringArray(["grimoire_a", "grimoire_b"]),
+		45, 2
+	)
 
 	# Garrick's Outpost Blacksmith Weapon Rack (displays remaining KayKit rack/unstrung weapon models -> 31/31 zero waste!)
 	var rack_x: float = -7.6
@@ -958,7 +966,7 @@ func _build_major_world_landmarks() -> void:
 		"Ancient Ruins Reliquary",
 		Vector2(ruin_origin.x + 4.4, -228.0), -35.0,
 		PackedStringArray(["dagger_b", "wand_a", "staff_b"]),
-		PackedStringArray(["shield_c"]),
+		PackedStringArray(["shield_c", "grimoire_b"]),
 		90, 2
 	)
 	_map_markers.append({

@@ -63,6 +63,36 @@ func _init_projectile(kind: String, dir: Vector3, damage: int, shooter: Node) ->
 			_damage_kind = "arcane"
 			_aoe_radius = 1.6
 			_build_orb_visual(Color(0.84, 0.56, 1.0), Color(0.68, 0.36, 1.0), 0.16, 2.2)
+		"nature_bolt":
+			_velocity = dir * 31.0
+			_gravity = 0.8
+			_damage_kind = "nature"
+			_aoe_radius = 2.0
+			_build_orb_visual(Color(0.38, 0.98, 0.46), Color(0.24, 0.88, 0.34), 0.17, 2.4)
+		"star_bolt":
+			_velocity = dir * 38.0
+			_gravity = 0.0
+			_damage_kind = "starlight"
+			_aoe_radius = 1.8
+			_build_orb_visual(Color(0.76, 0.96, 1.0), Color(0.48, 0.86, 1.0), 0.15, 2.8)
+		"star_meteor":
+			_velocity = dir * 28.0
+			_gravity = 4.0
+			_damage_kind = "starlight"
+			_aoe_radius = 4.0
+			_build_orb_visual(Color(0.88, 0.96, 1.0), Color(0.55, 0.88, 1.0), 0.30, 3.8)
+		"ember_bolt":
+			_velocity = dir * 36.0
+			_gravity = 0.6
+			_damage_kind = "fire"
+			_aoe_radius = 1.5
+			_build_orb_visual(Color(1.0, 0.68, 0.22), Color(1.0, 0.46, 0.12), 0.13, 2.2)
+		"magma_orb":
+			_velocity = dir * 22.0
+			_gravity = 9.5
+			_damage_kind = "fire"
+			_aoe_radius = 3.2
+			_build_fireball_visual()
 		"arcane_heavy":
 			_velocity = dir * 24.0
 			_gravity = 0.0
@@ -233,6 +263,34 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 			BillboardVFX.spawn(parent, "arcane_burst", hit_pos, 0.85)
 			if am != null:
 				am.call("play_sfx", "hit_impact", -6.0)
+			queue_free()
+		"nature_bolt":
+			BillboardVFX.spawn(parent, "nature_burst", hit_pos + Vector3(0.0, 0.2, 0.0), 1.05)
+			if am != null:
+				am.call("play_sfx", "spell_cast", -6.0)
+			queue_free()
+		"star_bolt":
+			BillboardVFX.spawn(parent, "star_constellation", hit_pos + Vector3(0.0, 0.15, 0.0), 0.92)
+			if am != null:
+				am.call("play_sfx", "electric_hit", -7.5)
+			queue_free()
+		"star_meteor":
+			BillboardVFX.spawn(parent, "star_constellation", hit_pos + Vector3(0.0, 0.45, 0.0), 1.55)
+			BillboardVFX.spawn(parent, "lightning_strike", hit_pos + Vector3(0.0, 1.4, 0.0), 1.05)
+			if am != null:
+				am.call("play_sfx", "electric_hit", -3.0)
+				am.call("play_ground_slam", "hammer")
+			queue_free()
+		"ember_bolt":
+			BillboardVFX.spawn(parent, "fire_burst", hit_pos, 0.72)
+			if am != null:
+				am.call("play_sfx", "fire_hit", -6.5)
+			queue_free()
+		"magma_orb":
+			BillboardVFX.spawn(parent, "magma_eruption", hit_pos + Vector3(0.0, 0.45, 0.0), 1.35)
+			BillboardVFX.spawn(parent, "fire_burst", hit_pos + Vector3(0.0, 0.25, 0.0), 1.05)
+			if am != null:
+				am.call("play_sfx", "fire_hit", -3.5)
 			queue_free()
 		"arrow_b":
 			BillboardVFX.spawn(parent, "fire_burst", hit_pos, 0.85)

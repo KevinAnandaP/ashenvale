@@ -1,0 +1,56 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/character/character_creator_stage.gd" id="1_stage"]
+[ext_resource type="PackedScene" path="res://scenes/character/modular_character_rig.tscn" id="2_rig"]
+
+[sub_resource type="Environment" id="Environment_cc"]
+background_mode = 1
+background_color = Color(0.55, 0.74, 0.9, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.82, 0.86, 0.92, 1)
+ambient_light_energy = 0.78
+tonemap_mode = 2
+ssao_enabled = true
+fog_enabled = true
+fog_light_color = Color(0.85, 0.88, 0.9, 1)
+fog_density = 0.015
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.36, 0.62, 0.18, 1)
+roughness = 0.94
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector2(55, 55)
+
+[node name="CharacterCreatorStage" type="Node3D"]
+script = ExtResource("1_stage")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_cc")
+
+[node name="KeySun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.288675, 0.408248, 0, 0.816497, 0.57735, -0.5, -0.5, 0.707107, 0, 10, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.45
+shadow_enabled = true
+
+[node name="RimLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.0, 2.0, -1.4)
+light_color = Color(1, 0.72, 0.35, 1)
+light_energy = 1.8
+omni_range = 7.5
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="PropsRoot" type="Node3D" parent="."]
+
+[node name="HeroTurntable" type="Node3D" parent="."]
+
+[node name="ModularCharacterRig" parent="HeroTurntable" instance=ExtResource("2_rig")]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, 3.25)
+fov = 44.0
+current = true

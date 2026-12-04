@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://scripts/character/character_creator_stub.gd" id="1_stub"]
+[ext_resource type="Script" path="res://scripts/character/character_creator.gd" id="1_cc"]
+[ext_resource type="PackedScene" path="res://scenes/character/character_creator_stage.tscn" id="2_stage"]
 
 [node name="CharacterCreator" type="Control"]
 layout_mode = 3
@@ -9,49 +10,326 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-script = ExtResource("1_stub")
+script = ExtResource("1_cc")
 
-[node name="Bg" type="ColorRect" parent="."]
+[node name="StageViewport" type="SubViewportContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.07, 0.08, 0.1, 1)
+stretch = true
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="SubViewport" type="SubViewport" parent="StageViewport"]
+handle_input_locally = false
+msaa_3d = 2
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="CharacterCreatorStage" parent="StageViewport/SubViewport" instance=ExtResource("2_stage")]
+
+[node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 20
 
-[node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(560, 0)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Center/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 18
-
-[node name="Title" type="Label" parent="Center/Panel/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
-theme_override_font_sizes/font_size = 36
-text = "CHARACTER CREATOR"
-horizontal_alignment = 1
-
-[node name="Desc" type="Label" parent="Center/Panel/Box"]
-layout_mode = 2
-text = "Transition verified!
-Next up in Milestone 2: Live 3D Modular Hero Rig,
-Verified AnimationTree, Hairstyles, Outfits & Starter Classes."
-horizontal_alignment = 1
-
-[node name="BackBtn" type="Button" parent="Center/Panel/Box"]
-custom_minimum_size = Vector2(240, 52)
+[node name="TopTitle" type="Label" parent="Margin"]
 layout_mode = 2
 size_flags_horizontal = 4
-text = "Back to Main Menu"
+size_flags_vertical = 0
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_constants/outline_size = 7
+theme_override_font_sizes/font_size = 38
+text = "FORGE YOUR HERO"
+horizontal_alignment = 1
+
+[node name="DragHint" type="Label" parent="Margin"]
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
+theme_override_colors/font_color = Color(0.92, 0.92, 0.86, 0.85)
+theme_override_font_sizes/font_size = 15
+text = "
+
+Drag hero to rotate 360°"
+horizontal_alignment = 1
+
+[node name="MainSplit" type="HBoxContainer" parent="Margin"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="LeftPanel" type="PanelContainer" parent="Margin/MainSplit"]
+custom_minimum_size = Vector2(335, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+
+[node name="Box" type="VBoxContainer" parent="Margin/MainSplit/LeftPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="Label" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 24
+text = "APPEARANCE"
+horizontal_alignment = 1
+
+[node name="NameRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/NameRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+text = "Name"
+
+[node name="NameEdit" type="LineEdit" parent="Margin/MainSplit/LeftPanel/Box/NameRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "Hero Name"
+max_length = 18
+
+[node name="BodyRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/BodyRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Body"
+
+[node name="BodyBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/BodyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Male"
+
+[node name="SkinRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/SkinRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Skin"
+
+[node name="SkinBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/SkinRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Light"
+
+[node name="HairRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/HairRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Hairstyle"
+
+[node name="HairBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/HairRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Parted"
+
+[node name="HairColorRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/HairColorRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Hair Color"
+
+[node name="HairColorBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/HairColorRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Chestnut"
+
+[node name="BeardRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/BeardRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Facial Hair"
+
+[node name="BeardBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/BeardRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Beard: Off"
+
+[node name="OutfitRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/OutfitRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Garb"
+
+[node name="OutfitBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/OutfitRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Ranger"
+
+[node name="VariantRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+
+[node name="Lbl" type="Label" parent="Margin/MainSplit/LeftPanel/Box/VariantRow"]
+custom_minimum_size = Vector2(115, 0)
+layout_mode = 2
+text = "Colors"
+
+[node name="VariantBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/VariantRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Palette 1"
+
+[node name="AccRow" type="HBoxContainer" parent="Margin/MainSplit/LeftPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HoodBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/AccRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Hood: Off"
+
+[node name="PauldronBtn" type="Button" parent="Margin/MainSplit/LeftPanel/Box/AccRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Pauldrons: On"
+
+[node name="Spacer" type="Control" parent="Margin/MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="RightPanel" type="PanelContainer" parent="Margin/MainSplit"]
+custom_minimum_size = Vector2(335, 0)
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 4
+
+[node name="Box" type="VBoxContainer" parent="Margin/MainSplit/RightPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Header" type="Label" parent="Margin/MainSplit/RightPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 24
+text = "CALLING"
+horizontal_alignment = 1
+
+[node name="ClassBtn" type="Button" parent="Margin/MainSplit/RightPanel/Box"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "< Vanguard >"
+
+[node name="ClassDesc" type="Label" parent="Margin/MainSplit/RightPanel/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Balanced blade-and-shield defender."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="StatsLabel" type="Label" parent="Margin/MainSplit/RightPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.96, 0.72, 1)
+theme_override_font_sizes/font_size = 18
+text = "HP: 120 | Stamina: 100 | Mana: 50"
+horizontal_alignment = 1
+
+[node name="LoadoutLabel" type="Label" parent="Margin/MainSplit/RightPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.88, 0.62, 1)
+theme_override_font_sizes/font_size = 18
+text = "Gear: Iron Shortsword + Oak Buckler"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="CameraBtn" type="Button" parent="Margin/MainSplit/RightPanel/Box"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Face Close-Up"
+
+[node name="RandomizeBtn" type="Button" parent="Margin/MainSplit/RightPanel/Box"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Randomize Hero"
+
+[node name="BottomArea" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+size_flags_vertical = 8
+theme_override_constants/separation = 10
+mouse_filter = 2
+
+[node name="AnimBar" type="HBoxContainer" parent="Margin/BottomArea"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 8
+
+[node name="IdleBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Idle"
+
+[node name="WalkBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Walk"
+
+[node name="SprintBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Sprint"
+
+[node name="AttackBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Attack"
+
+[node name="HeavyBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Heavy"
+
+[node name="RollBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Roll"
+
+[node name="BlockBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Block"
+
+[node name="CastBtn" type="Button" parent="Margin/BottomArea/AnimBar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Cast"
+
+[node name="ActionBar" type="HBoxContainer" parent="Margin/BottomArea"]
+layout_mode = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="BackBtn" type="Button" parent="Margin/BottomArea/ActionBar"]
+custom_minimum_size = Vector2(210, 50)
+layout_mode = 2
+text = "Back to Menu"
+
+[node name="StartBtn" type="Button" parent="Margin/BottomArea/ActionBar"]
+custom_minimum_size = Vector2(260, 50)
+layout_mode = 2
+text = "Begin Adventure"

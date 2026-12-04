@@ -93,9 +93,25 @@ func _build_village_hub() -> void:
 	_make_interactable(wardrobe, "outfit")
 
 	# Training Dummy (South-East of square)
-	var dummy := _place_gltf("res://assets/models/props/Dummy.gltf", Vector3(4.5, 0.0, 5.2), -140.0, Vector3(1.15, 1.15, 1.15), true, Vector3(0.9, 1.8, 0.9))
-	if dummy != null:
-		dummy.set_script(load("res://scripts/world/training_dummy.gd"))
+	var dummy := TrainingDummy.new()
+	dummy.name = "TrainingDummy"
+	dummy.position = Vector3(4.5, 0.0, 5.2)
+	dummy.rotation_degrees.y = -140.0
+	props_root.add_child(dummy)
+	if ResourceLoader.exists("res://assets/models/props/Dummy.gltf"):
+		var dummy_packed: PackedScene = load("res://assets/models/props/Dummy.gltf") as PackedScene
+		if dummy_packed != null:
+			var dummy_mesh: Node3D = dummy_packed.instantiate() as Node3D
+			dummy_mesh.scale = Vector3(1.15, 1.15, 1.15)
+			dummy.add_child(dummy_mesh)
+	var dummy_body := StaticBody3D.new()
+	var dummy_col := CollisionShape3D.new()
+	var dummy_box := BoxShape3D.new()
+	dummy_box.size = Vector3(0.9, 1.8, 0.9)
+	dummy_col.shape = dummy_box
+	dummy_col.position = Vector3(0.0, 0.9, 0.0)
+	dummy_body.add_child(dummy_col)
+	dummy.add_child(dummy_body)
 
 	# Wagon & decorative crates
 	_place_gltf("res://assets/models/village/Prop_Wagon.gltf", Vector3(-2.5, 0.0, 10.5), 25.0, Vector3.ONE, true, Vector3(2.5, 1.8, 4.0))
@@ -109,7 +125,7 @@ func _build_simple_cottage(origin: Vector3, yaw_deg: float) -> void:
 	props_root.add_child(cottage)
 
 	# 3x2 modular wall footprint + round tile roof
-	var parts := [
+	var parts: Array = [
 		["Wall_Plaster_Door_Round.gltf", Vector3(0, 0, 2), 0.0],
 		["Wall_Plaster_Window_Wide_Round.gltf", Vector3(-2, 0, 2), 0.0],
 		["Wall_Plaster_Window_Wide_Round.gltf", Vector3(2, 0, 2), 0.0],
@@ -123,12 +139,14 @@ func _build_simple_cottage(origin: Vector3, yaw_deg: float) -> void:
 		["Prop_Chimney.gltf", Vector3(1.8, 4.2, -0.8), 0.0],
 	]
 	for p in parts:
-		var path := "res://assets/models/village/" + p[0]
+		var path: String = "res://assets/models/village/" + str(p[0])
 		if ResourceLoader.exists(path):
-			var inst := (load(path) as PackedScene).instantiate() as Node3D
-			inst.position = p[1]
-			inst.rotation_degrees.y = p[2]
-			cottage.add_child(inst)
+			var packed_part: PackedScene = load(path) as PackedScene
+			if packed_part != null:
+				var inst: Node3D = packed_part.instantiate() as Node3D
+				inst.position = p[1] as Vector3
+				inst.rotation_degrees.y = float(p[2])
+				cottage.add_child(inst)
 
 	# Solid box collider for the cottage footprint
 	var body := StaticBody3D.new()
@@ -146,7 +164,7 @@ func _build_nature_and_wilds() -> void:
 	rng.seed = 4242
 
 	# Lush trees around the perimeter and east/west meadows
-	var lush_trees := [
+	var lush_trees: Array[String] = [
 		"res://assets/models/nature/CommonTree_1.gltf",
 		"res://assets/models/nature/CommonTree_2.gltf",
 		"res://assets/models/nature/CommonTree_3.gltf",
@@ -157,11 +175,11 @@ func _build_nature_and_wilds() -> void:
 		var pos := Vector3(rng.randf_range(-42.0, 42.0), 0.0, rng.randf_range(-12.0, 36.0))
 		if pos.length() < 15.5 or absf(pos.x) < 3.5:
 			continue
-		var s := rng.randf_range(0.95, 1.4)
-		_place_gltf(lush_trees[i % lush_trees.size()], pos, rng.randf_range(0, 360), Vector3(s, s, s), true, Vector3(0.9, 3.0, 0.9))
+		var s: float = rng.randf_range(0.95, 1.4)
+		_place_gltf(lush_trees[i % lush_trees.size()], pos, rng.randf_range(0.0, 360.0), Vector3(s, s, s), true, Vector3(0.9, 3.0, 0.9))
 
 	# Twisted & Dead Woods in the North (monster territory!)
-	var dark_trees := [
+	var dark_trees: Array[String] = [
 		"res://assets/models/nature/TwistedTree_1.gltf",
 		"res://assets/models/nature/TwistedTree_2.gltf",
 		"res://assets/models/nature/TwistedTree_3.gltf",
@@ -172,13 +190,13 @@ func _build_nature_and_wilds() -> void:
 		var pos := Vector3(rng.randf_range(-40.0, 40.0), 0.0, rng.randf_range(-44.0, -14.0))
 		if absf(pos.x) < 4.5 and pos.z > -32.0:
 			continue
-		if pos.distance_to(Vector3(0, 0, -38)) < 8.5:
+		if pos.distance_to(Vector3(0.0, 0.0, -38.0)) < 8.5:
 			continue # Keep boss clearing open
-		var s := rng.randf_range(1.0, 1.45)
-		_place_gltf(dark_trees[i % dark_trees.size()], pos, rng.randf_range(0, 360), Vector3(s, s, s), true, Vector3(1.0, 3.0, 1.0))
+		var s: float = rng.randf_range(1.0, 1.45)
+		_place_gltf(dark_trees[i % dark_trees.size()], pos, rng.randf_range(0.0, 360.0), Vector3(s, s, s), true, Vector3(1.0, 3.0, 1.0))
 
 	# Rocks, bushes, flowers, mushrooms
-	var ground_deco := [
+	var ground_deco: Array[String] = [
 		"res://assets/models/nature/Bush_Common_Flowers.gltf",
 		"res://assets/models/nature/Flower_3_Group.gltf",
 		"res://assets/models/nature/Grass_Common_Tall.gltf",
@@ -190,8 +208,8 @@ func _build_nature_and_wilds() -> void:
 		if pos.length() < 9.5:
 			continue
 		var model: String = ground_deco[i % ground_deco.size()]
-		var is_rock := model.contains("Rock_")
-		_place_gltf(model, pos, rng.randf_range(0, 360), Vector3.ONE * rng.randf_range(0.85, 1.35), is_rock, Vector3(1.4, 1.0, 1.4))
+		var is_rock: bool = model.contains("Rock_")
+		_place_gltf(model, pos, rng.randf_range(0.0, 360.0), Vector3.ONE * rng.randf_range(0.85, 1.35), is_rock, Vector3(1.4, 1.0, 1.4))
 
 	# Two hidden Treasure Chests in the wilds!
 	var chest_east := _place_gltf("res://assets/models/props/Chest_Wood.gltf", Vector3(24.0, 0.0, -14.0), -110.0, Vector3(1.25, 1.25, 1.25), true)
@@ -287,8 +305,7 @@ func _place_gltf(
 func _make_interactable(node: Node3D, station_type: String, chest_gold: int = 45) -> void:
 	if node == null:
 		return
-	var holder := Node3D.new()
-	holder.set_script(load("res://scripts/world/interactable_prop.gd"))
-	holder.set("station_type", station_type)
-	holder.set("chest_gold", chest_gold)
+	var holder := InteractableProp.new()
+	holder.station_type = station_type
+	holder.chest_gold = chest_gold
 	node.add_child(holder)

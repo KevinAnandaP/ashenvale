@@ -772,6 +772,12 @@ func _build_ranger_outpost() -> void:
 	_place_grounded("res://assets/models/props/Stool.gltf", 6.2, 3.8, 0.0, Vector3.ONE, false)
 	_place_torch_post(landmarks_root, 5.4, -0.3, -45.0)
 
+	# Central Outpost Souls-like Sanctuary Bonfire (restores vitals, refills 5/5 Crimson Flasks, auto-saves!)
+	var bonfire := SanctuaryBonfire.new()
+	bonfire.configure("Outpost Sanctuary Fire")
+	bonfire.position = Vector3(0.0, terrain.get_height(0.0, -2.6), -2.6)
+	landmarks_root.add_child(bonfire)
+
 	# Interactive Combat Training Dummy, Armory Chest, Blacksmith Weapon Rack, Wagon & Torch Posts
 	var dummy := TrainingDummy.new()
 	dummy.position = Vector3(5.0, terrain.get_height(5.0, 6.6), 6.6)

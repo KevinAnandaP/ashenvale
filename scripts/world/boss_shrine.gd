@@ -119,7 +119,7 @@ func can_interact() -> bool:
 
 
 func get_interact_prompt() -> String:
-	return "[E] Re-Challenge %s" % boss_display_name
+	return "Re-Challenge %s (Refills Flasks)" % boss_display_name
 
 
 func interact(_player: Node) -> void:
@@ -131,7 +131,8 @@ func interact(_player: Node) -> void:
 		am.call("play_sfx", "electric_hit", -4.0)
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm != null:
-		gm.call("notify", "Rematch Summoned: %s rises again!" % boss_display_name)
+		gm.call("rest_at_bonfire")
+		gm.call("notify", "Flasks refilled! Rematch Summoned: %s rises again!" % boss_display_name)
 	BillboardVFX.spawn(get_parent(), "sanctuary_ring", spawn_pos + Vector3(0.0, 1.3, 0.0), 1.8)
 	BillboardVFX.spawn(get_parent(), "lightning_strike", spawn_pos + Vector3(0.0, 2.0, 0.0), 1.5)
 	_spawn_boss()

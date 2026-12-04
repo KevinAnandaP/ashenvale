@@ -278,6 +278,10 @@ func is_alive() -> bool:
 	return _state != State.DEAD and _hp > 0.0
 
 
+func is_in_combat() -> bool:
+	return is_alive() and (_state == State.CHASE or _state == State.STRAFE or _state == State.TELEGRAPH or _state == State.ATTACK or _state == State.STAGGER)
+
+
 func get_lock_point() -> Vector3:
 	if _rig != null:
 		return global_position.lerp(_rig.get_head_world_pos(), 0.72)

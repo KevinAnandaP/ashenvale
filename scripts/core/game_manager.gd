@@ -8,6 +8,8 @@ signal gold_changed(new_gold: int)
 signal potion_changed(new_count: int)
 signal weapon_changed(weapon_data: Dictionary)
 signal offhand_changed(offhand_id: String)
+signal loadout_changed
+signal flask_changed(charges: int, max_charges: int)
 signal level_up(new_level: int)
 signal notification_requested(text: String)
 signal interact_prompt_changed(prompt: String)
@@ -17,6 +19,92 @@ signal boss_hp_updated(hp: float, max_hp: float, phase: int)
 signal boss_break_updated(break_val: float, break_max: float, is_broken: bool, recovery_ratio: float)
 signal boss_encounter_ended(victory: bool, boss_name: String)
 signal boss_defeated_changed(boss_id: String)
+
+const BASE_MAX_FLASKS := 5
+
+## Full Souls-Like Attunement Skill Catalog (Max 2 Combat Skills + Max 2 Grimoire Spells equipped at once!).
+const COMBAT_SKILL_ORDER: PackedStringArray = [
+	"cyclone_slash",
+	"phantom_lunge",
+	"guardbreaker_slam",
+	"ignis_fireball",
+	"stormcall",
+]
+
+const SPELL_SKILL_ORDER: PackedStringArray = [
+	"aegis_blessing",
+	"arcane_mend",
+	"windstep_haste",
+	"void_singularity",
+]
+
+const SKILL_CATALOG: Dictionary = {
+	# --- COMBAT / WEAPON ARTS (Slots 1 & 2: [1]/[2] or LT+X / LT+Y) ---
+	"cyclone_slash": {
+		"id": "cyclone_slash", "name": "Cyclone Slash", "short_name": "Cyclone",
+		"slot_type": "combat", "requires_melee": true, "requires_book": false,
+		"cost_type": "stamina", "cost": 65.0, "cooldown": 6.0,
+		"color": Color(1.0, 0.72, 0.34),
+		"description": "360-deg twin whirlwind cleave (2.95x total AoE) that carves through surrounded packs.",
+	},
+	"phantom_lunge": {
+		"id": "phantom_lunge", "name": "Phantom Lunge", "short_name": "Lunge",
+		"slot_type": "combat", "requires_melee": true, "requires_book": false,
+		"cost_type": "stamina", "cost": 70.0, "cooldown": 7.0,
+		"color": Color(0.56, 0.94, 1.0),
+		"description": "High-speed dash thrust with brief i-frames into a high-crit cross-cut finisher.",
+	},
+	"guardbreaker_slam": {
+		"id": "guardbreaker_slam", "name": "Guardbreaker Slam", "short_name": "Breaker",
+		"slot_type": "combat", "requires_melee": true, "requires_book": false,
+		"cost_type": "stamina", "cost": 85.0, "cooldown": 8.5,
+		"color": Color(1.0, 0.50, 0.26),
+		"description": "Crushing 5m shockwave slam (2.75x DMG) dealing massive bonus Guard Break damage.",
+	},
+	"ignis_fireball": {
+		"id": "ignis_fireball", "name": "Ignis Fireball", "short_name": "Ignis",
+		"slot_type": "combat", "requires_melee": false, "requires_book": false,
+		"cost_type": "mana", "cost": 36.0, "cooldown": 6.0,
+		"color": Color(1.0, 0.56, 0.22),
+		"description": "Hurl an explosive fire sphere (2.35x AoE) usable with any weapon.",
+	},
+	"stormcall": {
+		"id": "stormcall", "name": "Stormcall", "short_name": "Storm",
+		"slot_type": "combat", "requires_melee": false, "requires_book": false,
+		"cost_type": "mana", "cost": 48.0, "cooldown": 9.0,
+		"color": Color(0.48, 0.90, 1.0),
+		"description": "Call sky lightning onto targets (2.55x AoE) and wrap yourself in a 4.5s Electric Shield.",
+	},
+	# --- GRIMOIRE SPELLS (Requires Spellbook off-hand! Slots 3 & 4: [3]/[4] or LT+B / LT+A) ---
+	"aegis_blessing": {
+		"id": "aegis_blessing", "name": "Aegis Blessing", "short_name": "Aegis",
+		"slot_type": "spell", "requires_melee": false, "requires_book": true,
+		"cost_type": "mana", "cost": 65.0, "cooldown": 10.0,
+		"color": Color(1.0, 0.88, 0.40),
+		"description": "20s Sanctified Buff (10s CD): Shield Barrier + 30% DR, HP Regen, +35% ATK & Wide Parry Window!",
+	},
+	"arcane_mend": {
+		"id": "arcane_mend", "name": "Arcane Mend", "short_name": "Mend",
+		"slot_type": "spell", "requires_melee": false, "requires_book": true,
+		"cost_type": "mana", "cost": 42.0, "cooldown": 9.0,
+		"color": Color(0.56, 0.98, 0.64),
+		"description": "Channel golden runes to restore 40% Max HP (scales with Grimoire Spell Power).",
+	},
+	"windstep_haste": {
+		"id": "windstep_haste", "name": "Windstep Haste", "short_name": "Haste",
+		"slot_type": "spell", "requires_melee": false, "requires_book": true,
+		"cost_type": "mana", "cost": 38.0, "cooldown": 12.0,
+		"color": Color(0.46, 0.96, 0.84),
+		"description": "7s burst of +35% Move Speed, +20% Cast Speed, and 2x Stamina Regeneration.",
+	},
+	"void_singularity": {
+		"id": "void_singularity", "name": "Void Singularity", "short_name": "Vortex",
+		"slot_type": "spell", "requires_melee": false, "requires_book": true,
+		"cost_type": "mana", "cost": 58.0, "cooldown": 12.0,
+		"color": Color(0.84, 0.58, 1.0),
+		"description": "Unleash a 5.5m arcane vortex (2.85x DMG) that siphons +25 MP back on enemy hit.",
+	},
+}
 
 ## Starter classes selectable in Character Creation (Milestone 2).
 const CLASS_CATALOG: Dictionary = {
@@ -198,13 +286,16 @@ var level: int = 1
 var xp: int = 0
 var xp_to_next: int = 100
 var gold: int = 25
-var potions: int = 3
+var max_potions: int = BASE_MAX_FLASKS
+var potions: int = BASE_MAX_FLASKS
 var enemies_defeated: int = 0
 
 var unlocked_weapons: Array[String] = ["sword_a"]
 var unlocked_offhands: Array[String] = ["shield_a"]
 var equipped_weapon_id: String = "sword_a"
 var equipped_offhand_id: String = "shield_a"
+var equipped_combat_skills: Array[String] = ["cyclone_slash", "guardbreaker_slam"]
+var equipped_spell_skills: Array[String] = ["aegis_blessing", "arcane_mend"]
 var completed_quests: Array[String] = []
 var opened_chests: Array[String] = []
 var defeated_bosses: Array[String] = []
@@ -235,8 +326,22 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 	xp = 0
 	xp_to_next = 100
 	gold = 25
-	potions = 3
+	max_potions = BASE_MAX_FLASKS
+	potions = max_potions
 	enemies_defeated = 0
+	match class_id:
+		"arcanist":
+			equipped_combat_skills = ["ignis_fireball", "stormcall"]
+			equipped_spell_skills = ["aegis_blessing", "void_singularity"]
+		"ranger":
+			equipped_combat_skills = ["ignis_fireball", "stormcall"]
+			equipped_spell_skills = ["windstep_haste", "arcane_mend"]
+		"warden":
+			equipped_combat_skills = ["guardbreaker_slam", "phantom_lunge"]
+			equipped_spell_skills = ["aegis_blessing", "windstep_haste"]
+		_:
+			equipped_combat_skills = ["cyclone_slash", "guardbreaker_slam"]
+			equipped_spell_skills = ["aegis_blessing", "arcane_mend"]
 	completed_quests.clear()
 	opened_chests.clear()
 	defeated_bosses.clear()
@@ -261,6 +366,57 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 	stats_changed.emit()
 	weapon_changed.emit(get_equipped_weapon())
 	offhand_changed.emit(equipped_offhand_id)
+	loadout_changed.emit()
+	potion_changed.emit(potions)
+	flask_changed.emit(potions, max_potions)
+
+
+func get_skill_data(skill_id: String) -> Dictionary:
+	if SKILL_CATALOG.has(skill_id):
+		return SKILL_CATALOG[skill_id] as Dictionary
+	return {}
+
+
+func get_equipped_skill_id(slot_index: int) -> String:
+	if slot_index == 0 and equipped_combat_skills.size() > 0:
+		return equipped_combat_skills[0]
+	if slot_index == 1 and equipped_combat_skills.size() > 1:
+		return equipped_combat_skills[1]
+	if slot_index == 2 and equipped_spell_skills.size() > 0:
+		return equipped_spell_skills[0]
+	if slot_index == 3 and equipped_spell_skills.size() > 1:
+		return equipped_spell_skills[1]
+	return ""
+
+
+func set_combat_skill(slot_idx: int, skill_id: String) -> void:
+	if slot_idx < 0 or slot_idx > 1 or not SKILL_CATALOG.has(skill_id):
+		return
+	var sdata: Dictionary = SKILL_CATALOG[skill_id] as Dictionary
+	if str(sdata.get("slot_type", "")) != "combat":
+		return
+	while equipped_combat_skills.size() < 2:
+		equipped_combat_skills.append(COMBAT_SKILL_ORDER[equipped_combat_skills.size()])
+	var other_idx: int = 1 - slot_idx
+	if equipped_combat_skills[other_idx] == skill_id:
+		equipped_combat_skills[other_idx] = equipped_combat_skills[slot_idx]
+	equipped_combat_skills[slot_idx] = skill_id
+	loadout_changed.emit()
+
+
+func set_spell_skill(slot_idx: int, skill_id: String) -> void:
+	if slot_idx < 0 or slot_idx > 1 or not SKILL_CATALOG.has(skill_id):
+		return
+	var sdata: Dictionary = SKILL_CATALOG[skill_id] as Dictionary
+	if str(sdata.get("slot_type", "")) != "spell":
+		return
+	while equipped_spell_skills.size() < 2:
+		equipped_spell_skills.append(SPELL_SKILL_ORDER[equipped_spell_skills.size()])
+	var other_idx: int = 1 - slot_idx
+	if equipped_spell_skills[other_idx] == skill_id:
+		equipped_spell_skills[other_idx] = equipped_spell_skills[slot_idx]
+	equipped_spell_skills[slot_idx] = skill_id
+	loadout_changed.emit()
 
 
 func get_equipped_weapon() -> Dictionary:
@@ -357,18 +513,33 @@ func cycle_offhand() -> String:
 
 func use_health_potion() -> bool:
 	if potions <= 0:
-		notify("No Health Potions remaining!")
+		notify("Crimson Flask empty! Rest at Outpost Fire or a Shrine to refill.")
 		return false
 	if hp >= max_hp - 0.5:
 		notify("Health is already full!")
 		return false
 	potions -= 1
-	var heal_amt: float = round(max_hp * 0.45)
+	var heal_amt: float = round(max_hp * 0.50)
 	hp = minf(max_hp, hp + heal_amt)
 	potion_changed.emit(potions)
+	flask_changed.emit(potions, max_potions)
 	stats_changed.emit()
-	notify("Restored +%d HP!" % int(heal_amt))
+	notify("Crimson Flask restored +%d HP (%d/%d left)" % [int(heal_amt), potions, max_potions])
 	return true
+
+
+func refill_flasks() -> void:
+	potions = max_potions
+	potion_changed.emit(potions)
+	flask_changed.emit(potions, max_potions)
+
+
+func rest_at_bonfire() -> void:
+	hp = max_hp
+	stamina = max_stamina
+	mana = max_mana
+	refill_flasks()
+	stats_changed.emit()
 
 
 func is_chest_opened(chest_id: String) -> bool:
@@ -400,6 +571,7 @@ func restore_full_vitals() -> void:
 	hp = max_hp
 	stamina = max_stamina
 	mana = max_mana
+	refill_flasks()
 	stats_changed.emit()
 
 
@@ -409,8 +581,12 @@ func add_gold(amount: int) -> void:
 
 
 func add_potion(amount: int = 1) -> void:
-	potions = maxi(0, potions + amount)
+	if potions >= max_potions:
+		add_gold(15 * amount)
+		return
+	potions = mini(max_potions, maxi(0, potions + amount))
 	potion_changed.emit(potions)
+	flask_changed.emit(potions, max_potions)
 
 
 func add_xp(amount: int) -> void:
@@ -466,12 +642,15 @@ func to_save_dict() -> Dictionary:
 		"max_mana": max_mana,
 		"mana": mana,
 		"gold": gold,
+		"max_potions": max_potions,
 		"potions": potions,
 		"enemies_defeated": enemies_defeated,
 		"unlocked_weapons": unlocked_weapons.duplicate(),
 		"unlocked_offhands": unlocked_offhands.duplicate(),
 		"equipped_weapon_id": equipped_weapon_id,
 		"equipped_offhand_id": equipped_offhand_id,
+		"equipped_combat_skills": equipped_combat_skills.duplicate(),
+		"equipped_spell_skills": equipped_spell_skills.duplicate(),
 		"completed_quests": completed_quests.duplicate(),
 		"opened_chests": opened_chests.duplicate(),
 		"defeated_bosses": defeated_bosses.duplicate(),
@@ -502,7 +681,8 @@ func from_save_dict(data: Dictionary) -> void:
 	var saved_mn: float = float(data.get("mana", max_mana))
 	mana = max_mana if saved_max_mn < 200.0 else clampf(saved_mn, 0.0, max_mana)
 	gold = int(data.get("gold", 25))
-	potions = int(data.get("potions", 3))
+	max_potions = maxi(BASE_MAX_FLASKS, int(data.get("max_potions", BASE_MAX_FLASKS)))
+	potions = clampi(int(data.get("potions", max_potions)), 0, max_potions)
 	enemies_defeated = int(data.get("enemies_defeated", 0))
 
 	unlocked_weapons.clear()
@@ -527,6 +707,32 @@ func from_save_dict(data: Dictionary) -> void:
 	equipped_offhand_id = str(data.get("equipped_offhand_id", ""))
 	if not equipped_offhand_id.is_empty() and not unlocked_offhands.has(equipped_offhand_id):
 		unlocked_offhands.append(equipped_offhand_id)
+
+	equipped_combat_skills.clear()
+	var saved_cs: Variant = data.get("equipped_combat_skills", null)
+	if saved_cs is Array:
+		for item in (saved_cs as Array):
+			var sid: String = str(item)
+			if SKILL_CATALOG.has(sid) and str((SKILL_CATALOG[sid] as Dictionary).get("slot_type", "")) == "combat" and not equipped_combat_skills.has(sid):
+				equipped_combat_skills.append(sid)
+	for def_c in ["cyclone_slash", "guardbreaker_slam"]:
+		if equipped_combat_skills.size() >= 2:
+			break
+		if not equipped_combat_skills.has(def_c):
+			equipped_combat_skills.append(def_c)
+
+	equipped_spell_skills.clear()
+	var saved_ss: Variant = data.get("equipped_spell_skills", null)
+	if saved_ss is Array:
+		for item in (saved_ss as Array):
+			var sid: String = str(item)
+			if SKILL_CATALOG.has(sid) and str((SKILL_CATALOG[sid] as Dictionary).get("slot_type", "")) == "spell" and not equipped_spell_skills.has(sid):
+				equipped_spell_skills.append(sid)
+	for def_s in ["aegis_blessing", "arcane_mend"]:
+		if equipped_spell_skills.size() >= 2:
+			break
+		if not equipped_spell_skills.has(def_s):
+			equipped_spell_skills.append(def_s)
 
 	completed_quests.clear()
 	var saved_quests: Array = data.get("completed_quests", []) as Array
@@ -560,6 +766,9 @@ func from_save_dict(data: Dictionary) -> void:
 	stats_changed.emit()
 	weapon_changed.emit(get_equipped_weapon())
 	offhand_changed.emit(equipped_offhand_id)
+	loadout_changed.emit()
+	potion_changed.emit(potions)
+	flask_changed.emit(potions, max_potions)
 
 
 func notify(text: String) -> void:

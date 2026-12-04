@@ -1,0 +1,127 @@
+extends Control
+## Main Starting Menu for Ashenvale ARPG.
+## Combines the live 3D Stylized Nature diorama with Alagard + Pixel UI Pack 3 styling,
+## Settings modal (persisted via SaveManager), and transition.gdshader scene transitions.
+
+const CHARACTER_CREATOR_SCENE := "res://scenes/character/character_creator.tscn"
+
+@onready var crest_icon: TextureRect = $Overlay/LeftCol/TitleGroup/CrestIcon
+@onready var new_game_btn: Button = $Overlay/LeftCol/MenuBox/NewGameBtn
+@onready var continue_btn: Button = $Overlay/LeftCol/MenuBox/ContinueBtn
+@onready var settings_btn: Button = $Overlay/LeftCol/MenuBox/SettingsBtn
+@onready var quit_btn: Button = $Overlay/LeftCol/MenuBox/QuitBtn
+@onready var version_label: Label = $Overlay/BottomBar/VersionLabel
+
+@onready var settings_overlay: ColorRect = $SettingsOverlay
+@onready var settings_panel: PanelContainer = $SettingsOverlay/Center/SettingsPanel
+@onready var master_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/MasterRow/Slider
+@onready var master_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/MasterRow/Value
+@onready var sfx_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/SfxRow/Slider
+@onready var sfx_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/SfxRow/Value
+@onready var ui_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/UiRow/Slider
+@onready var ui_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/UiRow/Value
+@onready var sens_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/SensRow/Slider
+@onready var sens_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/SensRow/Value
+@onready var test_audio_btn: Button = $SettingsOverlay/Center/SettingsPanel/Box/BtnRow/TestAudioBtn
+@onready var close_settings_btn: Button = $SettingsOverlay/Center/SettingsPanel/Box/BtnRow/CloseBtn
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	theme = UIThemeFactory.get_theme()
+	crest_icon.texture = UIThemeFactory.make_winged_crest_gold()
+	settings_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+
+	_refresh_continue_state()
+	_sync_settings_ui()
+	settings_overlay.visible = false
+	version_label.text = "v0.1  |  Godot 4.7.2  |  Milestone 1: Starting Menu"
+
+	new_game_btn.pressed.connect(_on_new_game)
+	continue_btn.pressed.connect(_on_continue)
+	settings_btn.pressed.connect(_on_open_settings)
+	quit_btn.pressed.connect(_on_quit)
+
+	master_slider.value_changed.connect(_on_master_changed)
+	sfx_slider.value_changed.connect(_on_sfx_changed)
+	ui_slider.value_changed.connect(_on_ui_changed)
+	sens_slider.value_changed.connect(_on_sens_changed)
+	test_audio_btn.pressed.connect(_on_test_audio)
+	close_settings_btn.pressed.connect(_on_close_settings)
+
+	UIThemeFactory.bind_button_sfx(self)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if settings_overlay.visible and event.is_action_pressed("pause"):
+		_on_close_settings()
+
+
+func _refresh_continue_state() -> void:
+	var has_save: bool = SaveManager.has_save()
+	continue_btn.disabled = not has_save
+	continue_btn.text = "Continue Adventure" if has_save else "Continue (No Hero Yet)"
+
+
+func _sync_settings_ui() -> void:
+	master_slider.value = float(SaveManager.settings.get("master_volume", 0.9)) * 100.0
+	sfx_slider.value = float(SaveManager.settings.get("sfx_volume", 0.9)) * 100.0
+	ui_slider.value = float(SaveManager.settings.get("ui_volume", 0.85)) * 100.0
+	sens_slider.value = float(SaveManager.settings.get("mouse_sensitivity", 0.0028)) * 1000.0
+	_update_slider_labels()
+
+
+func _update_slider_labels() -> void:
+	master_val.text = "%d%%" % int(round(master_slider.value))
+	sfx_val.text = "%d%%" % int(round(sfx_slider.value))
+	ui_val.text = "%d%%" % int(round(ui_slider.value))
+	sens_val.text = "%.1f" % sens_slider.value
+
+
+func _on_new_game() -> void:
+	SceneTransition.change_scene(CHARACTER_CREATOR_SCENE, 0.55)
+
+
+func _on_continue() -> void:
+	if SaveManager.load_game():
+		SceneTransition.change_scene(CHARACTER_CREATOR_SCENE, 0.55)
+
+
+func _on_open_settings() -> void:
+	AudioManager.play_ui("popup_open", -6.0)
+	_sync_settings_ui()
+	settings_overlay.visible = true
+
+
+func _on_close_settings() -> void:
+	SaveManager.save_settings()
+	AudioManager.play_ui("popup_close", -6.0)
+	settings_overlay.visible = false
+
+
+func _on_test_audio() -> void:
+	AudioManager.play_sfx("sword_swing", -4.0)
+
+
+func _on_master_changed(val: float) -> void:
+	SaveManager.settings["master_volume"] = val / 100.0
+	_update_slider_labels()
+
+
+func _on_sfx_changed(val: float) -> void:
+	SaveManager.settings["sfx_volume"] = val / 100.0
+	_update_slider_labels()
+
+
+func _on_ui_changed(val: float) -> void:
+	SaveManager.settings["ui_volume"] = val / 100.0
+	_update_slider_labels()
+
+
+func _on_sens_changed(val: float) -> void:
+	SaveManager.settings["mouse_sensitivity"] = val / 1000.0
+	_update_slider_labels()
+
+
+func _on_quit() -> void:
+	get_tree().quit()

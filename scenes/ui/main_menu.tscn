@@ -1,0 +1,271 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/menu_diorama.tscn" id="2_diorama"]
+
+[sub_resource type="Gradient" id="Gradient_vignette"]
+offsets = PackedFloat32Array(0, 0.45, 0.85, 1)
+colors = PackedColorArray(0.04, 0.05, 0.07, 0.86, 0.04, 0.05, 0.07, 0.52, 0.04, 0.05, 0.07, 0.12, 0.04, 0.05, 0.07, 0.0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_vignette"]
+gradient = SubResource("Gradient_vignette")
+fill_from = Vector2(0, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="BackdropViewport" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="SubViewport" type="SubViewport" parent="BackdropViewport"]
+handle_input_locally = false
+msaa_3d = 2
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="MenuDiorama" parent="BackdropViewport/SubViewport" instance=ExtResource("2_diorama")]
+
+[node name="LeftVignette" type="TextureRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_vignette")
+expand_mode = 1
+
+[node name="Overlay" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 72
+theme_override_constants/margin_top = 54
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 32
+
+[node name="LeftCol" type="VBoxContainer" parent="Overlay"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+theme_override_constants/separation = 34
+
+[node name="TitleGroup" type="VBoxContainer" parent="Overlay/LeftCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CrestIcon" type="TextureRect" parent="Overlay/LeftCol/TitleGroup"]
+texture_filter = 1
+custom_minimum_size = Vector2(164, 80)
+layout_mode = 2
+size_flags_horizontal = 0
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="Overlay/LeftCol/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.05, 0.03, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 64
+text = "ASHENVALE"
+
+[node name="Subtitle" type="Label" parent="Overlay/LeftCol/TitleGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.86, 0.78, 0.95)
+theme_override_font_sizes/font_size = 22
+text = "Chronicles of the Wildwood"
+
+[node name="MenuBox" type="VBoxContainer" parent="Overlay/LeftCol"]
+custom_minimum_size = Vector2(330, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_constants/separation = 14
+
+[node name="NewGameBtn" type="Button" parent="Overlay/LeftCol/MenuBox"]
+custom_minimum_size = Vector2(330, 56)
+layout_mode = 2
+text = "New Adventure"
+
+[node name="ContinueBtn" type="Button" parent="Overlay/LeftCol/MenuBox"]
+custom_minimum_size = Vector2(330, 56)
+layout_mode = 2
+text = "Continue Adventure"
+
+[node name="SettingsBtn" type="Button" parent="Overlay/LeftCol/MenuBox"]
+custom_minimum_size = Vector2(330, 56)
+layout_mode = 2
+text = "Settings"
+
+[node name="QuitBtn" type="Button" parent="Overlay/LeftCol/MenuBox"]
+custom_minimum_size = Vector2(330, 56)
+layout_mode = 2
+text = "Quit"
+
+[node name="BottomBar" type="HBoxContainer" parent="Overlay"]
+layout_mode = 2
+size_flags_vertical = 8
+
+[node name="VersionLabel" type="Label" parent="Overlay/BottomBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.78, 0.7, 0.8)
+theme_override_font_sizes/font_size = 16
+text = "v0.1  |  Godot 4.7.2"
+
+[node name="SettingsOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.06, 0.72)
+
+[node name="Center" type="CenterContainer" parent="SettingsOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="SettingsPanel" type="PanelContainer" parent="SettingsOverlay/Center"]
+custom_minimum_size = Vector2(520, 0)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="SettingsOverlay/Center/SettingsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Header" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 32
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="MasterRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/MasterRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Master Volume"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/MasterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 90.0
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/MasterRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "90%"
+horizontal_alignment = 2
+
+[node name="SfxRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/SfxRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Combat SFX"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/SfxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 90.0
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/SfxRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "90%"
+horizontal_alignment = 2
+
+[node name="UiRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/UiRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "UI Audio"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/UiRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 85.0
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/UiRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "85%"
+horizontal_alignment = 2
+
+[node name="SensRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/SensRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Camera Sens"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/SensRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 1.0
+max_value = 6.0
+step = 0.2
+value = 2.8
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/SensRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "2.8"
+horizontal_alignment = 2
+
+[node name="BtnRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="TestAudioBtn" type="Button" parent="SettingsOverlay/Center/SettingsPanel/Box/BtnRow"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+text = "Test SFX"
+
+[node name="CloseBtn" type="Button" parent="SettingsOverlay/Center/SettingsPanel/Box/BtnRow"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+text = "Save & Back"

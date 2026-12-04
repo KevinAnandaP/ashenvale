@@ -7,8 +7,12 @@ config_version=5
 
 config/name="Ashenvale ARPG"
 config/description="Third-person Stylized Nature Action RPG built in Godot 4.7.2."
-run/main_scene="res://scenes/core/boot_verify.tscn"
+run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
 
 [autoload]
 

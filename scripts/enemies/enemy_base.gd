@@ -4,23 +4,24 @@ extends CharacterBody3D
 ## Supports all 6 regular Bestiary roles + 3 Biome Bosses with:
 ## - Distance sleep culling (>92m) & Outpost Safe-Haven leash (36m)
 ## - Readable 3D ground danger telegraph rings before heavy/boss slams
-## - Perfect Parry counter-stagger (1.7s stun + 1.5x vulnerability!)
+## - Universal Guard / Break Bar heavily depleted by Perfect Parries & Heavy hits (1.5x DMG when Broken!)
+## - Unique per-enemy Break pools, recovery windows, and multi-hit combat combos
 ## - Smooth terrain-following chase, obstacle steering, lateral combat strafing
-## - Compact world-space floating HP bar, Lock-On reticle, Hit Flash, & 3D Loot Drops.
+## - Compact world-space floating HP + Break bars, Lock-On reticle, Hit Flash, & 3D Loot Drops.
 
 signal enemy_died(enemy: EnemyBase)
 
 const SLEEP_DISTANCE := 92.0
 const OUTPOST_SAFE_RADIUS := 36.0
-const LEASH_DISTANCE := 44.0
+const LEASH_DISTANCE := 48.0
 
 const ARCHETYPES: Dictionary = {
 	"forest_imp": {
 		"name": "Forest Imp", "title": "", "level": 1, "is_boss": false,
-		"species": "imp", "tex_var": 2, "scale": 0.92,
-		"hp": 85.0, "damage": 13, "speed": 4.9, "xp": 28, "gold": 10,
-		"aggro_range": 15.0, "attack_range": 2.35, "preferred_range": 1.9, "is_ranged": false,
-		"poise_max": 28.0, "attack_cd": 1.45,
+		"species": "imp", "tex_var": 2, "scale": 0.94,
+		"hp": 210.0, "damage": 24, "speed": 5.9, "xp": 38, "gold": 14,
+		"aggro_range": 19.0, "attack_range": 2.45, "preferred_range": 1.9, "is_ranged": false,
+		"break_max": 70.0, "parry_break": 70.0, "break_recovery": 2.4, "combo_max": 2, "attack_cd": 0.95,
 		"weapon": "res://assets/models/weapons/dagger_A.gltf", "w_kind": "dagger",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(0.55, 1.0, 0.35), "emissive_e": 1.5,
@@ -28,10 +29,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"puglin_scout": {
 		"name": "Puglin Scout", "title": "", "level": 1, "is_boss": false,
-		"species": "puglin", "tex_var": 1, "scale": 1.08,
-		"hp": 95.0, "damage": 14, "speed": 4.4, "xp": 30, "gold": 12,
-		"aggro_range": 15.0, "attack_range": 2.25, "preferred_range": 1.85, "is_ranged": false,
-		"poise_max": 36.0, "attack_cd": 1.60,
+		"species": "puglin", "tex_var": 1, "scale": 1.10,
+		"hp": 260.0, "damage": 26, "speed": 5.2, "xp": 42, "gold": 16,
+		"aggro_range": 19.0, "attack_range": 2.35, "preferred_range": 1.85, "is_ranged": false,
+		"break_max": 110.0, "parry_break": 78.0, "break_recovery": 3.0, "combo_max": 2, "attack_cd": 1.05,
 		"weapon": "res://assets/models/weapons/sword_A.gltf", "w_kind": "melee",
 		"offhand": "res://assets/models/props/Shield_Wooden.gltf", "o_kind": "shield_wood",
 		"emissive": Color(0.95, 0.85, 0.32), "emissive_e": 1.4,
@@ -39,10 +40,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"puglin_marksman": {
 		"name": "Puglin Marksman", "title": "", "level": 2, "is_boss": false,
-		"species": "puglin", "tex_var": 2, "scale": 1.08,
-		"hp": 82.0, "damage": 16, "speed": 4.2, "xp": 36, "gold": 15,
-		"aggro_range": 20.0, "attack_range": 16.5, "preferred_range": 11.5, "is_ranged": true,
-		"poise_max": 24.0, "attack_cd": 2.15,
+		"species": "puglin", "tex_var": 2, "scale": 1.10,
+		"hp": 190.0, "damage": 28, "speed": 5.0, "xp": 48, "gold": 18,
+		"aggro_range": 24.0, "attack_range": 18.0, "preferred_range": 12.0, "is_ranged": true,
+		"break_max": 60.0, "parry_break": 60.0, "break_recovery": 2.6, "combo_max": 1, "attack_cd": 1.40,
 		"weapon": "res://assets/models/weapons/bow_A_withString.gltf", "w_kind": "bow",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(1.0, 0.56, 0.25), "emissive_e": 1.5,
@@ -50,10 +51,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"puglin_brute": {
 		"name": "Puglin Brute", "title": "", "level": 3, "is_boss": false,
-		"species": "puglin", "tex_var": 3, "scale": 1.38,
-		"hp": 195.0, "damage": 24, "speed": 3.55, "xp": 58, "gold": 24,
-		"aggro_range": 16.0, "attack_range": 2.95, "preferred_range": 2.35, "is_ranged": false,
-		"poise_max": 75.0, "attack_cd": 2.10,
+		"species": "puglin", "tex_var": 3, "scale": 1.42,
+		"hp": 480.0, "damage": 42, "speed": 4.35, "xp": 82, "gold": 32,
+		"aggro_range": 20.0, "attack_range": 3.10, "preferred_range": 2.4, "is_ranged": false,
+		"break_max": 180.0, "parry_break": 95.0, "break_recovery": 3.9, "combo_max": 2, "attack_cd": 1.35,
 		"weapon": "res://assets/models/weapons/hammer_B.gltf", "w_kind": "heavy",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(1.0, 0.62, 0.22), "emissive_e": 1.7,
@@ -61,10 +62,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"ember_imp": {
 		"name": "Ember Imp", "title": "", "level": 3, "is_boss": false,
-		"species": "imp", "tex_var": 1, "scale": 0.96,
-		"hp": 115.0, "damage": 20, "speed": 4.3, "xp": 52, "gold": 20,
-		"aggro_range": 19.0, "attack_range": 15.5, "preferred_range": 10.5, "is_ranged": true,
-		"poise_max": 32.0, "attack_cd": 2.35,
+		"species": "imp", "tex_var": 1, "scale": 0.98,
+		"hp": 270.0, "damage": 34, "speed": 5.2, "xp": 72, "gold": 26,
+		"aggro_range": 23.0, "attack_range": 17.0, "preferred_range": 11.0, "is_ranged": true,
+		"break_max": 85.0, "parry_break": 75.0, "break_recovery": 2.2, "combo_max": 1, "attack_cd": 1.45,
 		"weapon": "res://assets/models/weapons/wand_A.gltf", "w_kind": "magic",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(1.0, 0.42, 0.12), "emissive_e": 2.4,
@@ -72,10 +73,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"astral_imp": {
 		"name": "Astral Imp", "title": "", "level": 4, "is_boss": false,
-		"species": "imp", "tex_var": 3, "scale": 1.0,
-		"hp": 140.0, "damage": 23, "speed": 4.5, "xp": 66, "gold": 26,
-		"aggro_range": 20.0, "attack_range": 16.5, "preferred_range": 11.0, "is_ranged": true,
-		"poise_max": 38.0, "attack_cd": 2.15,
+		"species": "imp", "tex_var": 3, "scale": 1.02,
+		"hp": 330.0, "damage": 38, "speed": 5.5, "xp": 92, "gold": 34,
+		"aggro_range": 24.0, "attack_range": 18.0, "preferred_range": 11.5, "is_ranged": true,
+		"break_max": 95.0, "parry_break": 78.0, "break_recovery": 2.0, "combo_max": 1, "attack_cd": 1.30,
 		"weapon": "res://assets/models/weapons/staff_B.gltf", "w_kind": "magic",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(0.54, 0.88, 1.0), "emissive_e": 2.5,
@@ -83,10 +84,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"boss_thornhide": {
 		"name": "Thornhide", "title": "Puglin Warlord of the Arch", "level": 4, "is_boss": true,
-		"boss_id": "boss_thornhide", "species": "puglin", "tex_var": 1, "scale": 1.78,
-		"hp": 580.0, "damage": 28, "speed": 4.2, "xp": 220, "gold": 110,
-		"aggro_range": 22.0, "attack_range": 3.55, "preferred_range": 2.8, "is_ranged": false,
-		"poise_max": 120.0, "attack_cd": 1.85,
+		"boss_id": "boss_thornhide", "species": "puglin", "tex_var": 1, "scale": 1.80,
+		"hp": 1650.0, "damage": 48, "speed": 5.1, "xp": 320, "gold": 150,
+		"aggro_range": 26.0, "attack_range": 3.70, "preferred_range": 2.8, "is_ranged": false,
+		"break_max": 280.0, "parry_break": 105.0, "break_recovery": 4.4, "combo_max": 3, "attack_cd": 1.15,
 		"weapon": "res://assets/models/weapons/axe_C.gltf", "w_kind": "heavy",
 		"offhand": "res://assets/models/weapons/shield_C.gltf", "o_kind": "shield",
 		"emissive": Color(0.62, 1.0, 0.30), "emissive_e": 2.2,
@@ -95,10 +96,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"boss_skarok": {
 		"name": "Skarok", "title": "Badlands Ironcrusher", "level": 5, "is_boss": true,
-		"boss_id": "boss_skarok", "species": "puglin", "tex_var": 3, "scale": 1.88,
-		"hp": 680.0, "damage": 34, "speed": 3.9, "xp": 280, "gold": 145,
-		"aggro_range": 24.0, "attack_range": 3.85, "preferred_range": 3.0, "is_ranged": false,
-		"poise_max": 150.0, "attack_cd": 2.05,
+		"boss_id": "boss_skarok", "species": "puglin", "tex_var": 3, "scale": 1.90,
+		"hp": 2150.0, "damage": 58, "speed": 4.7, "xp": 420, "gold": 200,
+		"aggro_range": 28.0, "attack_range": 4.00, "preferred_range": 3.0, "is_ranged": false,
+		"break_max": 360.0, "parry_break": 115.0, "break_recovery": 5.0, "combo_max": 3, "attack_cd": 1.25,
 		"weapon": "res://assets/models/weapons/hammer_C.gltf", "w_kind": "heavy",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(1.0, 0.66, 0.18), "emissive_e": 2.4,
@@ -107,10 +108,10 @@ const ARCHETYPES: Dictionary = {
 	},
 	"boss_malakor": {
 		"name": "Malakor", "title": "Cinderlord of the Grove", "level": 6, "is_boss": true,
-		"boss_id": "boss_malakor", "species": "imp", "tex_var": 1, "scale": 1.85,
-		"hp": 820.0, "damage": 36, "speed": 4.6, "xp": 400, "gold": 220,
-		"aggro_range": 26.0, "attack_range": 17.0, "preferred_range": 9.5, "is_ranged": true,
-		"poise_max": 135.0, "attack_cd": 1.95,
+		"boss_id": "boss_malakor", "species": "imp", "tex_var": 1, "scale": 1.88,
+		"hp": 2450.0, "damage": 60, "speed": 5.6, "xp": 560, "gold": 300,
+		"aggro_range": 30.0, "attack_range": 19.0, "preferred_range": 10.0, "is_ranged": true,
+		"break_max": 270.0, "parry_break": 100.0, "break_recovery": 3.4, "combo_max": 2, "attack_cd": 1.15,
 		"weapon": "res://assets/models/weapons/staff_B.gltf", "w_kind": "magic",
 		"offhand": "", "o_kind": "",
 		"emissive": Color(1.0, 0.36, 0.10), "emissive_e": 3.2,
@@ -137,6 +138,8 @@ var _rig_pivot: Node3D = null
 var _col_shape: CollisionShape3D = null
 var _hp_bar_root: Node3D = null
 var _hp_fill_mesh: MeshInstance3D = null
+var _break_fill_mesh: MeshInstance3D = null
+var _break_fill_mat: StandardMaterial3D = null
 var _hp_name_lbl: Label3D = null
 var _lock_reticle: MeshInstance3D = null
 var _telegraph_ring: MeshInstance3D = null
@@ -145,8 +148,14 @@ var _telegraph_mat: StandardMaterial3D = null
 var _state: State = State.IDLE
 var _max_hp: float = 100.0
 var _hp: float = 100.0
-var _poise: float = 40.0
-var _poise_max: float = 40.0
+var _break_max: float = 80.0
+var _break_val: float = 80.0
+var _parry_break_dmg: float = 70.0
+var _break_recovery_dur: float = 3.0
+var _break_recovery_timer: float = 0.0
+var _is_broken: bool = false
+var _break_regen_delay: float = 0.0
+var _combo_remaining: int = 0
 var _phase: int = 1
 var _boss_hud_active: bool = false
 var _summoned_phase_2: bool = false
@@ -157,7 +166,6 @@ var _attack_cd_timer: float = 0.0
 var _strafe_dir: float = 1.0
 var _hit_flash_timer: float = 0.0
 var _knockback_vel := Vector3.ZERO
-var _stagger_vuln_timer: float = 0.0
 var _death_timer: float = 0.0
 var _is_sleeping: bool = false
 var _sleep_check_timer: float = 0.45
@@ -186,12 +194,18 @@ func configure(arch_id: String, origin_pos: Vector3, terrain_node: StylizedTerra
 	display_name = str(_cfg.get("name", "Enemy"))
 	display_title = str(_cfg.get("title", ""))
 	enemy_level = int(_cfg.get("level", 1))
-	_max_hp = float(_cfg.get("hp", 90.0))
+	_max_hp = float(_cfg.get("hp", 200.0))
 	_hp = _max_hp
-	_poise_max = float(_cfg.get("poise_max", 35.0))
-	_poise = _poise_max
+	_break_max = float(_cfg.get("break_max", 80.0))
+	_break_val = _break_max
+	_parry_break_dmg = float(_cfg.get("parry_break", 70.0))
+	_break_recovery_dur = float(_cfg.get("break_recovery", 3.0))
+	_break_recovery_timer = 0.0
+	_is_broken = false
+	_break_regen_delay = 0.0
+	_combo_remaining = 0
 	_strafe_dir = 1.0 if randf() < 0.5 else -1.0
-	_attack_cd_timer = randf_range(0.3, 0.9)
+	_attack_cd_timer = randf_range(0.18, 0.55)
 
 
 func _ready() -> void:
@@ -280,51 +294,111 @@ func alert_from_pack() -> void:
 		_enter_chase()
 
 
-## Called by PlayerController when the player lands a timed [V] Perfect Parry on our melee attack!
+## Called by PlayerController when the player lands a Perfect Parry ([B] or timed [V])!
+## Heavily depletes this enemy's Break Bar; triggers full Guard Break (1.5x DMG) when depleted!
 func on_parried_by_player() -> void:
 	if _state == State.DEAD:
 		return
 	_hide_telegraph()
-	_state = State.STAGGER
-	_state_timer = 1.75
-	_stagger_vuln_timer = 1.85
-	_poise = 0.0
+	_combo_remaining = 0
 	_attack_hit_fired = true
 	_attack_lunge_vel = Vector3.ZERO
+	_apply_break_damage(_parry_break_dmg, true)
+
+
+func _apply_break_damage(amount: float, from_parry: bool) -> void:
+	if _state == State.DEAD or _is_broken or amount <= 0.0:
+		return
+	_break_val = maxf(0.0, _break_val - amount)
+	_break_regen_delay = 3.6 if is_boss else 4.2
+	if _hp_bar_root != null and not is_boss:
+		_hp_bar_root.visible = true
+
+	if _break_val <= 0.0:
+		_trigger_guard_break()
+	elif from_parry:
+		# Parry took a huge chunk out of Guard — brief deflect recoil so follow-ups feel crisp!
+		_state = State.STAGGER
+		_state_timer = 0.44
+		if _rig != null:
+			_rig.play_action("Hurt", 0.05, 1.1)
+		var parent: Node = get_parent()
+		BillboardVFX.spawn(parent, "parry_spark", get_lock_point(), 1.15)
+		DamageNumber.spawn(parent, get_lock_point() + Vector3(0.0, 0.55, 0.0), "GUARD -%d!" % int(round(amount)), "parry")
+		_update_break_visuals()
+	else:
+		_update_break_visuals()
+
+
+func _trigger_guard_break() -> void:
+	_is_broken = true
+	_break_val = 0.0
+	_break_recovery_timer = _break_recovery_dur
+	_hide_telegraph()
+	_combo_remaining = 0
+	_attack_hit_fired = true
+	_attack_lunge_vel = Vector3.ZERO
+	_state = State.STAGGER
+	_state_timer = _break_recovery_dur
 	if _rig != null:
 		_rig.play_action("Stagger", 0.05, 1.0)
 	var parent: Node = get_parent()
-	BillboardVFX.spawn(parent, "dummy_stars", get_lock_point() + Vector3(0.0, 0.35, 0.0), 1.15)
-	DamageNumber.spawn(parent, get_lock_point() + Vector3(0.0, 0.55, 0.0), "STAGGERED!", "parry")
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call("play_sfx_pitched", "crit_impact", -1.5, 0.92, 0.04)
+		am.call("play_sfx_pitched", "parry", -2.5, 0.85, 0.04)
+	BillboardVFX.spawn(parent, "sanctuary_ring", global_position + Vector3(0.0, 1.0, 0.0), 1.45 if is_boss else 1.05)
+	BillboardVFX.spawn(parent, "dummy_stars", get_lock_point() + Vector3(0.0, 0.40, 0.0), 1.35 if is_boss else 1.15)
+	DamageNumber.spawn(parent, get_lock_point() + Vector3(0.0, 0.65, 0.0), "GUARD BROKEN!", "parry")
+	_update_break_visuals()
+
+
+func _recover_from_break() -> void:
+	_is_broken = false
+	_break_recovery_timer = 0.0
+	_break_val = _break_max
+	_break_regen_delay = 0.0
+	if _state == State.STAGGER:
+		_state = State.CHASE
+		_attack_cd_timer = 0.20
+	var parent: Node = get_parent()
+	BillboardVFX.spawn(parent, "parry_spark", get_lock_point(), 0.78)
+	_update_break_visuals()
 
 
 func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, dmg_kind: String = "normal", is_heavy: bool = false) -> void:
 	if _state == State.DEAD:
 		return
 
-	# Vulnerability bonus when staggered by a Perfect Parry!
-	var final_dmg: int = amount
-	var show_kind: String = dmg_kind
-	if _stagger_vuln_timer > 0.0:
-		final_dmg = int(round(float(amount) * 1.5))
-		show_kind = "crit"
-		_stagger_vuln_timer = 0.0
+	var role: String = str(_cfg.get("role", ""))
+	var final_f: float = float(amount)
+	var show_kind: String = "parry" if dmg_kind == "reflected" else dmg_kind
 
-	# Puglin Scout wooden shield briefly reduces light frontal hits if blocking
-	if _state == State.STRAFE and str(_cfg.get("role", "")) == "scout" and not is_heavy and randf() < 0.28:
-		final_dmg = maxi(1, int(round(float(final_dmg) * 0.45)))
+	# Full 1.5x damage multiplier for the ENTIRE Guard Broken recovery window!
+	# While Guard is intact, enemies resist chip damage — rewarding Parries & Heavy Breaks!
+	if _is_broken:
+		final_f *= 1.5
+		show_kind = "crit"
+	else:
+		var guard_mit: float = 0.76 if (is_boss or role == "brute" or role == "scout") else 0.84
+		final_f *= guard_mit
+
+	# Puglin Scout active wooden shield blocks frontal light hits while Guard is intact!
+	if not _is_broken and role == "scout" and not is_heavy and dmg_kind != "reflected" and (_state == State.STRAFE or _state == State.CHASE) and randf() < 0.42:
+		final_f *= 0.45
 		var am_b: Node = get_node_or_null("/root/AudioManager")
 		if am_b != null:
-			am_b.call("play_sfx", "block", -5.0)
-		BillboardVFX.spawn(get_parent(), "parry_spark", _rig.get_left_hand_world_pos(), 0.75)
+			am_b.call("play_sfx", "block", -4.5)
+		BillboardVFX.spawn(get_parent(), "parry_spark", _rig.get_left_hand_world_pos(), 0.82)
 
+	var final_dmg: int = maxi(1, int(round(final_f)))
 	_hp = maxf(0.0, _hp - float(final_dmg))
 	_hit_flash_timer = 0.16
 	if _rig != null:
 		_rig.set_hit_flash(1.0)
 
 	# Floating Alagard Damage Number!
-	var txt: String = "%d!" % final_dmg if (show_kind == "crit" or is_heavy) else "%d" % final_dmg
+	var txt: String = "%d!" % final_dmg if (show_kind == "crit" or show_kind == "parry" or is_heavy) else "%d" % final_dmg
 	DamageNumber.spawn(get_parent(), get_lock_point() + Vector3(0.0, 0.35, 0.0), txt, show_kind)
 
 	# Aggro immediately + alert nearby camp allies
@@ -332,25 +406,22 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, dmg_kind: String 
 		_enter_chase()
 		_alert_nearby_allies()
 
-	# Knockback & Poise break check
-	var kb_mult: float = 0.38 if is_boss else (0.55 if str(_cfg.get("role", "")) == "brute" else 1.0)
+	# Knockback (firm hyper-armor while Guard intact; sends them reeling while Broken!)
+	var kb_mult: float = (1.25 if _is_broken else (0.25 if is_boss else (0.40 if role == "brute" else 0.65)))
 	if hit_dir.length_squared() > 0.01:
 		var flat_push := Vector3(hit_dir.x, 0.0, hit_dir.z).normalized()
-		_knockback_vel = flat_push * (7.2 if is_heavy else 4.2) * kb_mult
+		_knockback_vel = flat_push * (7.0 if is_heavy else 3.8) * kb_mult
 
-	_poise -= float(final_dmg) * (1.45 if is_heavy else 0.72)
-	if _poise <= 0.0 and _hp > 0.0 and _state != State.STAGGER:
-		_poise = _poise_max
-		if not is_boss or is_heavy:
-			_hide_telegraph()
-			_state = State.STAGGER
-			_state_timer = 0.55 if is_boss else 0.65
-			_attack_hit_fired = true
-			if _rig != null:
-				_rig.play_action("Hurt", 0.05, 1.05)
+	# Deplete Break Bar (Reflected shots hit like a full Parry; Heavy hits chunk strongly; Light hits chip modestly!)
+	if _hp > 0.0 and not _is_broken:
+		if dmg_kind == "reflected":
+			_apply_break_damage(_parry_break_dmg * 1.05, true)
+		else:
+			var b_mult: float = 0.72 if is_heavy else 0.25
+			_apply_break_damage(float(amount) * b_mult, false)
 
-	# Boss Phase 2 Enrage at 50% HP!
-	if is_boss and _phase == 1 and _hp > 0.0 and _hp <= _max_hp * 0.50:
+	# Boss Phase 2 Enrage at 55% HP!
+	if is_boss and _phase == 1 and _hp > 0.0 and _hp <= _max_hp * 0.55:
 		_trigger_boss_phase_2()
 
 	_update_hp_visuals()
@@ -386,12 +457,22 @@ func _physics_process(delta: float) -> void:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 		if _rig != null:
 			_rig.set_hit_flash(_hit_flash_timer / 0.16)
-	if _stagger_vuln_timer > 0.0:
-		_stagger_vuln_timer = maxf(0.0, _stagger_vuln_timer - delta)
 	if _attack_cd_timer > 0.0:
 		_attack_cd_timer = maxf(0.0, _attack_cd_timer - delta)
-	if _poise < _poise_max and _state != State.STAGGER:
-		_poise = minf(_poise_max, _poise + 8.0 * delta)
+
+	# Guard / Break Bar Recovery & Natural Regeneration
+	if _is_broken:
+		_break_recovery_timer -= delta
+		if _break_recovery_timer <= 0.0:
+			_recover_from_break()
+		else:
+			_update_break_visuals()
+	elif _break_val < _break_max:
+		if _break_regen_delay > 0.0:
+			_break_regen_delay = maxf(0.0, _break_regen_delay - delta)
+		else:
+			_break_val = minf(_break_max, _break_val + _break_max * 0.14 * delta)
+			_update_break_visuals()
 	if _lock_reticle != null and _lock_reticle.visible:
 		_lock_reticle.rotation.y += delta * 2.8
 	if _hp_bar_root != null and _hp_bar_root.visible:
@@ -499,16 +580,16 @@ func _process_chase(delta: float, player_node: Node3D) -> void:
 
 	if dist <= pref_r + 0.65:
 		_state = State.STRAFE
-		_state_timer = randf_range(0.65, 1.45)
+		_state_timer = randf_range(0.32, 0.72)
 		_strafe_dir = 1.0 if randf() < 0.5 else -1.0
 		return
 
 	var dir: Vector3 = _steer_around_obstacles(to_p.normalized())
-	var phase_mult: float = 1.18 if _phase >= 2 else 1.0
-	var spd: float = float(_cfg.get("speed", 4.2)) * phase_mult
-	velocity.x = move_toward(velocity.x, dir.x * spd, 18.0 * delta)
-	velocity.z = move_toward(velocity.z, dir.z * spd, 18.0 * delta)
-	_face_direction(dir, 9.5 * delta)
+	var phase_mult: float = 1.24 if _phase >= 2 else 1.0
+	var spd: float = float(_cfg.get("speed", 4.8)) * phase_mult
+	velocity.x = move_toward(velocity.x, dir.x * spd, 22.0 * delta)
+	velocity.z = move_toward(velocity.z, dir.z * spd, 22.0 * delta)
+	_face_direction(dir, 11.5 * delta)
 	if _rig != null:
 		_rig.travel("Sprint" if (spd >= 4.6 and not is_ranged) else "Jog", 0.14)
 
@@ -538,20 +619,20 @@ func _process_strafe(delta: float, player_node: Node3D) -> void:
 	elif not is_ranged and dist > pref_r + 0.35:
 		move_v = (dir_p * 0.55 + move_v * 0.65).normalized()
 
-	var spd: float = float(_cfg.get("speed", 4.0)) * 0.48
-	velocity.x = move_toward(velocity.x, move_v.x * spd, 14.0 * delta)
-	velocity.z = move_toward(velocity.z, move_v.z * spd, 14.0 * delta)
-	_face_direction(dir_p, 11.0 * delta)
+	var spd: float = float(_cfg.get("speed", 4.5)) * 0.62
+	velocity.x = move_toward(velocity.x, move_v.x * spd, 18.0 * delta)
+	velocity.z = move_toward(velocity.z, move_v.z * spd, 18.0 * delta)
+	_face_direction(dir_p, 13.0 * delta)
 	if _rig != null:
-		if str(_cfg.get("role", "")) == "scout" and _attack_cd_timer > 0.4:
-			_rig.travel("Block", 0.14)
+		if str(_cfg.get("role", "")) == "scout" and _attack_cd_timer > 0.25:
+			_rig.travel("Block", 0.12)
 		else:
-			_rig.travel("Walk", 0.16)
+			_rig.travel("Walk", 0.14)
 
 	_state_timer -= delta
 	if _state_timer <= 0.0:
 		_strafe_dir = -_strafe_dir
-		_state_timer = randf_range(0.7, 1.4)
+		_state_timer = randf_range(0.35, 0.78)
 
 
 func _begin_telegraph(player_node: Node3D) -> void:
@@ -559,80 +640,89 @@ func _begin_telegraph(player_node: Node3D) -> void:
 	var dist: float = to_p.length()
 	var role: String = str(_cfg.get("role", "scout"))
 	var p2: bool = (_phase >= 2)
+	var cmax: int = int(_cfg.get("combo_max", 1))
 	_move_cycle += 1
 
-	# Choose signature attack per role & Boss phase!
+	# Roll aggressive multi-hit combos (Phase 2 Bosses chain up to 3-hit parryable strings!)
+	_combo_remaining = 0
+	if cmax >= 2 and not bool(_cfg.get("is_ranged", false)):
+		if is_boss:
+			_combo_remaining = (cmax - 1) if p2 else (1 if randf() < 0.75 else 0)
+		elif randf() < 0.58:
+			_combo_remaining = 1
+
+	# Choose signature attack per role & Boss phase (snappier telegraphs, still crisp & parryable!)
 	_active_move = "melee_light"
-	_telegraph_duration = 0.34
+	_telegraph_duration = 0.26
 	_telegraph_radius = 0.0
 	_telegraph_pos = player_node.global_position
 
 	if role == "archer":
 		_active_move = "ranged_arrow"
-		_telegraph_duration = 0.46
+		_telegraph_duration = 0.34
 	elif role == "pyro":
 		_active_move = "ranged_fireball"
-		_telegraph_duration = 0.56
+		_telegraph_duration = 0.42
 	elif role == "astral":
 		_active_move = "ranged_astral"
-		_telegraph_duration = 0.52
+		_telegraph_duration = 0.38
 	elif role == "skirmisher":
 		_active_move = "claw_lunge" if (_move_cycle % 2 == 0) else "melee_light"
-		_telegraph_duration = 0.40 if _active_move == "claw_lunge" else 0.32
+		_telegraph_duration = 0.30 if _active_move == "claw_lunge" else 0.24
 	elif role == "brute":
 		if _move_cycle % 2 == 0:
 			_active_move = "ground_slam"
-			_telegraph_duration = 0.72
-			_telegraph_radius = 3.8
-			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 2.5)
+			_telegraph_duration = 0.56
+			_telegraph_radius = 4.2
+			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 2.7)
 		else:
 			_active_move = "heavy_cleave"
-			_telegraph_duration = 0.52
+			_telegraph_duration = 0.40
 	elif role == "boss_warlord":
 		var pick: int = _move_cycle % 3
 		if pick == 0:
 			_active_move = "boss_slam"
-			_telegraph_duration = 0.68 if p2 else 0.80
-			_telegraph_radius = 4.8 if p2 else 4.2
-			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 3.0)
+			_telegraph_duration = 0.52 if p2 else 0.64
+			_telegraph_radius = 5.2 if p2 else 4.5
+			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 3.2)
 		elif pick == 1:
 			_active_move = "shield_charge"
-			_telegraph_duration = 0.55
-			_telegraph_radius = 2.4
+			_telegraph_duration = 0.40 if p2 else 0.46
+			_telegraph_radius = 2.6
 			_telegraph_pos = player_node.global_position
 		else:
 			_active_move = "heavy_cleave"
-			_telegraph_duration = 0.46
+			_telegraph_duration = 0.34 if p2 else 0.40
 	elif role == "boss_crusher":
 		var pick: int = _move_cycle % 3
 		if pick == 0 or (p2 and pick == 2):
 			_active_move = "boss_quake"
-			_telegraph_duration = 0.72 if p2 else 0.86
-			_telegraph_radius = 5.4 if p2 else 4.6
-			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 3.2)
+			_telegraph_duration = 0.56 if p2 else 0.68
+			_telegraph_radius = 5.8 if p2 else 5.0
+			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 3.4)
 		else:
 			_active_move = "heavy_cleave"
-			_telegraph_duration = 0.54
+			_telegraph_duration = 0.38 if p2 else 0.44
 	elif role == "boss_cinderlord":
 		var pick: int = _move_cycle % 4
 		if p2 and pick == 0:
 			_active_move = "boss_meteors"
-			_telegraph_duration = 0.78
-			_telegraph_radius = 5.2
+			_telegraph_duration = 0.60
+			_telegraph_radius = 5.6
 			_telegraph_pos = player_node.global_position
 		elif pick == 1:
 			_active_move = "boss_lightning"
-			_telegraph_duration = 0.72
-			_telegraph_radius = 4.2
+			_telegraph_duration = 0.54 if p2 else 0.62
+			_telegraph_radius = 4.6
 			_telegraph_pos = player_node.global_position
-		elif pick == 2 and dist < 7.0:
+		elif pick == 2 and dist < 8.5:
 			_active_move = "boss_blink_fire"
-			_telegraph_duration = 0.42
-			_telegraph_radius = 3.5
+			_telegraph_duration = 0.32
+			_telegraph_radius = 4.0
 			_telegraph_pos = global_position
 		else:
 			_active_move = "boss_fire_fan"
-			_telegraph_duration = 0.58
+			_telegraph_duration = 0.40 if p2 else 0.48
 
 	_state = State.TELEGRAPH
 	_telegraph_elapsed = 0.0
@@ -770,10 +860,63 @@ func _process_attack(delta: float, player_node: Node3D) -> void:
 	_state_timer -= delta
 	if _state_timer <= 0.0:
 		_hide_telegraph()
-		var base_cd: float = float(_cfg.get("attack_cd", 1.7))
-		_attack_cd_timer = base_cd * (0.76 if _phase >= 2 else 1.0) * randf_range(0.88, 1.15)
+		# Chain follow-up combo strike immediately if player is still in threat range!
+		if _combo_remaining > 0 and player_node != null and is_instance_valid(player_node):
+			var d_follow: float = global_position.distance_to(player_node.global_position)
+			var max_follow: float = float(_cfg.get("attack_range", 2.5)) + 3.0
+			if d_follow <= max_follow:
+				_combo_remaining -= 1
+				_chain_combo_attack(player_node)
+				return
+		_combo_remaining = 0
+		var base_cd: float = float(_cfg.get("attack_cd", 1.15))
+		_attack_cd_timer = base_cd * (0.68 if _phase >= 2 else 1.0) * randf_range(0.82, 1.08)
 		_state = State.STRAFE
-		_state_timer = randf_range(0.6, 1.2)
+		_state_timer = randf_range(0.32, 0.72)
+
+
+func _chain_combo_attack(player_node: Node3D) -> void:
+	var to_p := Vector3(player_node.global_position.x - global_position.x, 0.0, player_node.global_position.z - global_position.z)
+	var dist: float = to_p.length()
+	var role: String = str(_cfg.get("role", "scout"))
+	_move_cycle += 1
+	_telegraph_radius = 0.0
+	_telegraph_pos = player_node.global_position
+
+	if role == "boss_warlord":
+		if _combo_remaining == 0:
+			_active_move = "boss_slam"
+			_telegraph_duration = 0.44
+			_telegraph_radius = 4.8
+			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 3.0)
+		else:
+			_active_move = "heavy_cleave"
+			_telegraph_duration = 0.24
+	elif role == "boss_crusher":
+		if _combo_remaining == 0:
+			_active_move = "boss_quake"
+			_telegraph_duration = 0.48
+			_telegraph_radius = 5.4
+			_telegraph_pos = global_position + to_p.normalized() * minf(dist, 3.2)
+		else:
+			_active_move = "heavy_cleave"
+			_telegraph_duration = 0.26
+	elif role == "brute":
+		_active_move = "heavy_cleave"
+		_telegraph_duration = 0.28
+	elif role == "skirmisher":
+		_active_move = "claw_lunge"
+		_telegraph_duration = 0.22
+	else:
+		_active_move = "melee_light"
+		_telegraph_duration = 0.22
+
+	_state = State.TELEGRAPH
+	_telegraph_elapsed = 0.0
+	if _telegraph_radius > 0.5:
+		_show_telegraph(_telegraph_pos, _telegraph_radius)
+	if _rig != null:
+		_rig.travel_idle(0.06)
 
 
 func _fire_enemy_hit(player_node: Node3D) -> void:
@@ -791,16 +934,26 @@ func _fire_enemy_hit(player_node: Node3D) -> void:
 		var target_pt: Vector3 = player_node.global_position + Vector3(0.0, 1.05, 0.0)
 		var dir: Vector3 = (target_pt - origin).normalized()
 		if _active_move == "ranged_arrow":
-			CombatProjectile.launch(world_node, "arrow_a", origin, dir + Vector3(0.0, 0.04, 0.0), dmg, self, true)
+			if _move_cycle % 2 == 0:
+				for deg in [-4.0, 4.0]:
+					CombatProjectile.launch(world_node, "arrow_a", origin, (dir + Vector3(0.0, 0.04, 0.0)).rotated(Vector3.UP, deg_to_rad(deg)), int(round(float(dmg) * 0.85)), self, true)
+			else:
+				CombatProjectile.launch(world_node, "arrow_a", origin, dir + Vector3(0.0, 0.04, 0.0), dmg, self, true)
 		elif _active_move == "ranged_fireball":
-			CombatProjectile.launch(world_node, "fireball", origin, dir, dmg, self, true)
+			if _move_cycle % 2 == 0:
+				for deg in [-8.5, 8.5]:
+					CombatProjectile.launch(world_node, "fireball", origin, dir.rotated(Vector3.UP, deg_to_rad(deg)), int(round(float(dmg) * 0.85)), self, true)
+			else:
+				CombatProjectile.launch(world_node, "fireball", origin, dir, dmg, self, true)
 		elif _active_move == "ranged_astral":
-			for deg in [-4.5, 4.5]:
+			for deg in [-8.0, 0.0, 8.0]:
 				CombatProjectile.launch(world_node, "arcane_bolt", origin, dir.rotated(Vector3.UP, deg_to_rad(deg)), int(round(float(dmg) * 0.72)), self, true)
 		elif _active_move == "boss_fire_fan":
-			var angles: Array[float] = [-16.0, 0.0, 16.0] if _phase < 2 else [-20.0, -7.0, 7.0, 20.0]
+			var angles: PackedFloat32Array = PackedFloat32Array([-16.0, 0.0, 16.0])
+			if _phase >= 2:
+				angles = PackedFloat32Array([-24.0, -12.0, 0.0, 12.0, 24.0])
 			for deg in angles:
-				CombatProjectile.launch(world_node, "fireball", origin, dir.rotated(Vector3.UP, deg_to_rad(deg)), int(round(float(dmg) * 0.88)), self, true)
+				CombatProjectile.launch(world_node, "fireball", origin, dir.rotated(Vector3.UP, deg_to_rad(deg)), int(round(float(dmg) * 0.85)), self, true)
 		return
 
 	if _active_move == "boss_lightning":
@@ -819,11 +972,11 @@ func _fire_enemy_hit(player_node: Node3D) -> void:
 		var pos: Vector3 = _telegraph_pos
 		if terrain_ref != null:
 			pos.y = terrain_ref.get_height(pos.x, pos.z)
-		BillboardVFX.spawn(world_node, "star_constellation", pos + Vector3(0.0, 2.5, 0.0), 1.5)
-		for k in 4:
-			var ang: float = float(k) * TAU / 4.0 + randf() * 0.5
-			var land_pt: Vector3 = pos + Vector3(cos(ang) * 2.2, 0.0, sin(ang) * 2.2)
-			var sky_pt: Vector3 = land_pt + Vector3(cos(ang) * 1.5, 11.0 + float(k) * 2.0, sin(ang) * 1.5)
+		BillboardVFX.spawn(world_node, "star_constellation", pos + Vector3(0.0, 2.5, 0.0), 1.65)
+		for k in 5:
+			var ang: float = float(k) * TAU / 5.0 + randf() * 0.4
+			var land_pt: Vector3 = pos + Vector3(cos(ang) * 2.5, 0.0, sin(ang) * 2.5)
+			var sky_pt: Vector3 = land_pt + Vector3(cos(ang) * 1.6, 10.5 + float(k) * 1.8, sin(ang) * 1.6)
 			CombatProjectile.launch(world_node, "star_meteor", sky_pt, (land_pt - sky_pt).normalized(), int(round(float(dmg) * 0.95)), self, true)
 		return
 
@@ -872,6 +1025,8 @@ func _fire_enemy_hit(player_node: Node3D) -> void:
 func _process_stagger(delta: float) -> void:
 	velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 	velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+	if _is_broken:
+		return
 	_state_timer -= delta
 	if _state_timer <= 0.0:
 		_state = State.CHASE
@@ -881,10 +1036,14 @@ func _process_return(delta: float, player_node: Node3D) -> void:
 	var to_home := Vector3(camp_origin.x - global_position.x, 0.0, camp_origin.z - global_position.z)
 	if to_home.length() < 1.8:
 		_hp = _max_hp
+		_break_val = _break_max
+		_is_broken = false
+		_break_recovery_timer = 0.0
 		_phase = 1
 		if _rig != null:
 			_rig.set_enraged_glow(false)
 		_update_hp_visuals()
+		_update_break_visuals()
 		_state = State.IDLE
 		_state_timer = 1.5
 		if _boss_hud_active:
@@ -1041,6 +1200,8 @@ func _start_boss_hud() -> void:
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm != null:
 		gm.emit_signal("boss_encounter_started", display_name, display_title, _hp, _max_hp)
+		var rec_ratio: float = clampf(1.0 - (_break_recovery_timer / maxf(0.1, _break_recovery_dur)), 0.0, 1.0) if _is_broken else 0.0
+		gm.emit_signal("boss_break_updated", _break_val, _break_max, _is_broken, rec_ratio)
 
 
 func _end_boss_hud(victory: bool) -> void:
@@ -1056,7 +1217,7 @@ func _alert_nearby_allies() -> void:
 	for n in get_tree().get_nodes_in_group("enemies"):
 		if n != self and n is EnemyBase and is_instance_valid(n):
 			var other: EnemyBase = n as EnemyBase
-			if other.is_alive() and other.global_position.distance_to(global_position) < 13.0:
+			if other.is_alive() and other.global_position.distance_to(global_position) < 18.0:
 				other.alert_from_pack()
 
 
@@ -1115,7 +1276,7 @@ func _update_hp_visuals() -> void:
 	var ratio: float = clampf(_hp / maxf(1.0, _max_hp), 0.0, 1.0)
 	if _hp_fill_mesh != null:
 		_hp_fill_mesh.scale.x = maxf(0.001, ratio)
-		_hp_fill_mesh.position.x = -(1.0 - ratio) * 0.56
+		_hp_fill_mesh.position.x = -(1.0 - ratio) * 0.57
 	if _hp_bar_root != null and not is_boss and _hp < _max_hp and _hp > 0.0:
 		_hp_bar_root.visible = true
 	if is_boss and _boss_hud_active:
@@ -1124,28 +1285,49 @@ func _update_hp_visuals() -> void:
 			gm.emit_signal("boss_hp_updated", _hp, _max_hp, _phase)
 
 
+func _update_break_visuals() -> void:
+	var rec_ratio: float = clampf(1.0 - (_break_recovery_timer / maxf(0.1, _break_recovery_dur)), 0.0, 1.0)
+	var ratio: float = rec_ratio if _is_broken else clampf(_break_val / maxf(1.0, _break_max), 0.0, 1.0)
+	if _break_fill_mesh != null:
+		_break_fill_mesh.scale.x = maxf(0.001, ratio)
+		_break_fill_mesh.position.x = -(1.0 - ratio) * 0.57
+	if _break_fill_mat != null:
+		_break_fill_mat.albedo_color = Color(0.32, 0.94, 1.0, 1.0) if _is_broken else Color(0.98, 0.78, 0.20, 1.0)
+	if _hp_name_lbl != null:
+		if _is_broken:
+			_hp_name_lbl.text = "BROKEN! (1.5x) — %s" % display_name
+			_hp_name_lbl.modulate = Color(0.45, 0.95, 1.0)
+		else:
+			_hp_name_lbl.text = "Lv.%d %s" % [enemy_level, display_name]
+			_hp_name_lbl.modulate = Color(0.98, 0.90, 0.68)
+	if is_boss and _boss_hud_active:
+		var gm: Node = get_node_or_null("/root/GameManager")
+		if gm != null:
+			gm.emit_signal("boss_break_updated", _break_val, _break_max, _is_broken, rec_ratio)
+
+
 func _build_world_hp_bar(height_y: float) -> void:
 	_hp_bar_root = Node3D.new()
 	_hp_bar_root.position = Vector3(0.0, height_y, 0.0)
 	_hp_bar_root.visible = false
 	add_child(_hp_bar_root)
 
-	# Dark bronze frame backing (parent _hp_bar_root aligns to active camera basis each frame!)
+	# Dark bronze backing frame housing BOTH HP bar (top) and Guard/Break bar (bottom)!
 	var bg := MeshInstance3D.new()
 	var bg_q := QuadMesh.new()
-	bg_q.size = Vector2(1.22, 0.15)
+	bg_q.size = Vector2(1.24, 0.23)
 	var bg_m := StandardMaterial3D.new()
 	bg_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bg_m.albedo_color = Color(0.09, 0.07, 0.06, 0.92)
+	bg_m.albedo_color = Color(0.08, 0.06, 0.06, 0.94)
 	bg_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bg_q.material = bg_m
 	bg.mesh = bg_q
 	_hp_bar_root.add_child(bg)
 
-	# Crimson HP fill bar (scales cleanly left-anchored at all 360-degree camera angles!)
+	# Crimson HP fill bar (top row, left-anchored at all 360-degree camera angles!)
 	_hp_fill_mesh = MeshInstance3D.new()
 	var fg_q := QuadMesh.new()
-	fg_q.size = Vector2(1.12, 0.095)
+	fg_q.size = Vector2(1.14, 0.092)
 	var fg_m := StandardMaterial3D.new()
 	fg_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fg_m.albedo_color = Color(0.92, 0.20, 0.18, 1.0)
@@ -1153,14 +1335,28 @@ func _build_world_hp_bar(height_y: float) -> void:
 	fg_m.render_priority = 6
 	fg_q.material = fg_m
 	_hp_fill_mesh.mesh = fg_q
-	_hp_fill_mesh.position = Vector3(0.0, 0.0, 0.01)
+	_hp_fill_mesh.position = Vector3(0.0, 0.036, 0.01)
 	_hp_bar_root.add_child(_hp_fill_mesh)
+
+	# Golden-Amber Guard / Break Bar (bottom row — drains heavily on Parry, refills Cyan while Broken!)
+	_break_fill_mesh = MeshInstance3D.new()
+	var br_q := QuadMesh.new()
+	br_q.size = Vector2(1.14, 0.060)
+	_break_fill_mat = StandardMaterial3D.new()
+	_break_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_break_fill_mat.albedo_color = Color(0.98, 0.78, 0.20, 1.0)
+	_break_fill_mat.no_depth_test = true
+	_break_fill_mat.render_priority = 6
+	br_q.material = _break_fill_mat
+	_break_fill_mesh.mesh = br_q
+	_break_fill_mesh.position = Vector3(0.0, -0.056, 0.01)
+	_hp_bar_root.add_child(_break_fill_mesh)
 
 	_hp_name_lbl = Label3D.new()
 	_hp_name_lbl.text = "Lv.%d %s" % [enemy_level, display_name]
 	_hp_name_lbl.font_size = 24
 	_hp_name_lbl.pixel_size = 0.0055
-	_hp_name_lbl.position = Vector3(0.0, 0.19, 0.0)
+	_hp_name_lbl.position = Vector3(0.0, 0.23, 0.0)
 	_hp_name_lbl.shaded = false
 	_hp_name_lbl.outline_size = 6
 	_hp_name_lbl.outline_modulate = Color(0.05, 0.04, 0.03, 0.95)

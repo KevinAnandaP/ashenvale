@@ -14,6 +14,7 @@ signal interact_prompt_changed(prompt: String)
 signal player_died
 signal boss_encounter_started(boss_name: String, boss_title: String, hp: float, max_hp: float)
 signal boss_hp_updated(hp: float, max_hp: float, phase: int)
+signal boss_break_updated(break_val: float, break_max: float, is_broken: bool, recovery_ratio: float)
 signal boss_encounter_ended(victory: bool, boss_name: String)
 signal boss_defeated_changed(boss_id: String)
 

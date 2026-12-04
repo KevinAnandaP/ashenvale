@@ -19,6 +19,7 @@ var _aoe_radius: float = 0.0
 var _lifetime: float = 3.2
 var _shooter: Node = null
 var _from_enemy: bool = false
+var _is_reflected: bool = false
 var _hit_done: bool = false
 var _stuck_timer: float = -1.0
 
@@ -30,22 +31,24 @@ static func launch(
 	direction: Vector3,
 	damage: int,
 	shooter: Node = null,
-	from_enemy: bool = false
+	from_enemy: bool = false,
+	is_reflected: bool = false
 ) -> CombatProjectile:
 	if world_parent == null:
 		return null
 	var proj := CombatProjectile.new()
 	world_parent.add_child(proj)
 	proj.global_position = start_pos
-	proj._init_projectile(kind, direction.normalized(), damage, shooter, from_enemy)
+	proj._init_projectile(kind, direction.normalized(), damage, shooter, from_enemy, is_reflected)
 	return proj
 
 
-func _init_projectile(kind: String, dir: Vector3, damage: int, shooter: Node, from_enemy: bool = false) -> void:
+func _init_projectile(kind: String, dir: Vector3, damage: int, shooter: Node, from_enemy: bool = false, is_reflected: bool = false) -> void:
 	_kind = kind
 	_damage = damage
 	_shooter = shooter
 	_from_enemy = from_enemy
+	_is_reflected = is_reflected
 
 	match kind:
 		"arrow_a":
@@ -113,6 +116,9 @@ func _init_projectile(kind: String, dir: Vector3, damage: int, shooter: Node, fr
 			_gravity = 5.0
 			_build_arrow_visual(ARROW_A_PATH, false)
 
+	if _is_reflected:
+		_velocity *= 1.35
+		_gravity *= 0.35
 	_orient_along_velocity()
 
 
@@ -232,7 +238,8 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 		if _from_enemy:
 			hit_target.call("take_damage", _damage, dir_n, enemy_hit_kind, _shooter)
 		else:
-			hit_target.call("take_damage", _damage, dir_n, _damage_kind, _damage_kind != "normal")
+			var out_kind: String = "reflected" if _is_reflected else _damage_kind
+			hit_target.call("take_damage", _damage, dir_n, out_kind, _is_reflected or _damage_kind != "normal")
 		already_damaged.append(hit_target)
 
 	# AoE splash damage for Fireball, Heavy Arrow, and Arcane spells

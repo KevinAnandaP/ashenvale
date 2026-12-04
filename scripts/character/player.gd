@@ -310,7 +310,7 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 			if attacker != null and is_instance_valid(attacker) and attacker is Node3D:
 				var target_pt: Vector3 = (attacker as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
 				refl_dir = (target_pt - spark_pos).normalized()
-			CombatProjectile.launch(get_parent(), refl_kind, spark_pos + refl_dir * 0.45, refl_dir, maxi(20, amount * 2), self, false)
+			CombatProjectile.launch(get_parent(), refl_kind, spark_pos + refl_dir * 0.45, refl_dir, maxi(20, amount * 2), self, false, true)
 		else:
 			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.0, 0.0), "PERFECT PARRY!", "parry")
 			if attacker != null and is_instance_valid(attacker) and attacker.has_method("on_parried_by_player"):

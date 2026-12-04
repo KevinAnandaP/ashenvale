@@ -113,6 +113,8 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var boss_title_lbl: Label = $Root/BossBarPanel/Box/HeaderRow/BossTitle
 @onready var boss_hp_val_lbl: Label = $Root/BossBarPanel/Box/HeaderRow/BossHpVal
 @onready var boss_hp_bar: ProgressBar = $Root/BossBarPanel/Box/BossHpBar
+@onready var boss_break_bar: ProgressBar = $Root/BossBarPanel/Box/BossBreakBar
+@onready var boss_break_lbl: Label = $Root/BossBarPanel/Box/BossBreakBar/Val
 
 @onready var death_overlay: ColorRect = $Root/DeathOverlay
 @onready var death_panel: PanelContainer = $Root/DeathOverlay/Center/DeathPanel
@@ -127,6 +129,8 @@ var _stam_fill_exhausted: StyleBoxTexture = null
 var _parry_style_normal: StyleBoxFlat = null
 var _parry_style_active: StyleBoxFlat = null
 var _parry_style_riposte: StyleBoxFlat = null
+var _boss_break_fill_guard: StyleBoxFlat = null
+var _boss_break_fill_broken: StyleBoxFlat = null
 var _current_biome_name: String = "Ashenvale Outpost"
 var _has_waypoint: bool = false
 var _waypoint_pos := Vector2.ZERO
@@ -205,6 +209,35 @@ func _ready() -> void:
 
 	boss_hp_bar.add_theme_stylebox_override("background", bronze_bar_bg)
 	boss_hp_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("red"))
+
+	var break_bg := StyleBoxFlat.new()
+	break_bg.bg_color = Color(0.08, 0.07, 0.08, 0.92)
+	break_bg.border_width_left = 1
+	break_bg.border_width_top = 1
+	break_bg.border_width_right = 1
+	break_bg.border_width_bottom = 1
+	break_bg.border_color = Color(0.55, 0.44, 0.24, 0.90)
+	break_bg.corner_radius_top_left = 2
+	break_bg.corner_radius_top_right = 2
+	break_bg.corner_radius_bottom_right = 2
+	break_bg.corner_radius_bottom_left = 2
+
+	_boss_break_fill_guard = StyleBoxFlat.new()
+	_boss_break_fill_guard.bg_color = Color(0.95, 0.74, 0.18, 0.98)
+	_boss_break_fill_guard.corner_radius_top_left = 2
+	_boss_break_fill_guard.corner_radius_top_right = 2
+	_boss_break_fill_guard.corner_radius_bottom_right = 2
+	_boss_break_fill_guard.corner_radius_bottom_left = 2
+
+	_boss_break_fill_broken = StyleBoxFlat.new()
+	_boss_break_fill_broken.bg_color = Color(0.32, 0.92, 1.0, 0.98)
+	_boss_break_fill_broken.corner_radius_top_left = 2
+	_boss_break_fill_broken.corner_radius_top_right = 2
+	_boss_break_fill_broken.corner_radius_bottom_right = 2
+	_boss_break_fill_broken.corner_radius_bottom_left = 2
+
+	boss_break_bar.add_theme_stylebox_override("background", break_bg)
+	boss_break_bar.add_theme_stylebox_override("fill", _boss_break_fill_guard)
 	boss_bar_panel.visible = false
 	death_overlay.visible = false
 
@@ -224,6 +257,7 @@ func _ready() -> void:
 	GameManager.notification_requested.connect(_show_toast)
 	GameManager.boss_encounter_started.connect(_on_boss_started)
 	GameManager.boss_hp_updated.connect(_on_boss_hp_updated)
+	GameManager.boss_break_updated.connect(_on_boss_break_updated)
 	GameManager.boss_encounter_ended.connect(_on_boss_ended)
 	GameManager.boss_defeated_changed.connect(_on_boss_defeated_map)
 	GameManager.player_died.connect(_on_player_died)
@@ -824,6 +858,21 @@ func _on_boss_hp_updated(hp_val: float, max_hp_val: float, phase: int) -> void:
 		boss_bar_panel.modulate = Color(1.12, 0.96, 0.92)
 	else:
 		boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.46))
+
+
+func _on_boss_break_updated(break_val: float, break_max: float, is_broken: bool, recovery_ratio: float) -> void:
+	if is_broken:
+		boss_break_bar.max_value = 1.0
+		boss_break_bar.value = clampf(recovery_ratio, 0.0, 1.0)
+		boss_break_bar.add_theme_stylebox_override("fill", _boss_break_fill_broken)
+		boss_break_lbl.text = "GUARD BROKEN!  1.5x DMG"
+		boss_break_lbl.add_theme_color_override("font_color", Color(0.06, 0.14, 0.20, 1.0))
+	else:
+		boss_break_bar.max_value = maxf(1.0, break_max)
+		boss_break_bar.value = clampf(break_val, 0.0, break_max)
+		boss_break_bar.add_theme_stylebox_override("fill", _boss_break_fill_guard)
+		boss_break_lbl.text = "GUARD  %d / %d" % [int(ceil(break_val)), int(round(break_max))]
+		boss_break_lbl.add_theme_color_override("font_color", Color(0.14, 0.09, 0.03, 1.0))
 
 
 func _on_boss_ended(victory: bool, b_name: String) -> void:

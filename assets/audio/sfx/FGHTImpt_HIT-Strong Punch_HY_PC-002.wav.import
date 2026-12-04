@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cqa0nb6mpr1iq"
+path="res://.godot/imported/FGHTImpt_HIT-Strong Punch_HY_PC-002.wav-b5501bc1304be418362c294e47c14faf.sample"
+
+[deps]
+
+source_file="res://assets/audio/sfx/FGHTImpt_HIT-Strong Punch_HY_PC-002.wav"
+dest_files=["res://.godot/imported/FGHTImpt_HIT-Strong Punch_HY_PC-002.wav-b5501bc1304be418362c294e47c14faf.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://8371eq5620bn"
+path="res://.godot/imported/MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav-e288f947e2b750f7497ff39a8b8b9c1a.sample"
+
+[deps]
+
+source_file="res://assets/audio/sfx/MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav"
+dest_files=["res://.godot/imported/MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav-e288f947e2b750f7497ff39a8b8b9c1a.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

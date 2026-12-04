@@ -25,7 +25,27 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var minimap_panel: PanelContainer = $Root/Margin/TopRight/MinimapPanel
 @onready var minimap_canvas: WorldMapCanvas = $Root/Margin/TopRight/MinimapPanel/MinimapCanvas
 @onready var minimap_footer: Label = $Root/Margin/TopRight/MinimapFooter
+@onready var bottom_left_panel: PanelContainer = $Root/Margin/BottomLeft
+@onready var weapon_lbl: Label = $Root/Margin/BottomLeft/Box/WeaponRow/WeaponLbl
+@onready var offhand_lbl: Label = $Root/Margin/BottomLeft/Box/SubRow/OffhandLbl
+@onready var gold_lbl: Label = $Root/Margin/BottomLeft/Box/SubRow/GoldLbl
+@onready var hotbar_panel: PanelContainer = $Root/Margin/BottomCenter
+@onready var slot_lmb: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotLMB
+@onready var slot_lmb_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotLMB/Box/Name
+@onready var slot_rmb: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotRMB
+@onready var slot_rmb_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotRMB/Box/Name
+@onready var slot_block: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotBlock
+@onready var slot_block_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotBlock/Box/Name
+@onready var slot_s1: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotSkill1
+@onready var slot_s1_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotSkill1/Box/Name
+@onready var slot_s2: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotSkill2
+@onready var slot_s2_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotSkill2/Box/Name
+@onready var slot_pot: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotPotion
+@onready var slot_pot_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotPotion/Box/Name
 @onready var controls_panel: PanelContainer = $Root/Margin/ControlsHint
+@onready var crosshair_dot: ColorRect = $Root/CrosshairDot
+@onready var interact_panel: PanelContainer = $Root/InteractPrompt
+@onready var interact_lbl: Label = $Root/InteractPrompt/Label
 
 @onready var map_overlay: ColorRect = $Root/MapOverlay
 @onready var map_panel: PanelContainer = $Root/MapOverlay/Margin/MapPanel
@@ -96,11 +116,28 @@ func _ready() -> void:
 	var compact_hud_style: StyleBoxTexture = UIThemeFactory.make_compact_hud_panel_style()
 	vitals_panel.add_theme_stylebox_override("panel", compact_hud_style)
 	compass_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	bottom_left_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	hotbar_panel.add_theme_stylebox_override("panel", compact_hud_style)
 	controls_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	interact_panel.add_theme_stylebox_override("panel", compact_hud_style)
 	minimap_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_minimap_frame_style())
 	pause_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	settings_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	map_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+
+	var slot_style := StyleBoxFlat.new()
+	slot_style.bg_color = Color(0.08, 0.08, 0.11, 0.90)
+	slot_style.border_width_left = 2
+	slot_style.border_width_top = 2
+	slot_style.border_width_right = 2
+	slot_style.border_width_bottom = 2
+	slot_style.border_color = Color(0.56, 0.44, 0.25, 0.92)
+	slot_style.corner_radius_top_left = 3
+	slot_style.corner_radius_top_right = 3
+	slot_style.corner_radius_bottom_right = 3
+	slot_style.corner_radius_bottom_left = 3
+	for s_panel in [slot_lmb, slot_rmb, slot_block, slot_s1, slot_s2, slot_pot]:
+		(s_panel as PanelContainer).add_theme_stylebox_override("panel", slot_style)
 
 	# Pixel UI Pack 3 icons & 9-sliced beveled fantasy status bars!
 	star_icon.texture = UIThemeFactory.make_pixel_star()
@@ -131,6 +168,12 @@ func _ready() -> void:
 	toast_lbl.visible = false
 
 	GameManager.stats_changed.connect(_refresh_bars)
+	GameManager.weapon_changed.connect(_refresh_combat_loadout)
+	GameManager.offhand_changed.connect(_on_offhand_changed)
+	GameManager.gold_changed.connect(_on_gold_changed)
+	GameManager.potion_changed.connect(_on_potion_changed)
+	GameManager.level_up.connect(_on_level_up)
+	GameManager.interact_prompt_changed.connect(_on_interact_prompt_changed)
 	GameManager.notification_requested.connect(_show_toast)
 
 	resume_btn.pressed.connect(_on_resume)
@@ -167,6 +210,9 @@ func _ready() -> void:
 	_sync_settings_ui()
 	_refresh_hero_header()
 	_refresh_bars()
+	_refresh_combat_loadout(GameManager.get_equipped_weapon())
+	_on_gold_changed(GameManager.gold)
+	_on_potion_changed(GameManager.potions)
 
 
 func bind_world(world_node: Node, player_node: PlayerController) -> void:
@@ -181,6 +227,7 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_player.map_toggled.connect(_on_map_toggled)
 		_player.torch_state_changed.connect(_on_torch_changed)
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
+		_player.combat_state_updated.connect(_on_combat_state_updated)
 
 	# Wire baked terrain relief texture & world landmarks into BOTH Minimap & Full Map!
 	if _world != null and _world.has_method("get_map_texture"):
@@ -293,6 +340,7 @@ func _on_pause_toggled(paused: bool) -> void:
 	pause_center.visible = paused
 	settings_margin.visible = false
 	pause_overlay.color = Color(0.03, 0.04, 0.06, 0.65)
+	crosshair_dot.visible = not paused and not map_overlay.visible
 	AudioManager.play_ui("popup_open" if paused else "popup_close", -6.0)
 
 
@@ -447,6 +495,7 @@ func _on_return_menu() -> void:
 
 func _on_map_toggled(is_open: bool) -> void:
 	map_overlay.visible = is_open
+	crosshair_dot.visible = not is_open and not pause_overlay.visible
 	AudioManager.play_ui("popup_open" if is_open else "popup_close", -6.0)
 	if is_open and _player != null:
 		full_map_canvas.update_player(_player.global_position, _player.get_facing_yaw(), _player.get_camera_yaw())
@@ -512,3 +561,85 @@ func _on_clear_waypoint() -> void:
 func _on_reset_map_view() -> void:
 	full_map_canvas.reset_full_view()
 	zoom_lbl.text = "100%"
+
+
+func _refresh_combat_loadout(w: Dictionary) -> void:
+	var wname: String = str(w.get("name", "Weapon"))
+	var dmg: int = int(w.get("damage", 18))
+	var arch: String = str(w.get("archetype", "melee"))
+	weapon_lbl.text = "%s (%d)" % [wname, dmg]
+
+	match arch:
+		"ranged":
+			slot_lmb_lbl.text = "Shot"
+			slot_rmb_lbl.text = "Volley"
+			crosshair_dot.color = Color(1.0, 0.94, 0.52, 0.95)
+		"magic":
+			slot_lmb_lbl.text = "Bolt"
+			slot_rmb_lbl.text = "Nova"
+			crosshair_dot.color = Color(0.84, 0.62, 1.0, 0.95)
+		"fist":
+			slot_lmb_lbl.text = "Combo"
+			slot_rmb_lbl.text = "Smash"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"dagger":
+			slot_lmb_lbl.text = "Stab"
+			slot_rmb_lbl.text = "Lunge"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"heavy":
+			slot_lmb_lbl.text = "Cleave"
+			slot_rmb_lbl.text = "Crush"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		_:
+			slot_lmb_lbl.text = "Slash"
+			slot_rmb_lbl.text = "Dash"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+
+	_on_offhand_changed(GameManager.equipped_offhand_id)
+
+
+func _on_offhand_changed(off_id: String) -> void:
+	if off_id.is_empty() or not GameManager.SHIELD_CATALOG.has(off_id):
+		offhand_lbl.text = "Off-Hand: None [C]"
+		slot_block_lbl.text = "Guard"
+	else:
+		var sdata: Dictionary = GameManager.SHIELD_CATALOG[off_id] as Dictionary
+		offhand_lbl.text = "%s [C]" % str(sdata.get("name", "Shield"))
+		slot_block_lbl.text = "Shield" if str(sdata.get("kind", "shield")) == "shield" else "Guard"
+
+
+func _on_gold_changed(new_gold: int) -> void:
+	gold_lbl.text = "%dg" % new_gold
+
+
+func _on_potion_changed(new_count: int) -> void:
+	slot_pot_lbl.text = "Pot x%d" % new_count
+	slot_pot.modulate = Color(1.0, 1.0, 1.0, 1.0) if new_count > 0 else Color(0.55, 0.55, 0.58, 0.72)
+
+
+func _on_level_up(_new_level: int) -> void:
+	_refresh_hero_header()
+	_refresh_bars()
+
+
+func _on_interact_prompt_changed(prompt: String) -> void:
+	interact_panel.visible = not prompt.is_empty()
+	interact_lbl.text = prompt
+
+
+func _on_combat_state_updated(s1_cd: float, _s1_max: float, s2_cd: float, _s2_max: float, is_blocking: bool) -> void:
+	if s1_cd > 0.05:
+		slot_s1_lbl.text = "%.1fs" % s1_cd
+		slot_s1.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_s1_lbl.text = "Ignis"
+		slot_s1.modulate = Color.WHITE
+
+	if s2_cd > 0.05:
+		slot_s2_lbl.text = "%.1fs" % s2_cd
+		slot_s2.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_s2_lbl.text = "Storm"
+		slot_s2.modulate = Color.WHITE
+
+	slot_block.modulate = Color(1.18, 1.12, 0.85, 1.0) if is_blocking else Color.WHITE

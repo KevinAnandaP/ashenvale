@@ -44,7 +44,7 @@ func _ready() -> void:
 	_refresh_continue_state()
 	_sync_settings_ui()
 	settings_overlay.visible = false
-	version_label.text = "v0.3  |  Godot 4.7.2  |  Milestone 3: Stylized Nature Open World"
+	version_label.text = "v0.4  |  Godot 4.7.2  |  Milestone 4: ARPG Combat, Spells & Collectibles"
 
 	new_game_btn.pressed.connect(_on_new_game)
 	continue_btn.pressed.connect(_on_continue)

@@ -719,9 +719,34 @@ func _build_ranger_outpost() -> void:
 	_place_grounded("res://assets/models/props/Stool.gltf", 6.2, 3.8, 0.0, Vector3.ONE, false)
 	_place_torch_post(landmarks_root, 5.4, -0.3, -45.0)
 
-	# Training Corner, Supply Wagon, Banners & Proper Torch Posts
-	_place_grounded("res://assets/models/props/Dummy.gltf", 5.0, 6.6, -140.0, Vector3(1.15, 1.15, 1.15), true, Vector3(0.9, 1.8, 0.9))
-	_place_grounded("res://assets/models/props/Chest_Wood.gltf", -5.2, 6.2, 145.0, Vector3(1.25, 1.25, 1.25), true)
+	# Interactive Combat Training Dummy, Armory Chest, Blacksmith Weapon Rack, Wagon & Torch Posts
+	var dummy := TrainingDummy.new()
+	dummy.position = Vector3(5.0, terrain.get_height(5.0, 6.6), 6.6)
+	dummy.rotation_degrees.y = -140.0
+	landmarks_root.add_child(dummy)
+
+	_spawn_loot_chest(
+		"chest_outpost_armory",
+		"Outpost Armory Chest",
+		Vector2(-5.2, 6.2), 145.0,
+		PackedStringArray(["sword_a", "sword_b", "dagger_a", "fist_a", "axe_a", "hammer_a", "bow_a", "staff_a"]),
+		PackedStringArray(["shield_a", "shield_wood", "grimoire_a"]),
+		35, 2
+	)
+
+	# Garrick's Outpost Blacksmith Weapon Rack (displays remaining KayKit rack/unstrung weapon models -> 31/31 zero waste!)
+	var rack_x: float = -7.6
+	var rack_z: float = -3.8
+	var rack_y: float = terrain.get_height(rack_x, rack_z)
+	_place_in(landmarks_root, "res://assets/models/props/WeaponStand.gltf", Vector3(rack_x, rack_y, rack_z), 35.0, Vector3(1.15, 1.15, 1.15), true, Vector3(1.6, 1.4, 0.7))
+	_place_in(landmarks_root, "res://assets/models/weapons/bow_A.gltf", Vector3(rack_x - 0.35, rack_y + 0.95, rack_z + 0.12), 35.0, Vector3(0.55, 0.55, 0.55), false)
+	_place_in(landmarks_root, "res://assets/models/weapons/bow_B.gltf", Vector3(rack_x + 0.25, rack_y + 0.95, rack_z - 0.12), 35.0, Vector3(0.55, 0.55, 0.55), false)
+	_place_in(landmarks_root, "res://assets/models/weapons/fistweapon_A_stacked.gltf", Vector3(-6.7, terrain.get_height(-6.7, -0.1) + 0.92, -0.1), 15.0, Vector3(0.55, 0.55, 0.55), false)
+	_place_in(landmarks_root, "res://assets/models/weapons/fistweapon_B_stacked.gltf", Vector3(-6.2, terrain.get_height(-6.2, 0.1) + 0.92, 0.1), -25.0, Vector3(0.55, 0.55, 0.55), false)
+	_place_in(landmarks_root, "res://assets/models/props/Sword_Bronze.gltf", Vector3(-8.2, terrain.get_height(-8.2, 0.6) + 0.85, 0.6), 45.0, Vector3(1.0, 1.0, 1.0), false)
+	_place_in(landmarks_root, "res://assets/models/props/Axe_Bronze.gltf", Vector3(-8.4, terrain.get_height(-8.4, 1.3) + 0.85, 1.3), 12.0, Vector3(1.0, 1.0, 1.0), false)
+	_place_in(landmarks_root, "res://assets/models/props/Whetstone.gltf", Vector3(-5.0, terrain.get_height(-5.0, -3.5), -3.5), 25.0, Vector3(1.0, 1.0, 1.0), true)
+
 	_place_grounded("res://assets/models/props/Banner_1.gltf", -4.4, -8.2, 0.0, Vector3(1.15, 1.15, 1.15), false)
 	_place_grounded("res://assets/models/props/Banner_2.gltf", 4.4, -8.2, 0.0, Vector3(1.15, 1.15, 1.15), false)
 	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", -2.8, 12.2, 22.0, Vector3.ONE, true, Vector3(2.5, 1.8, 4.0))
@@ -884,9 +909,17 @@ func _build_major_world_landmarks() -> void:
 	_place_in(landmarks_root, "res://assets/models/village/Prop_Vine4.gltf", ruin_origin + Vector3(2.6, 0.4, 0.9), 180.0, Vector3(1.3, 1.3, 1.3), false)
 	_place_torch_post(landmarks_root, ruin_origin.x - 3.0, ruin_origin.z + 2.2, 0.0)
 	_place_torch_post(landmarks_root, ruin_origin.x + 3.0, ruin_origin.z + 2.2, 0.0)
+	_spawn_loot_chest(
+		"chest_ruins_reliquary",
+		"Ancient Ruins Reliquary",
+		Vector2(ruin_origin.x + 4.4, -228.0), -35.0,
+		PackedStringArray(["dagger_b", "wand_a", "staff_b"]),
+		PackedStringArray(["shield_c"]),
+		90, 2
+	)
 	_map_markers.append({
 		"name": "Overgrown Arch Ruins",
-		"subtitle": "Ancient Gateway into the Twisted Grove",
+		"subtitle": "Ancient Gateway — Contains Reliquary Chest",
 		"kind": "ruin",
 		"pos": Vector2(ruin_x, -230.0),
 	})
@@ -899,10 +932,17 @@ func _build_major_world_landmarks() -> void:
 		var bz: float = -440.0 + sin(ang) * 16.0
 		_place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_2.gltf", Vector3(bx, terrain.get_height(bx, bz) - 0.5, bz), rad_to_deg(ang), Vector3(3.4, 4.6, 3.4), true, Vector3.ZERO, "convex")
 		_place_torch_post(landmarks_root, boss_x + cos(ang) * 11.5, -440.0 + sin(ang) * 11.5, rad_to_deg(ang) + 180.0)
-	_place_grounded("res://assets/models/props/Chest_Wood.gltf", boss_x, -448.0, 0.0, Vector3(1.45, 1.45, 1.45), true)
+	_spawn_loot_chest(
+		"chest_boss_sanctuary",
+		"Cinderlord Legendary Vault",
+		Vector2(boss_x, -448.0), 0.0,
+		PackedStringArray(["sword_e", "axe_c", "hammer_c"]),
+		PackedStringArray(["shield_c"]),
+		150, 3
+	)
 	_map_markers.append({
 		"name": "Cinderlord Sanctuary",
-		"subtitle": "Ancient Standing-Stone Boss Arena",
+		"subtitle": "Standing-Stone Boss Arena & Legendary Vault",
 		"kind": "boss",
 		"pos": Vector2(boss_x, -440.0),
 	})
@@ -911,10 +951,17 @@ func _build_major_world_landmarks() -> void:
 	var east_z: float = terrain.get_crossroad_center_z(320.0) - 10.0
 	_build_complete_cottage(Vector3(320.0, terrain.get_height(320.0, east_z), east_z), -20.0)
 	_place_torch_post(landmarks_root, 315.0, east_z + 5.0, 0.0)
-	_place_grounded("res://assets/models/props/Chest_Wood.gltf", 325.0, east_z + 4.5, -35.0, Vector3(1.35, 1.35, 1.35), true)
+	_spawn_loot_chest(
+		"chest_amber_watchpost",
+		"Amber Ridge Supply Chest",
+		Vector2(325.0, east_z + 4.5), -35.0,
+		PackedStringArray(["sword_d", "bow_b", "halberd"]),
+		PackedStringArray(["dagger_off"]),
+		75, 2
+	)
 	_map_markers.append({
 		"name": "Amber Ridge Watchpost",
-		"subtitle": "Eastern Ranger Cabin & Supply Cache",
+		"subtitle": "Eastern Ranger Cabin & Rare Armory Cache",
 		"kind": "tower",
 		"pos": Vector2(320.0, east_z),
 	})
@@ -925,13 +972,61 @@ func _build_major_world_landmarks() -> void:
 	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", west_origin, 90.0, Vector3(1.5, 1.5, 1.5), false)
 	_place_in(landmarks_root, "res://assets/models/village/Prop_Wagon.gltf", west_origin + Vector3(5.5, 0.0, -3.0), 40.0, Vector3.ONE, true, Vector3(2.5, 1.8, 4.0))
 	_place_torch_post(landmarks_root, -317.0, west_z + 3.0, 90.0)
-	_place_grounded("res://assets/models/props/Chest_Wood.gltf", -323.0, west_z - 2.0, 110.0, Vector3(1.35, 1.35, 1.35), true)
+	_spawn_loot_chest(
+		"chest_badlands_caravan",
+		"Badlands Caravan Cache",
+		Vector2(-323.0, west_z - 2.0), 110.0,
+		PackedStringArray(["axe_b", "hammer_b", "fist_b"]),
+		PackedStringArray(["shield_b"]),
+		75, 2
+	)
 	_map_markers.append({
 		"name": "Badlands Caravan Arch",
-		"subtitle": "Desert Outpost & Abandoned Supply Wagon",
+		"subtitle": "Desert Outpost & Abandoned Raider Cache",
 		"kind": "ruin",
 		"pos": Vector2(-320.0, west_z),
 	})
+
+	# 5. Southern Emerald Pine Glade Hidden Camp Cache (z = +92)
+	var south_x: float = terrain.get_trail_center_x(92.0) - 9.0
+	_place_torch_post(landmarks_root, south_x - 2.5, 90.5, 30.0)
+	_spawn_loot_chest(
+		"chest_emerald_glade",
+		"Wildwood Ranger Cache",
+		Vector2(south_x, 92.0), 20.0,
+		PackedStringArray(["sword_c", "spear_a"]),
+		PackedStringArray(["shield_b"]),
+		50, 2
+	)
+	_map_markers.append({
+		"name": "Wildwood Ranger Cache",
+		"subtitle": "Southern Meadow Clearing Chest",
+		"kind": "tower",
+		"pos": Vector2(south_x, 92.0),
+	})
+
+
+func _spawn_loot_chest(
+	cid: String,
+	title: String,
+	pos_xz: Vector2,
+	yaw_deg: float,
+	weapons: PackedStringArray,
+	offhands: PackedStringArray,
+	gold_amt: int,
+	potion_amt: int
+) -> LootChest:
+	var chest := LootChest.new()
+	chest.chest_id = cid
+	chest.chest_title = title
+	chest.weapon_rewards = weapons
+	chest.offhand_rewards = offhands
+	chest.gold_reward = gold_amt
+	chest.potion_reward = potion_amt
+	chest.position = Vector3(pos_xz.x, terrain.get_height(pos_xz.x, pos_xz.y), pos_xz.y)
+	chest.rotation_degrees.y = yaw_deg
+	landmarks_root.add_child(chest)
+	return chest
 
 
 func _build_roadside_camp_in(parent: Node3D, cx: float, cz: float) -> void:

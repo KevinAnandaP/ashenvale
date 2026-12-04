@@ -66,6 +66,7 @@ var _right_weapon_node: Node3D = null
 var _left_weapon_node: Node3D = null
 var _torch_node: Node3D = null
 var _torch_light: OmniLight3D = null
+var _torch_flame: MeshInstance3D = null
 var _torch_enabled: bool = false
 var _weapons_sheathed: bool = false
 
@@ -103,6 +104,7 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_left_weapon_node = null
 	_torch_node = null
 	_torch_light = null
+	_torch_flame = null
 	_torch_enabled = false
 	_weapons_sheathed = false
 
@@ -287,60 +289,163 @@ func is_weapons_sheathed() -> bool:
 	return _weapons_sheathed
 
 
-## Toggles an illuminated exploration Torch upright in the left hand with glowing ember particles.
+## Toggles a dedicated, stylized Hand-Held Explorer's Torch in the left hand
+## (carved wooden shaft, leather grip, iron brazier cup, animated layered flame, embers & warm light).
 func toggle_torch() -> bool:
 	_torch_enabled = not _torch_enabled
 	if _torch_node != null:
 		_torch_node.queue_free()
 		_torch_node = null
 		_torch_light = null
+		_torch_flame = null
 	if _torch_enabled and _left_hand_socket != null:
 		if _left_weapon_node != null and not _weapons_sheathed:
 			_left_weapon_node.visible = false
-		var tpath: String = "res://assets/models/props/Torch_Metal.gltf"
-		if ResourceLoader.exists(tpath):
-			var tp: PackedScene = load(tpath) as PackedScene
-			if tp != null:
-				_torch_node = tp.instantiate() as Node3D
-				_left_hand_socket.add_child(_torch_node)
-				# Torch_Metal is angled +Z/+Y from wall sconce at Z=0 -> tilt so handle sits in fist and cup points UP!
-				_torch_node.position = Vector3(0.0, 0.09, -0.10)
-				_torch_node.rotation_degrees = Vector3(58.0, 0.0, 0.0)
-				_torch_node.scale = Vector3(0.95, 0.95, 0.95)
-
-				_torch_light = OmniLight3D.new()
-				_torch_light.position = Vector3(0.0, 0.42, 0.34)
-				_torch_light.light_color = Color(1.0, 0.68, 0.28)
-				_torch_light.light_energy = 2.5
-				_torch_light.omni_range = 13.0
-				_torch_light.shadow_enabled = false
-				_torch_node.add_child(_torch_light)
-
-				# Small warm flame glow sphere inside the torch cup
-				var flame := MeshInstance3D.new()
-				var sp := SphereMesh.new()
-				sp.radius = 0.085
-				sp.height = 0.20
-				var fm := StandardMaterial3D.new()
-				fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-				fm.albedo_color = Color(1.0, 0.78, 0.25)
-				fm.emission_enabled = true
-				fm.emission = Color(1.0, 0.55, 0.12)
-				fm.emission_energy_multiplier = 4.5
-				sp.material = fm
-				flame.mesh = sp
-				flame.position = Vector3(0.0, 0.37, 0.32)
-				_torch_node.add_child(flame)
+		_torch_node = _build_handheld_torch()
+		_left_hand_socket.add_child(_torch_node)
+		# Held upright out of the left fist cleanly (matching sword grip angle)
+		_torch_node.position = Vector3(0.0, 0.06, 0.02)
+		_torch_node.basis = Basis(Vector3.RIGHT, deg_to_rad(82.0))
 	else:
 		if _left_weapon_node != null and not _weapons_sheathed:
 			_left_weapon_node.visible = true
 	return _torch_enabled
 
 
+func _build_handheld_torch() -> Node3D:
+	var root := Node3D.new()
+	root.name = "HandheldTorch"
+
+	# 1. Tapered Wooden Shaft
+	var wood_mat := StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.38, 0.23, 0.12)
+	wood_mat.roughness = 0.88
+	var shaft := MeshInstance3D.new()
+	var shaft_cyl := CylinderMesh.new()
+	shaft_cyl.top_radius = 0.036
+	shaft_cyl.bottom_radius = 0.022
+	shaft_cyl.height = 0.54
+	shaft_cyl.radial_segments = 8
+	shaft_cyl.material = wood_mat
+	shaft.mesh = shaft_cyl
+	shaft.position = Vector3(0.0, 0.14, 0.0)
+	root.add_child(shaft)
+
+	# 2. Dark Leather Grip Band around the handle
+	var grip_mat := StandardMaterial3D.new()
+	grip_mat.albedo_color = Color(0.20, 0.12, 0.08)
+	grip_mat.roughness = 0.92
+	var grip := MeshInstance3D.new()
+	var grip_cyl := CylinderMesh.new()
+	grip_cyl.top_radius = 0.032
+	grip_cyl.bottom_radius = 0.030
+	grip_cyl.height = 0.15
+	grip_cyl.radial_segments = 8
+	grip_cyl.material = grip_mat
+	grip.mesh = grip_cyl
+	grip.position = Vector3(0.0, 0.0, 0.0)
+	root.add_child(grip)
+
+	# 3. Forged Iron Brazier Collar & Cup at top
+	var iron_mat := StandardMaterial3D.new()
+	iron_mat.albedo_color = Color(0.24, 0.26, 0.30)
+	iron_mat.metallic = 0.72
+	iron_mat.roughness = 0.48
+	var cup := MeshInstance3D.new()
+	var cup_cyl := CylinderMesh.new()
+	cup_cyl.top_radius = 0.072
+	cup_cyl.bottom_radius = 0.038
+	cup_cyl.height = 0.11
+	cup_cyl.radial_segments = 8
+	cup_cyl.material = iron_mat
+	cup.mesh = cup_cyl
+	cup.position = Vector3(0.0, 0.43, 0.0)
+	root.add_child(cup)
+
+	# 4. Glowing Charcoal / Oil Pitch Top
+	var coal_mat := StandardMaterial3D.new()
+	coal_mat.albedo_color = Color(0.25, 0.09, 0.04)
+	coal_mat.emission_enabled = true
+	coal_mat.emission = Color(1.0, 0.32, 0.05)
+	coal_mat.emission_energy_multiplier = 2.0
+	var coal := MeshInstance3D.new()
+	var coal_sph := SphereMesh.new()
+	coal_sph.radius = 0.058
+	coal_sph.height = 0.09
+	coal_sph.radial_segments = 8
+	coal_sph.rings = 4
+	coal_sph.material = coal_mat
+	coal.mesh = coal_sph
+	coal.position = Vector3(0.0, 0.48, 0.0)
+	root.add_child(coal)
+
+	# 5. Stylized Animated Flame Cone
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mat.albedo_color = Color(1.0, 0.78, 0.22)
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color(1.0, 0.56, 0.12)
+	flame_mat.emission_energy_multiplier = 4.2
+	_torch_flame = MeshInstance3D.new()
+	var flame_mesh := CylinderMesh.new()
+	flame_mesh.top_radius = 0.005
+	flame_mesh.bottom_radius = 0.056
+	flame_mesh.height = 0.18
+	flame_mesh.radial_segments = 7
+	flame_mesh.material = flame_mat
+	_torch_flame.mesh = flame_mesh
+	_torch_flame.position = Vector3(0.0, 0.57, 0.0)
+	root.add_child(_torch_flame)
+
+	# 6. Rising Fire Ember Particles
+	var embers := GPUParticles3D.new()
+	embers.amount = 14
+	embers.lifetime = 0.9
+	embers.position = Vector3(0.0, 0.54, 0.0)
+	var proc := ParticleProcessMaterial.new()
+	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	proc.emission_sphere_radius = 0.045
+	proc.direction = Vector3(0.0, 1.0, 0.0)
+	proc.spread = 22.0
+	proc.initial_velocity_min = 0.35
+	proc.initial_velocity_max = 0.75
+	proc.gravity = Vector3(0.0, 0.35, 0.0)
+	proc.scale_min = 0.45
+	proc.scale_max = 1.0
+	embers.process_material = proc
+
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.055, 0.055)
+	var qmat := StandardMaterial3D.new()
+	qmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	qmat.albedo_color = Color(1.0, 0.65, 0.18)
+	qmat.emission_enabled = true
+	qmat.emission = Color(1.0, 0.55, 0.10)
+	qmat.emission_energy_multiplier = 3.5
+	quad.material = qmat
+	embers.draw_pass_1 = quad
+	root.add_child(embers)
+
+	# 7. Warm Flickering Torch Light
+	_torch_light = OmniLight3D.new()
+	_torch_light.position = Vector3(0.0, 0.62, 0.0)
+	_torch_light.light_color = Color(1.0, 0.68, 0.28)
+	_torch_light.light_energy = 2.6
+	_torch_light.omni_range = 14.0
+	_torch_light.shadow_enabled = false
+	root.add_child(_torch_light)
+
+	return root
+
+
 func _process(_delta: float) -> void:
 	if _torch_light != null:
-		var t: float = float(Time.get_ticks_msec()) * 0.008
-		_torch_light.light_energy = 2.25 + sin(t) * 0.22 + sin(t * 2.1) * 0.12
+		var t: float = float(Time.get_ticks_msec()) * 0.009
+		var flick: float = sin(t) * 0.24 + sin(t * 2.3) * 0.12
+		_torch_light.light_energy = 2.45 + flick
+		if _torch_flame != null:
+			_torch_flame.scale = Vector3(1.0 + flick * 0.22, 1.0 + flick * 0.45, 1.0 + flick * 0.22)
 
 
 ## Smoothly switches between Idle, Walk, Jog, and Sprint based on 0..1 speed.

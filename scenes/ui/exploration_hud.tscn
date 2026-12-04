@@ -267,231 +267,340 @@ layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 8
 
-[node name="Slots" type="HBoxContainer" parent="Root/Margin/BottomCenter"]
+[node name="BarStack" type="VBoxContainer" parent="Root/Margin/BottomCenter"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
-[node name="SlotLMB" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(56, 46)
+[node name="BuffStatusLbl" type="Label" parent="Root/Margin/BottomCenter/BarStack"]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.90, 0.42, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.96)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 11
+text = "AEGIS 20s  |  SHIELD  +35% ATK  REGEN  +PARRY"
+horizontal_alignment = 1
+
+[node name="ExtraSlots" type="HBoxContainer" parent="Root/Margin/BottomCenter/BarStack"]
+layout_mode = 2
+theme_override_constants/separation = 5
+alignment = 1
+
+[node name="SlotMelee1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+custom_minimum_size = Vector2(56, 42)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotLMB"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.72, 0.36, 1)
+theme_override_font_sizes/font_size = 10
+text = "[Z] 45S"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Cyclone"
+horizontal_alignment = 1
+
+[node name="SlotMelee2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.94, 1.0, 1)
+theme_override_font_sizes/font_size = 10
+text = "[Y] 50S"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Lunge"
+horizontal_alignment = 1
+
+[node name="SlotMelee3" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+custom_minimum_size = Vector2(56, 42)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.50, 0.28, 1)
+theme_override_font_sizes/font_size = 10
+text = "[H] 60S"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Breaker"
+horizontal_alignment = 1
+
+[node name="SlotGrim1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+visible = false
+custom_minimum_size = Vector2(54, 42)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.98, 0.66, 1)
+theme_override_font_sizes/font_size = 10
+text = "[1] 25M"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Mend"
+horizontal_alignment = 1
+
+[node name="SlotGrim2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+visible = false
+custom_minimum_size = Vector2(54, 42)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.48, 0.96, 0.84, 1)
+theme_override_font_sizes/font_size = 10
+text = "[2] 22M"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Haste"
+horizontal_alignment = 1
+
+[node name="SlotGrim3" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+visible = false
+custom_minimum_size = Vector2(54, 42)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.60, 1.0, 1)
+theme_override_font_sizes/font_size = 10
+text = "[3] 38M"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Vortex"
+horizontal_alignment = 1
+
+[node name="SlotGrim4" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
+visible = false
+custom_minimum_size = Vector2(54, 42)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.42, 1)
+theme_override_font_sizes/font_size = 10
+text = "[4] 35M"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Aegis"
+horizontal_alignment = 1
+
+[node name="Slots" type="HBoxContainer" parent="Root/Margin/BottomCenter/BarStack"]
+layout_mode = 2
+theme_override_constants/separation = 5
+alignment = 1
+
+[node name="SlotLMB" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(54, 44)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotLMB"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotLMB/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotLMB/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.87, 0.50, 1)
 theme_override_font_sizes/font_size = 11
 text = "LMB"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotLMB/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotLMB/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Slash"
 horizontal_alignment = 1
 
-[node name="SlotRMB" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(56, 46)
+[node name="SlotRMB" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(54, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotRMB"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotRMB"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotRMB/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotRMB/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.87, 0.50, 1)
 theme_override_font_sizes/font_size = 11
 text = "RMB"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotRMB/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotRMB/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Heavy"
 horizontal_alignment = 1
 
-[node name="SlotBlock" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(56, 46)
+[node name="SlotBlock" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(54, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotBlock"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotBlock"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotBlock/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotBlock/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.88, 1.0, 1)
 theme_override_font_sizes/font_size = 11
 text = "[V]"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotBlock/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotBlock/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Guard"
 horizontal_alignment = 1
 
-[node name="SlotParry" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(58, 46)
+[node name="SlotParry" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(56, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotParry"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotParry"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotParry/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotParry/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.55, 0.94, 1.0, 1)
 theme_override_font_sizes/font_size = 11
 text = "[B]"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotParry/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotParry/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Parry"
 horizontal_alignment = 1
 
-[node name="SlotSkill1" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(60, 46)
+[node name="SlotSkill1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(58, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotSkill1"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotSkill1/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1.0, 0.56, 0.22, 1)
 theme_override_font_sizes/font_size = 11
 text = "[R] 20M"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotSkill1/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Ignis"
 horizontal_alignment = 1
 
-[node name="SlotSkill2" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(60, 46)
+[node name="SlotSkill2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(58, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotSkill2"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotSkill2/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.48, 0.90, 1.0, 1)
 theme_override_font_sizes/font_size = 11
 text = "[T] 28M"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotSkill2/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Storm"
 horizontal_alignment = 1
 
-[node name="SlotPotion" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-custom_minimum_size = Vector2(56, 46)
+[node name="SlotPotion" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
+custom_minimum_size = Vector2(54, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotPotion"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotPotion"]
 layout_mode = 2
 theme_override_constants/separation = 1
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotPotion/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotPotion/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.46, 0.96, 0.56, 1)
 theme_override_font_sizes/font_size = 11
 text = "[F]"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotPotion/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotPotion/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "Pot x3"
-horizontal_alignment = 1
-
-[node name="SlotGrim1" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-visible = false
-custom_minimum_size = Vector2(58, 46)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotGrim1"]
-layout_mode = 2
-theme_override_constants/separation = 1
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotGrim1/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.98, 0.66, 1)
-theme_override_font_sizes/font_size = 11
-text = "[1] 25M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotGrim1/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Mend"
-horizontal_alignment = 1
-
-[node name="SlotGrim2" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-visible = false
-custom_minimum_size = Vector2(58, 46)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotGrim2"]
-layout_mode = 2
-theme_override_constants/separation = 1
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotGrim2/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.48, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 11
-text = "[2] 22M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotGrim2/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Haste"
-horizontal_alignment = 1
-
-[node name="SlotGrim3" type="PanelContainer" parent="Root/Margin/BottomCenter/Slots"]
-visible = false
-custom_minimum_size = Vector2(58, 46)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/Slots/SlotGrim3"]
-layout_mode = 2
-theme_override_constants/separation = 1
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotGrim3/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.60, 1.0, 1)
-theme_override_font_sizes/font_size = 11
-text = "[3] 38M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/Slots/SlotGrim3/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Vortex"
 horizontal_alignment = 1
 
 [node name="ControlsHint" type="PanelContainer" parent="Root/Margin"]
@@ -504,7 +613,7 @@ size_flags_vertical = 8
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 text = "WASD: Move | Shift: Sprint | Q: Roll | G/MMB: Lock | E: Use
-LMB/RMB: Atk | V: Block | B: Parry | R/T: Skills | M: Map | L: Torch"
+V: Block | B: Parry | Z/Y/H: Melee | 1-4: Tome | R/T: Skills"
 horizontal_alignment = 2
 
 [node name="BiomeBanner" type="VBoxContainer" parent="Root"]

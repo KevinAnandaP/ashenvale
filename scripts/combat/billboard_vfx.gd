@@ -110,6 +110,31 @@ const PRESETS: Dictionary = {
 		"h": 6, "v": 5, "fps": 30.0, "px": 0.0064, "tint": Color(0.84, 0.66, 1.0),
 		"light_color": Color(0.70, 0.42, 1.0), "light_energy": 3.4, "light_range": 9.0,
 	},
+	"spell_defense_up": {
+		"path": "res://assets/vfx/super_pixel/Fantasy Spells/spell_defense_up_001/spell_defense_up_001_large_blue/spritesheet.png",
+		"h": 18, "v": 1, "fps": 22.0, "px": 0.024, "tint": Color(0.82, 0.96, 1.0),
+		"light_color": Color(0.55, 0.88, 1.0), "light_energy": 3.2, "light_range": 8.0,
+	},
+	"aegis_aura": {
+		"path": "res://assets/vfx/vfx_free/Effect_Charged_1_321x371.png",
+		"h": 7, "v": 6, "fps": 26.0, "px": 0.0056, "tint": Color(0.95, 0.90, 0.56, 0.72),
+		"light_color": Color(0.96, 0.86, 0.45), "light_energy": 1.6, "light_range": 5.5,
+	},
+	"wheel_slash": {
+		"path": "res://assets/vfx/vfx_free/Effect_Wheel_1_273x273.png",
+		"h": 6, "v": 5, "fps": 38.0, "px": 0.0115, "tint": Color(1.0, 0.76, 0.34),
+		"light_color": Color(1.0, 0.65, 0.22), "light_energy": 3.0, "light_range": 7.5,
+	},
+	"dash_flash": {
+		"path": "res://assets/vfx/vfx_free/Effect_Hyperspeed_1_517x515.png",
+		"h": 6, "v": 5, "fps": 42.0, "px": 0.0046, "tint": Color(0.72, 0.96, 1.0),
+		"light_color": Color(0.55, 0.90, 1.0), "light_energy": 2.6, "light_range": 6.5,
+	},
+	"breaker_impact": {
+		"path": "res://assets/vfx/vfx_free/Effect_Impact_1_291x301.png",
+		"h": 6, "v": 5, "fps": 36.0, "px": 0.0110, "tint": Color(1.0, 0.68, 0.22),
+		"light_color": Color(1.0, 0.52, 0.14), "light_energy": 3.8, "light_range": 9.0,
+	},
 }
 
 static var _tex_cache: Dictionary = {}

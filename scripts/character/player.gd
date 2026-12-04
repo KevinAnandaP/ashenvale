@@ -15,14 +15,24 @@ signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
 signal combat_state_updated(s1_cd: float, s1_max: float, s2_cd: float, s2_max: float, is_blocking: bool)
 signal parry_state_updated(parry_cd: float, parry_active: bool, riposte_ready: bool)
-signal grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_active: bool, has_book: bool)
+signal melee_skills_updated(m1_cd: float, m2_cd: float, m3_cd: float, has_melee: bool)
+signal grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, g4_cd: float, haste_active: bool, aegis_timer: float, has_book: bool)
+signal buff_state_updated(aegis_timer: float, aegis_shield_hp: float, haste_timer: float)
 
 const SKILL_1_CD := 5.0
 const SKILL_1_MANA := 20.0
 const SKILL_2_CD := 8.0
 const SKILL_2_MANA := 28.0
 const PARRY_WINDOW := 0.34
+const PARRY_WINDOW_AEGIS := 0.58
 const PARRY_COOLDOWN := 0.55
+
+const MELEE_1_CD := 5.5
+const MELEE_1_STAM := 45.0
+const MELEE_2_CD := 6.5
+const MELEE_2_STAM := 50.0
+const MELEE_3_CD := 8.0
+const MELEE_3_STAM := 60.0
 
 const GRIM_1_CD := 8.0
 const GRIM_1_MANA := 25.0
@@ -30,6 +40,9 @@ const GRIM_2_CD := 10.0
 const GRIM_2_MANA := 22.0
 const GRIM_3_CD := 11.0
 const GRIM_3_MANA := 38.0
+const GRIM_4_CD := 10.0
+const GRIM_4_MANA := 35.0
+const AEGIS_DURATION := 20.0
 
 @export var walk_speed: float = 1.55
 @export var jog_speed: float = 5.6
@@ -83,12 +96,22 @@ var _parry_cd_timer: float = 0.0
 var _riposte_timer: float = 0.0
 var _electric_shield_timer: float = 0.0
 var _haste_timer: float = 0.0
+var _aegis_timer: float = 0.0
+var _aegis_shield_hp: float = 0.0
+var _aegis_regen_accum: float = 0.0
+var _aegis_regen_tick: float = 0.0
+var _aegis_aura_vfx: BillboardVFX = null
+var _lunge_iframe_timer: float = 0.0
 
 var _skill_1_cd: float = 0.0
 var _skill_2_cd: float = 0.0
+var _melee_1_cd: float = 0.0
+var _melee_2_cd: float = 0.0
+var _melee_3_cd: float = 0.0
 var _grim_1_cd: float = 0.0
 var _grim_2_cd: float = 0.0
 var _grim_3_cd: float = 0.0
+var _grim_4_cd: float = 0.0
 
 # Hitstop & camera shake
 var _hitstop_timer: float = 0.0
@@ -139,6 +162,7 @@ func _on_equipment_changed(_wdata: Dictionary) -> void:
 	var gm: Node = _gm()
 	if gm != null and hero_rig != null:
 		hero_rig.equip_weapons(str(gm.get("equipped_weapon_id")), str(gm.get("equipped_offhand_id")))
+	_emit_melee_skills_state()
 
 
 func _on_offhand_changed(_off_id: String) -> void:
@@ -152,6 +176,16 @@ func _has_active_book() -> bool:
 	return hero_rig != null and hero_rig.has_book_equipped()
 
 
+func has_melee_weapon_equipped() -> bool:
+	var gm: Node = _gm()
+	if gm == null:
+		return true
+	var w: Dictionary = gm.call("get_equipped_weapon") as Dictionary
+	var arch: String = str(w.get("archetype", "melee"))
+	var style: String = str(w.get("style", arch))
+	return arch != "ranged" and arch != "magic" and style != "bow" and not style.begins_with("staff") and not style.begins_with("wand")
+
+
 func _get_spell_power_mult() -> float:
 	if not _has_active_book():
 		return 1.0
@@ -161,8 +195,24 @@ func _get_spell_power_mult() -> float:
 	return 1.15
 
 
+func _get_attack_buff_mult() -> float:
+	return 1.35 if _aegis_timer > 0.0 else 1.0
+
+
+func _get_effective_parry_window() -> float:
+	return PARRY_WINDOW_AEGIS if _aegis_timer > 0.0 else PARRY_WINDOW
+
+
+func _emit_melee_skills_state() -> void:
+	melee_skills_updated.emit(_melee_1_cd, _melee_2_cd, _melee_3_cd, has_melee_weapon_equipped())
+
+
 func _emit_grimoire_state() -> void:
-	grimoire_state_updated.emit(_grim_1_cd, _grim_2_cd, _grim_3_cd, _haste_timer > 0.0, _has_active_book())
+	grimoire_state_updated.emit(_grim_1_cd, _grim_2_cd, _grim_3_cd, _grim_4_cd, _haste_timer > 0.0, _aegis_timer, _has_active_book())
+
+
+func _emit_buff_state() -> void:
+	buff_state_updated.emit(_aegis_timer, _aegis_shield_hp, _haste_timer)
 
 
 func set_paused(paused: bool) -> void:
@@ -253,7 +303,21 @@ func respawn_at(pos: Vector3) -> void:
 	_parry_window_timer = 0.0
 	_parry_cd_timer = 0.0
 	_riposte_timer = 0.0
+	_aegis_timer = 0.0
+	_aegis_shield_hp = 0.0
+	_aegis_regen_accum = 0.0
+	_aegis_regen_tick = 0.0
+	if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
+		_aegis_aura_vfx.queue_free()
+	_aegis_aura_vfx = null
+	_lunge_iframe_timer = 0.0
+	_melee_1_cd = 0.0
+	_melee_2_cd = 0.0
+	_melee_3_cd = 0.0
 	parry_state_updated.emit(0.0, false, false)
+	_emit_melee_skills_state()
+	_emit_grimoire_state()
+	_emit_buff_state()
 	_is_dodging = false
 	velocity = Vector3.ZERO
 	global_position = pos
@@ -272,8 +336,8 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 	var am: Node = _am()
 	if gm == null:
 		return
-	# Invulnerable during Dodge Roll i-frames!
-	if _is_dodging and _dodge_timer > 0.14:
+	# Invulnerable during Dodge Roll i-frames or Phantom Lunge dash i-frames!
+	if (_is_dodging and _dodge_timer > 0.14) or _lunge_iframe_timer > 0.0:
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "DODGE", "parry")
 		return
 	# Active Perfect Parry window (from [B] Parry swipe OR timed [V] tap) —
@@ -318,6 +382,20 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 		return
 
 	var final_dmg: float = float(amount)
+	if _aegis_timer > 0.0:
+		# Aegis Blessing Shield Buff: 30% damage reduction + Arcane Barrier absorption!
+		final_dmg *= 0.70
+		if _aegis_shield_hp > 0.0:
+			var absorbed: float = minf(_aegis_shield_hp, final_dmg)
+			_aegis_shield_hp = maxf(0.0, _aegis_shield_hp - absorbed)
+			final_dmg = maxf(0.0, final_dmg - absorbed)
+			_emit_buff_state()
+			if final_dmg <= 0.5:
+				if am != null:
+					am.call("play_sfx_pitched", "block", -4.0, 1.24, 0.05)
+				BillboardVFX.spawn(get_parent(), "parry_spark", global_position + Vector3(0.0, 1.15, 0.0), 0.95)
+				DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.9, 0.0), "SHIELD!", "starlight")
+				return
 	if _is_blocking:
 		var has_sh: bool = hero_rig.has_shield_equipped()
 		final_dmg *= 0.22 if has_sh else 0.45
@@ -352,6 +430,12 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 		_is_dead = true
 		_clear_lock_on()
 		_is_blocking = false
+		_aegis_timer = 0.0
+		_aegis_shield_hp = 0.0
+		if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
+			_aegis_aura_vfx.queue_free()
+		_aegis_aura_vfx = null
+		_emit_buff_state()
 		_attack_lock_timer = 0.0
 		_pending_hit_timer = -1.0
 		_pending_hit_2_timer = -1.0
@@ -441,6 +525,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif key.keycode == KEY_3:
 					_try_grimoire_spell_3()
 					return
+				elif key.keycode == KEY_4:
+					_try_grimoire_spell_4()
+					return
+				elif key.keycode == KEY_Z:
+					_try_melee_skill_1()
+					return
+				elif key.keycode == KEY_Y:
+					_try_melee_skill_2()
+					return
+				elif key.keycode == KEY_H:
+					_try_melee_skill_3()
+					return
 				elif key.keycode == KEY_G:
 					_toggle_lock_on()
 					return
@@ -519,13 +615,24 @@ func _physics_process(delta: float) -> void:
 
 	# Tick combat & skill cooldowns
 	var cd_dirty: bool = false
+	var melee_dirty: bool = false
 	var grim_dirty: bool = false
+	var buff_dirty: bool = false
 	if _skill_1_cd > 0.0:
 		_skill_1_cd = maxf(0.0, _skill_1_cd - delta)
 		cd_dirty = true
 	if _skill_2_cd > 0.0:
 		_skill_2_cd = maxf(0.0, _skill_2_cd - delta)
 		cd_dirty = true
+	if _melee_1_cd > 0.0:
+		_melee_1_cd = maxf(0.0, _melee_1_cd - delta)
+		melee_dirty = true
+	if _melee_2_cd > 0.0:
+		_melee_2_cd = maxf(0.0, _melee_2_cd - delta)
+		melee_dirty = true
+	if _melee_3_cd > 0.0:
+		_melee_3_cd = maxf(0.0, _melee_3_cd - delta)
+		melee_dirty = true
 	if _grim_1_cd > 0.0:
 		_grim_1_cd = maxf(0.0, _grim_1_cd - delta)
 		grim_dirty = true
@@ -535,9 +642,24 @@ func _physics_process(delta: float) -> void:
 	if _grim_3_cd > 0.0:
 		_grim_3_cd = maxf(0.0, _grim_3_cd - delta)
 		grim_dirty = true
+	if _grim_4_cd > 0.0:
+		_grim_4_cd = maxf(0.0, _grim_4_cd - delta)
+		grim_dirty = true
 	if _haste_timer > 0.0:
 		_haste_timer = maxf(0.0, _haste_timer - delta)
 		grim_dirty = true
+		buff_dirty = true
+	if _aegis_timer > 0.0:
+		_aegis_timer = maxf(0.0, _aegis_timer - delta)
+		grim_dirty = true
+		buff_dirty = true
+		if _aegis_timer <= 0.0:
+			_aegis_shield_hp = 0.0
+			if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
+				_aegis_aura_vfx.queue_free()
+			_aegis_aura_vfx = null
+	if _lunge_iframe_timer > 0.0:
+		_lunge_iframe_timer = maxf(0.0, _lunge_iframe_timer - delta)
 	if _electric_shield_timer > 0.0:
 		_electric_shield_timer = maxf(0.0, _electric_shield_timer - delta)
 	if _attack_lock_timer > 0.0:
@@ -558,8 +680,12 @@ func _physics_process(delta: float) -> void:
 		parry_dirty = true
 	if parry_dirty:
 		parry_state_updated.emit(_parry_cd_timer, _parry_window_timer > 0.0, _riposte_timer > 0.0)
+	if melee_dirty:
+		_emit_melee_skills_state()
 	if grim_dirty:
 		_emit_grimoire_state()
+	if buff_dirty:
+		_emit_buff_state()
 
 	# Trigger pending attack hit frames cleanly mid-swing (supports single & multi-hit spin finishers!)
 	if _pending_hit_timer >= 0.0:
@@ -598,6 +724,14 @@ func _physics_process(delta: float) -> void:
 			_try_grimoire_spell_2()
 		elif next_act == "grim_3":
 			_try_grimoire_spell_3()
+		elif next_act == "grim_4":
+			_try_grimoire_spell_4()
+		elif next_act == "melee_1":
+			_try_melee_skill_1()
+		elif next_act == "melee_2":
+			_try_melee_skill_2()
+		elif next_act == "melee_3":
+			_try_melee_skill_3()
 
 	# Block / Timed-Parry stance [V]
 	var want_block: bool = Input.is_action_pressed("block_parry") and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
@@ -608,7 +742,7 @@ func _physics_process(delta: float) -> void:
 			if hero_rig.is_weapons_sheathed():
 				hero_rig.set_weapons_sheathed(false)
 			if _parry_cd_timer <= 0.0:
-				_parry_window_timer = PARRY_WINDOW
+				_parry_window_timer = _get_effective_parry_window()
 				_parry_cd_timer = PARRY_COOLDOWN
 				parry_state_updated.emit(_parry_cd_timer, true, _riposte_timer > 0.0)
 				hero_rig.play_action("Parry_Deflect", 0.05, 1.45)
@@ -763,6 +897,21 @@ func _physics_process(delta: float) -> void:
 			var mana_regen: float = 36.0 if _has_active_book() else 24.0
 			gm.set("mana", minf(max_mn, mn + mana_regen * delta))
 			changed = true
+		if _aegis_timer > 0.0:
+			# Aegis Blessing continuous Health Regeneration (+7% Max HP/s) with periodic visual heal ticks!
+			var cur_hp: float = float(gm.get("hp"))
+			var max_h: float = float(gm.get("max_hp"))
+			if cur_hp < max_h - 0.1:
+				var gain_hp: float = minf(max_h - cur_hp, max_h * 0.07 * delta)
+				gm.set("hp", cur_hp + gain_hp)
+				_aegis_regen_accum += gain_hp
+				changed = true
+			_aegis_regen_tick += delta
+			if _aegis_regen_tick >= 1.5:
+				_aegis_regen_tick = 0.0
+				if _aegis_regen_accum >= 1.0:
+					DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "+%d HP" % int(round(_aegis_regen_accum)), "heal")
+					_aegis_regen_accum = 0.0
 		if changed:
 			gm.emit_signal("stats_changed")
 
@@ -1449,6 +1598,232 @@ func _try_grimoire_spell_3() -> void:
 	}
 
 
+func _try_grimoire_spell_4() -> void:
+	# [4] Aegis Blessing — 10s CD, 20s Duration:
+	# Shield Buff (30% DR + Arcane Barrier) + Continuous Health Regen + +35% Attack Bonus + Increased Parry Window!
+	if not _ensure_book_for_spell():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "grim_4"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _grim_4_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	var mana_now: float = float(gm.get("mana"))
+	if mana_now < GRIM_4_MANA:
+		gm.call("notify", "Not enough Mana for Aegis Blessing (%d MP)!" % int(GRIM_4_MANA))
+		if am != null:
+			am.call("play_ui", "error", -6.0)
+		return
+
+	gm.set("mana", maxf(0.0, mana_now - GRIM_4_MANA))
+	gm.emit_signal("stats_changed")
+	_grim_4_cd = GRIM_4_CD
+	_aegis_timer = AEGIS_DURATION
+	_aegis_shield_hp = round(60.0 * _get_spell_power_mult())
+	_aegis_regen_accum = 0.0
+	_aegis_regen_tick = 0.0
+	_emit_grimoire_state()
+	_emit_buff_state()
+
+	hero_rig.play_action("Spell_Channel", 0.07, 1.30)
+	_attack_lock_timer = 0.38
+	_attack_lunge_vel = Vector3.ZERO
+	if am != null:
+		am.call("play_sfx", "buff_aura", -1.5)
+		am.call("play_sfx", "heal", -4.5)
+	BillboardVFX.spawn(get_parent(), "spell_defense_up", global_position + Vector3(0.0, 1.25, 0.0), 1.35)
+	BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.45)
+	if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
+		_aegis_aura_vfx.queue_free()
+	_aegis_aura_vfx = BillboardVFX.spawn(self, "aegis_aura", global_position + Vector3(0.0, 1.10, 0.0), 1.0, AEGIS_DURATION)
+	if _aegis_aura_vfx != null:
+		_aegis_aura_vfx.position = Vector3(0.0, 1.10, 0.0)
+	DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.10, 0.0), "AEGIS BLESSING!", "parry")
+	gm.call("notify", "Aegis Blessing (20s): Shield, HP Regen, +35% ATK & Wide Parry!")
+
+
+# ==============================================================================
+# MELEE MARTIAL SKILLS ([Z] Cyclone Slash, [Y] Phantom Lunge, [H] Guardbreaker)
+# ==============================================================================
+
+func _ensure_melee_for_skill() -> bool:
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return false
+	if not has_melee_weapon_equipped():
+		gm.call("notify", "Equip a Melee weapon [Tab] to use Martial Skills!")
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return false
+	if hero_rig.is_weapons_sheathed():
+		hero_rig.set_weapons_sheathed(false)
+	return true
+
+
+func _try_melee_skill_1() -> void:
+	# [Z] Cyclone Slash — 360-degree twin whirlwind cleave clearing packs around the hero!
+	if not _ensure_melee_for_skill():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "melee_1"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _melee_1_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	if not _spend_stamina(MELEE_1_STAM):
+		return
+
+	_is_blocking = false
+	_melee_1_cd = MELEE_1_CD
+	_emit_melee_skills_state()
+	_attack_target_yaw = _yaw
+	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	hero_rig.play_action("Sword_Spin", 0.07, 1.38)
+	_attack_lock_timer = 0.56
+	_attack_lunge_vel = aim_fwd * 4.5
+	if am != null:
+		am.call("play_sfx", "heavy_swing", -2.0)
+	BillboardVFX.spawn(get_parent(), "wheel_slash", global_position + Vector3(0.0, 1.05, 0.0), 1.35)
+	add_camera_shake(0.11)
+
+	_pending_hit_timer = 0.14
+	_pending_attack = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", 1.35)),
+		"range": 4.2,
+		"arc_cos": -1.0,
+		"is_heavy": true,
+		"crit_chance": 0.35,
+		"archetype": "cyclone",
+		"extra_vfx": "wheel_slash",
+	}
+	_pending_hit_2_timer = 0.34
+	_pending_attack_2 = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", 1.60)),
+		"range": 4.4,
+		"arc_cos": -1.0,
+		"is_heavy": true,
+		"crit_chance": 0.50,
+		"archetype": "cyclone",
+		"extra_vfx": "wheel_slash",
+	}
+
+
+func _try_melee_skill_2() -> void:
+	# [Y] Phantom Lunge — Blistering gap-closing dash thrust + cross-cut finisher with brief dash i-frames!
+	if not _ensure_melee_for_skill():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "melee_2"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _melee_2_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	if not _spend_stamina(MELEE_2_STAM):
+		return
+
+	_is_blocking = false
+	_melee_2_cd = MELEE_2_CD
+	_emit_melee_skills_state()
+	_attack_target_yaw = _yaw
+	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	hero_rig.play_action("Sword_Dash", 0.06, 1.48)
+	_attack_lock_timer = 0.50
+	_lunge_iframe_timer = 0.28
+	_attack_lunge_vel = aim_fwd * 15.5
+	if am != null:
+		am.call("play_sfx", "dodge", -4.0)
+		am.call("play_sfx", "sword_swing", -2.0)
+	BillboardVFX.spawn(get_parent(), "dash_flash", global_position + Vector3(0.0, 1.15, 0.0) + aim_fwd * 1.1, 1.25)
+	add_camera_shake(0.12)
+
+	_pending_hit_timer = 0.12
+	_pending_attack = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", 1.30)),
+		"range": 3.8,
+		"arc_cos": 0.10,
+		"is_heavy": true,
+		"crit_chance": 0.65,
+		"archetype": "lunge",
+		"extra_vfx": "dash_flash",
+	}
+	_pending_hit_2_timer = 0.30
+	_pending_attack_2 = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", 1.90)),
+		"range": 4.0,
+		"arc_cos": -0.15,
+		"is_heavy": true,
+		"crit_chance": 0.80,
+		"archetype": "lunge",
+	}
+
+
+func _try_melee_skill_3() -> void:
+	# [H] Guardbreaker Slam — Crushing shockwave art that shatters enemy Guard/Break bars!
+	if not _ensure_melee_for_skill():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "melee_3"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _melee_3_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	if not _spend_stamina(MELEE_3_STAM):
+		return
+
+	_is_blocking = false
+	_melee_3_cd = MELEE_3_CD
+	_emit_melee_skills_state()
+	_attack_target_yaw = _yaw
+	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	hero_rig.play_action("Heavy_Smash", 0.07, 1.24)
+	_attack_lock_timer = 0.72
+	_attack_lunge_vel = aim_fwd * 6.4
+	_pending_hit_2_timer = -1.0
+	_pending_attack_2 = {}
+	if am != null:
+		am.call("play_sfx", "heavy_swing", -1.5)
+
+	_pending_hit_timer = 0.42
+	_pending_attack = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", 2.75)),
+		"range": 5.0,
+		"arc_cos": -1.0,
+		"is_heavy": true,
+		"crit_chance": 0.55,
+		"archetype": "hammer",
+		"ground_slam": true,
+		"dmg_kind": "breaker",
+		"extra_vfx": "breaker_impact",
+	}
+
+
 func _try_use_potion() -> void:
 	if _is_dodging or _attack_lock_timer > 0.1:
 		return
@@ -1520,7 +1895,7 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 	if payload.is_empty():
 		return
 	var mode: String = str(payload.get("mode", "melee"))
-	var dmg: int = int(payload.get("damage", 20))
+	var dmg: int = int(round(float(int(payload.get("damage", 20))) * _get_attack_buff_mult()))
 	var world_node: Node = get_parent()
 
 	if mode == "projectile":
@@ -1637,6 +2012,8 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 	var is_heavy: bool = bool(payload.get("is_heavy", false))
 	var is_slam: bool = bool(payload.get("ground_slam", false))
 	var crit_c: float = float(payload.get("crit_chance", 0.15))
+	var custom_kind: String = str(payload.get("dmg_kind", ""))
+	var extra_vfx: String = str(payload.get("extra_vfx", ""))
 	var is_riposte: bool = _riposte_timer > 0.0
 	var is_crit: bool = is_riposte or (randf() < crit_c)
 	var final_dmg: int = int(round(float(dmg) * (2.0 if is_riposte else (1.45 if is_crit else 1.0))))
@@ -1644,18 +2021,24 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 
 	# Heavy ground-slam shockwave burst + layered earth-impact boom even on empty ground!
 	if is_slam:
-		var slam_pos: Vector3 = global_position + _get_flat_aim_forward() * 1.75 + Vector3(0.0, 0.35, 0.0)
-		BillboardVFX.spawn(world_node, "heavy_hit", slam_pos, 1.35)
-		add_camera_shake(0.18)
+		var slam_pos: Vector3 = global_position + _get_flat_aim_forward() * 1.85 + Vector3(0.0, 0.35, 0.0)
+		BillboardVFX.spawn(world_node, "heavy_hit", slam_pos, 1.40)
+		if custom_kind == "breaker":
+			BillboardVFX.spawn(world_node, "sanctuary_ring", slam_pos + Vector3(0.0, 0.15, 0.0), 1.45)
+		add_camera_shake(0.24 if custom_kind == "breaker" else 0.18)
 		var am_slam: Node = _am()
 		if am_slam != null:
 			am_slam.call("play_ground_slam", str(payload.get("archetype", "heavy")))
+	if not extra_vfx.is_empty():
+		var vfx_pos: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + (_get_flat_aim_forward() * 1.4 if extra_vfx != "wheel_slash" else Vector3.ZERO)
+		BillboardVFX.spawn(world_node, extra_vfx, vfx_pos, 1.35)
 
+	var out_dmg_kind: String = custom_kind if not custom_kind.is_empty() else ("crit" if is_crit else "normal")
 	var hit_count: int = _damage_targets_in_sphere(
 		hit_center,
 		reach * (0.92 if is_riposte else 0.78),
 		final_dmg,
-		"crit" if is_crit else "normal",
+		out_dmg_kind,
 		is_heavy or is_crit,
 		arc_cos
 	)
@@ -1790,7 +2173,7 @@ func _try_active_parry() -> void:
 	_buffered_action = ""
 	_attack_lunge_vel = Vector3.ZERO
 	_attack_target_yaw = _yaw
-	_parry_window_timer = PARRY_WINDOW
+	_parry_window_timer = _get_effective_parry_window()
 	_parry_cd_timer = PARRY_COOLDOWN
 	parry_state_updated.emit(_parry_cd_timer, true, _riposte_timer > 0.0)
 

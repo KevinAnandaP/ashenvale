@@ -372,7 +372,7 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, dmg_kind: String 
 
 	var role: String = str(_cfg.get("role", ""))
 	var final_f: float = float(amount)
-	var show_kind: String = "parry" if dmg_kind == "reflected" else dmg_kind
+	var show_kind: String = "parry" if dmg_kind == "reflected" else ("crit" if dmg_kind == "breaker" else dmg_kind)
 
 	# Full 1.5x damage multiplier for the ENTIRE Guard Broken recovery window!
 	# While Guard is intact, enemies resist chip damage — rewarding Parries & Heavy Breaks!
@@ -412,10 +412,12 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, dmg_kind: String 
 		var flat_push := Vector3(hit_dir.x, 0.0, hit_dir.z).normalized()
 		_knockback_vel = flat_push * (7.0 if is_heavy else 3.8) * kb_mult
 
-	# Deplete Break Bar (Reflected shots hit like a full Parry; Heavy hits chunk strongly; Light hits chip modestly!)
+	# Deplete Break Bar (Reflected shots hit like a full Parry; Breaker slams shatter Guard; Heavy hits chunk strongly!)
 	if _hp > 0.0 and not _is_broken:
 		if dmg_kind == "reflected":
 			_apply_break_damage(_parry_break_dmg * 1.05, true)
+		elif dmg_kind == "breaker":
+			_apply_break_damage(float(amount) * 1.45, false)
 		else:
 			var b_mult: float = 0.72 if is_heavy else 0.25
 			_apply_break_damage(float(amount) * b_mult, false)

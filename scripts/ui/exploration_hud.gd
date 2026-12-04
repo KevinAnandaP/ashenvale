@@ -30,26 +30,36 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var offhand_lbl: Label = $Root/Margin/BottomLeft/Box/SubRow/OffhandLbl
 @onready var gold_lbl: Label = $Root/Margin/BottomLeft/Box/SubRow/GoldLbl
 @onready var hotbar_panel: PanelContainer = $Root/Margin/BottomCenter
-@onready var slot_lmb: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotLMB
-@onready var slot_lmb_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotLMB/Box/Name
-@onready var slot_rmb: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotRMB
-@onready var slot_rmb_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotRMB/Box/Name
-@onready var slot_block: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotBlock
-@onready var slot_block_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotBlock/Box/Name
-@onready var slot_parry: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotParry
-@onready var slot_parry_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotParry/Box/Name
-@onready var slot_s1: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotSkill1
-@onready var slot_s1_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotSkill1/Box/Name
-@onready var slot_s2: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotSkill2
-@onready var slot_s2_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotSkill2/Box/Name
-@onready var slot_pot: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotPotion
-@onready var slot_pot_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotPotion/Box/Name
-@onready var slot_g1: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotGrim1
-@onready var slot_g1_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotGrim1/Box/Name
-@onready var slot_g2: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotGrim2
-@onready var slot_g2_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotGrim2/Box/Name
-@onready var slot_g3: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotGrim3
-@onready var slot_g3_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotGrim3/Box/Name
+@onready var buff_status_lbl: Label = $Root/Margin/BottomCenter/BarStack/BuffStatusLbl
+@onready var extra_slots_row: HBoxContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots
+@onready var slot_m1: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1
+@onready var slot_m1_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1/Box/Name
+@onready var slot_m2: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2
+@onready var slot_m2_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2/Box/Name
+@onready var slot_m3: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3
+@onready var slot_m3_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3/Box/Name
+@onready var slot_g1: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1
+@onready var slot_g1_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1/Box/Name
+@onready var slot_g2: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2
+@onready var slot_g2_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2/Box/Name
+@onready var slot_g3: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3
+@onready var slot_g3_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3/Box/Name
+@onready var slot_g4: PanelContainer = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4
+@onready var slot_g4_lbl: Label = $Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4/Box/Name
+@onready var slot_lmb: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotLMB
+@onready var slot_lmb_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotLMB/Box/Name
+@onready var slot_rmb: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotRMB
+@onready var slot_rmb_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotRMB/Box/Name
+@onready var slot_block: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotBlock
+@onready var slot_block_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotBlock/Box/Name
+@onready var slot_parry: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotParry
+@onready var slot_parry_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotParry/Box/Name
+@onready var slot_s1: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1
+@onready var slot_s1_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1/Box/Name
+@onready var slot_s2: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2
+@onready var slot_s2_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2/Box/Name
+@onready var slot_pot: PanelContainer = $Root/Margin/BottomCenter/BarStack/Slots/SlotPotion
+@onready var slot_pot_lbl: Label = $Root/Margin/BottomCenter/BarStack/Slots/SlotPotion/Box/Name
 @onready var controls_panel: PanelContainer = $Root/Margin/ControlsHint
 @onready var crosshair_dot: ColorRect = $Root/CrosshairDot
 @onready var interact_panel: PanelContainer = $Root/InteractPrompt
@@ -178,12 +188,23 @@ func _ready() -> void:
 	_parry_style_riposte.border_color = Color(1.0, 0.86, 0.28, 1.0)
 	slot_parry.add_theme_stylebox_override("panel", _parry_style_normal)
 
-	# Distinct amethyst-gold arcane frame for the 3 Grimoire Off-Hand Spell slots!
+	# Distinct crimson-bronze martial frame for the 3 Melee Weapon Arts ([Z]/[Y]/[H])!
+	var melee_style: StyleBoxFlat = slot_style.duplicate() as StyleBoxFlat
+	melee_style.bg_color = Color(0.16, 0.07, 0.06, 0.92)
+	melee_style.border_color = Color(0.92, 0.54, 0.24, 0.95)
+	for m_panel in [slot_m1, slot_m2, slot_m3]:
+		(m_panel as PanelContainer).add_theme_stylebox_override("panel", melee_style)
+
+	# Distinct amethyst-gold arcane frame for the 4 Grimoire Off-Hand Spell slots ([1]-[4])!
 	var grim_style: StyleBoxFlat = slot_style.duplicate() as StyleBoxFlat
 	grim_style.bg_color = Color(0.11, 0.07, 0.18, 0.92)
 	grim_style.border_color = Color(0.74, 0.50, 0.98, 0.95)
 	for g_panel in [slot_g1, slot_g2, slot_g3]:
 		(g_panel as PanelContainer).add_theme_stylebox_override("panel", grim_style)
+	var aegis_style: StyleBoxFlat = slot_style.duplicate() as StyleBoxFlat
+	aegis_style.bg_color = Color(0.18, 0.14, 0.05, 0.94)
+	aegis_style.border_color = Color(1.0, 0.84, 0.34, 0.98)
+	slot_g4.add_theme_stylebox_override("panel", aegis_style)
 
 	# Pixel UI Pack 3 icons & 9-sliced beveled fantasy status bars!
 	star_icon.texture = UIThemeFactory.make_pixel_star()
@@ -316,10 +337,14 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
 		_player.combat_state_updated.connect(_on_combat_state_updated)
 		_player.parry_state_updated.connect(_on_parry_state_updated)
+		_player.melee_skills_updated.connect(_on_melee_skills_updated)
 		_player.grimoire_state_updated.connect(_on_grimoire_state_updated)
+		_player.buff_state_updated.connect(_on_buff_state_updated)
 		_on_torch_changed(_player.is_torch_enabled())
 		_on_parry_state_updated(0.0, false, false)
-		_on_grimoire_state_updated(0.0, 0.0, 0.0, false, GameManager.has_book_equipped())
+		_on_melee_skills_updated(0.0, 0.0, 0.0, _player.has_melee_weapon_equipped())
+		_on_grimoire_state_updated(0.0, 0.0, 0.0, 0.0, false, 0.0, GameManager.has_book_equipped())
+		_on_buff_state_updated(0.0, 0.0, 0.0)
 
 	# Wire baked terrain relief texture & world landmarks into BOTH Minimap & Full Map!
 	if _world != null and _world.has_method("get_map_texture"):
@@ -725,6 +750,10 @@ func _refresh_combat_loadout(w: Dictionary) -> void:
 			slot_rmb_lbl.text = "Dash"
 			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
 
+	var is_melee: bool = arch != "ranged" and arch != "magic" and style != "bow" and not style.begins_with("staff") and not style.begins_with("wand")
+	slot_m1.visible = is_melee
+	slot_m2.visible = is_melee
+	slot_m3.visible = is_melee
 	_on_offhand_changed(GameManager.equipped_offhand_id)
 
 
@@ -739,7 +768,7 @@ func _on_offhand_changed(off_id: String) -> void:
 		var kind: String = str(sdata.get("kind", "shield"))
 		has_book = (kind == "book")
 		if has_book:
-			offhand_lbl.text = "%s [1-3]" % str(sdata.get("name", "Grimoire"))
+			offhand_lbl.text = "%s [1-4]" % str(sdata.get("name", "Grimoire"))
 			offhand_lbl.add_theme_color_override("font_color", Color(0.86, 0.68, 1.0, 1.0))
 			slot_block_lbl.text = "Guard"
 		else:
@@ -749,6 +778,12 @@ func _on_offhand_changed(off_id: String) -> void:
 	slot_g1.visible = has_book
 	slot_g2.visible = has_book
 	slot_g3.visible = has_book
+	slot_g4.visible = has_book
+	_sync_extra_slots_row()
+
+
+func _sync_extra_slots_row() -> void:
+	extra_slots_row.visible = slot_m1.visible or slot_g1.visible
 
 
 func _on_gold_changed(new_gold: int) -> void:
@@ -811,11 +846,41 @@ func _on_parry_state_updated(parry_cd: float, parry_active: bool, riposte_ready:
 		slot_parry.modulate = Color.WHITE
 
 
-func _on_grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_active: bool, has_book: bool) -> void:
+func _on_melee_skills_updated(m1_cd: float, m2_cd: float, m3_cd: float, has_melee: bool) -> void:
+	slot_m1.visible = has_melee
+	slot_m2.visible = has_melee
+	slot_m3.visible = has_melee
+	_sync_extra_slots_row()
+
+	if m1_cd > 0.05:
+		slot_m1_lbl.text = "%.1fs" % m1_cd
+		slot_m1.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_m1_lbl.text = "Cyclone"
+		slot_m1.modulate = Color.WHITE
+
+	if m2_cd > 0.05:
+		slot_m2_lbl.text = "%.1fs" % m2_cd
+		slot_m2.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_m2_lbl.text = "Lunge"
+		slot_m2.modulate = Color.WHITE
+
+	if m3_cd > 0.05:
+		slot_m3_lbl.text = "%.1fs" % m3_cd
+		slot_m3.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_m3_lbl.text = "Breaker"
+		slot_m3.modulate = Color.WHITE
+
+
+func _on_grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, g4_cd: float, haste_active: bool, aegis_timer: float, has_book: bool) -> void:
 	var show_tome: bool = has_book or GameManager.has_book_equipped()
 	slot_g1.visible = show_tome
 	slot_g2.visible = show_tome
 	slot_g3.visible = show_tome
+	slot_g4.visible = show_tome
+	_sync_extra_slots_row()
 
 	if g1_cd > 0.05:
 		slot_g1_lbl.text = "%.1fs" % g1_cd
@@ -837,6 +902,28 @@ func _on_grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_
 	else:
 		slot_g3_lbl.text = "Vortex"
 		slot_g3.modulate = Color.WHITE
+
+	var aegis_on: bool = aegis_timer > 0.05
+	if g4_cd > 0.05:
+		slot_g4_lbl.text = "%.1fs" % g4_cd
+		slot_g4.modulate = Color(1.18, 1.08, 0.72, 1.0) if aegis_on else Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_g4_lbl.text = "Aegis"
+		slot_g4.modulate = Color(1.25, 1.15, 0.78, 1.0) if aegis_on else Color.WHITE
+
+
+func _on_buff_state_updated(aegis_timer: float, aegis_shield_hp: float, haste_timer: float) -> void:
+	var parts: PackedStringArray = PackedStringArray()
+	if aegis_timer > 0.05:
+		var sh_str: String = "SHIELD %d" % int(ceil(aegis_shield_hp)) if aegis_shield_hp > 0.5 else "30% DR"
+		parts.append("AEGIS %ds (%s | +35%% ATK | REGEN | +PARRY)" % [int(ceil(aegis_timer)), sh_str])
+	if haste_timer > 0.05:
+		parts.append("HASTE %ds" % int(ceil(haste_timer)))
+	if parts.is_empty():
+		buff_status_lbl.visible = false
+	else:
+		buff_status_lbl.text = "  •  ".join(parts)
+		buff_status_lbl.visible = true
 
 
 func _on_boss_started(b_name: String, b_title: String, hp_val: float, max_hp_val: float) -> void:

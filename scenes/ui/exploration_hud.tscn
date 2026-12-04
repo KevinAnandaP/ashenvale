@@ -23,28 +23,28 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
 
 [node name="TopLeft" type="PanelContainer" parent="Root/Margin"]
-custom_minimum_size = Vector2(325, 0)
+custom_minimum_size = Vector2(236, 0)
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/TopLeft"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 4
 
 [node name="HeaderRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="StarIcon" type="TextureRect" parent="Root/Margin/TopLeft/Box/HeaderRow"]
 texture_filter = 1
-custom_minimum_size = Vector2(22, 22)
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 size_flags_vertical = 4
 stretch_mode = 5
@@ -53,23 +53,25 @@ stretch_mode = 5
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.99, 0.88, 0.52, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 15
 text = "Aric — Lvl 1 Vanguard"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="HpRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="HeartIcon" type="TextureRect" parent="Root/Margin/TopLeft/Box/HpRow"]
 texture_filter = 1
-custom_minimum_size = Vector2(24, 22)
+custom_minimum_size = Vector2(18, 16)
 layout_mode = 2
 size_flags_vertical = 4
 stretch_mode = 5
 
 [node name="HpBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box/HpRow"]
 texture_filter = 1
-custom_minimum_size = Vector2(0, 24)
+custom_minimum_size = Vector2(0, 17)
 layout_mode = 2
 size_flags_horizontal = 3
 value = 100.0
@@ -82,26 +84,26 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 12
 text = "120 / 120"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="StamRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Tag" type="Label" parent="Root/Margin/TopLeft/Box/StamRow"]
-custom_minimum_size = Vector2(28, 0)
+custom_minimum_size = Vector2(20, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.58, 0.94, 0.52, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 12
 text = "ST"
 horizontal_alignment = 1
 
 [node name="StamBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box/StamRow"]
 texture_filter = 1
-custom_minimum_size = Vector2(0, 20)
+custom_minimum_size = Vector2(0, 14)
 layout_mode = 2
 size_flags_horizontal = 3
 value = 100.0
@@ -114,26 +116,26 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 11
 text = "100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="ManaRow" type="HBoxContainer" parent="Root/Margin/TopLeft/Box"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="Tag" type="Label" parent="Root/Margin/TopLeft/Box/ManaRow"]
-custom_minimum_size = Vector2(28, 0)
+custom_minimum_size = Vector2(20, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.55, 0.80, 1.0, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 12
 text = "MP"
 horizontal_alignment = 1
 
 [node name="ManaBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box/ManaRow"]
 texture_filter = 1
-custom_minimum_size = Vector2(0, 20)
+custom_minimum_size = Vector2(0, 14)
 layout_mode = 2
 size_flags_horizontal = 3
 value = 60.0
@@ -146,14 +148,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 11
 text = "50 / 50"
 horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="XpBar" type="ProgressBar" parent="Root/Margin/TopLeft/Box"]
 texture_filter = 1
-custom_minimum_size = Vector2(0, 12)
+custom_minimum_size = Vector2(0, 8)
 layout_mode = 2
 value = 0.0
 show_percentage = false
@@ -162,60 +164,67 @@ show_percentage = false
 layout_mode = 2
 size_flags_horizontal = 4
 size_flags_vertical = 0
-theme_override_constants/separation = 4
+theme_override_constants/separation = 2
 
 [node name="CompassPanel" type="PanelContainer" parent="Root/Margin/TopCenter"]
-custom_minimum_size = Vector2(235, 0)
+custom_minimum_size = Vector2(190, 0)
 layout_mode = 2
 
 [node name="CompassLabel" type="Label" parent="Root/Margin/TopCenter/CompassPanel"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.99, 0.90, 0.60, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_font_sizes/font_size = 14
 text = "N   |   0, 6"
 horizontal_alignment = 1
 
 [node name="TimeLabel" type="Label" parent="Root/Margin/TopCenter"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.92, 0.92, 0.86, 0.95)
-theme_override_font_sizes/font_size = 15
-text = "Morning  [N: Advance Time]"
+theme_override_colors/font_color = Color(0.92, 0.92, 0.86, 0.92)
+theme_override_font_sizes/font_size = 12
+text = "Morning  [N: Time]"
 horizontal_alignment = 1
 
 [node name="TopRight" type="VBoxContainer" parent="Root/Margin"]
+custom_minimum_size = Vector2(158, 0)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 0
-theme_override_constants/separation = 5
+theme_override_constants/separation = 3
 
 [node name="MinimapPanel" type="PanelContainer" parent="Root/Margin/TopRight"]
-custom_minimum_size = Vector2(204, 204)
+custom_minimum_size = Vector2(158, 158)
 layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
 
 [node name="MinimapCanvas" type="Control" parent="Root/Margin/TopRight/MinimapPanel"]
-custom_minimum_size = Vector2(180, 180)
+custom_minimum_size = Vector2(142, 142)
 layout_mode = 2
 script = ExtResource("2_map")
 is_minimap = true
 minimap_world_span = 250.0
 
 [node name="MinimapFooter" type="Label" parent="Root/Margin/TopRight"]
+custom_minimum_size = Vector2(158, 16)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.89, 0.58, 0.95)
-theme_override_font_sizes/font_size = 14
-text = "[M] Open World Map"
+theme_override_font_sizes/font_size = 12
+text = "[M] World Map"
 horizontal_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="ControlsHint" type="PanelContainer" parent="Root/Margin"]
+modulate = Color(1, 1, 1, 0.85)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 8
 
 [node name="Label" type="Label" parent="Root/Margin/ControlsHint"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "WASD: Move | Alt: Slow Walk | Shift: Sprint | Space: Jump | Q: Roll
-M: Map | L: Torch | X: Sheath | N: Time | Scroll: Zoom | Esc: Pause"
+theme_override_font_sizes/font_size = 12
+text = "WASD: Move | Alt: Walk | Shift: Sprint | Space: Jump | Q: Roll
+M: Map | L: Torch | X: Sheath | N: Time | Esc: Pause"
 horizontal_alignment = 2
 
 [node name="BiomeBanner" type="VBoxContainer" parent="Root"]
@@ -223,17 +232,17 @@ layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -340.0
-offset_top = 104.0
-offset_right = 340.0
-offset_bottom = 225.0
+offset_left = -280.0
+offset_top = 80.0
+offset_right = 280.0
+offset_bottom = 178.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 2
 
 [node name="BiomeCrest" type="TextureRect" parent="Root/BiomeBanner"]
 texture_filter = 1
-custom_minimum_size = Vector2(124, 58)
+custom_minimum_size = Vector2(88, 42)
 layout_mode = 2
 size_flags_horizontal = 4
 stretch_mode = 5
@@ -241,15 +250,15 @@ stretch_mode = 5
 [node name="BiomeTitle" type="Label" parent="Root/BiomeBanner"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.88, 0.54, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 40
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 30
 text = "ASHENVALE OUTPOST"
 horizontal_alignment = 1
 
 [node name="BiomeSub" type="Label" parent="Root/BiomeBanner"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.92, 0.92, 0.86, 0.95)
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 16
 text = "Safe Haven of the Wildwood Rangers"
 horizontal_alignment = 1
 
@@ -260,14 +269,14 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -260.0
-offset_top = -84.0
-offset_right = 260.0
-offset_bottom = -48.0
+offset_left = -240.0
+offset_top = -66.0
+offset_right = 240.0
+offset_bottom = -38.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.9, 0.5, 1)
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 17
 text = "Torch lit!"
 horizontal_alignment = 1
 
@@ -627,22 +636,26 @@ script = ExtResource("2_map")
 is_minimap = false
 
 [node name="Sidebar" type="VBoxContainer" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body"]
-custom_minimum_size = Vector2(252, 0)
+custom_minimum_size = Vector2(246, 0)
 layout_mode = 2
-theme_override_constants/separation = 9
+size_flags_horizontal = 0
+theme_override_constants/separation = 7
 
 [node name="PosHeader" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "HERO LOCATION"
 
 [node name="HeroLocLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(246, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "Ashenvale Outpost
 Coords: 0, 6"
-autowrap_mode = 2
+autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="Sep1" type="HSeparator" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
 layout_mode = 2
@@ -650,28 +663,35 @@ layout_mode = 2
 [node name="InfoHeader" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "SELECTED / CURSOR"
 
 [node name="HoverNameLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(246, 22)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.96, 0.86, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "Ashenvale Outpost"
-autowrap_mode = 2
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="HoverDetailLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(246, 56)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.82, 0.76, 0.92)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Hover landmarks or click to place a waypoint."
-autowrap_mode = 2
+autowrap_mode = 3
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="HoverDistLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(246, 20)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.86, 0.44, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "Distance: 0m"
+clip_text = true
 
 [node name="Sep2" type="HSeparator" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
 layout_mode = 2
@@ -679,13 +699,13 @@ layout_mode = 2
 [node name="LegendHeader" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "MAP LEGEND"
 
 [node name="LegendText" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.88, 0.84, 0.94)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Yellow Arrow : Your Hero
 Gold Diamond : Ashenvale Outpost
 Amber Square : Watchpost / Cabin

@@ -25,6 +25,7 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var minimap_panel: PanelContainer = $Root/Margin/TopRight/MinimapPanel
 @onready var minimap_canvas: WorldMapCanvas = $Root/Margin/TopRight/MinimapPanel/MinimapCanvas
 @onready var minimap_footer: Label = $Root/Margin/TopRight/MinimapFooter
+@onready var controls_panel: PanelContainer = $Root/Margin/ControlsHint
 
 @onready var map_overlay: ColorRect = $Root/MapOverlay
 @onready var map_panel: PanelContainer = $Root/MapOverlay/Margin/MapPanel
@@ -90,9 +91,11 @@ var _waypoint_pos := Vector2.ZERO
 
 func _ready() -> void:
 	root_control.theme = UIThemeFactory.get_theme()
-	vitals_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
-	compass_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
-	minimap_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+	var compact_hud_style: StyleBoxTexture = UIThemeFactory.make_compact_hud_panel_style()
+	vitals_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	compass_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	controls_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	minimap_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_minimap_frame_style())
 	pause_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	settings_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	map_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
@@ -200,11 +203,11 @@ func _process(delta: float) -> void:
 
 		if _has_waypoint:
 			var wp_dist: int = int(round(Vector2(pos.x, pos.z).distance_to(_waypoint_pos)))
-			compass_lbl.text = "%s  |  %d, %d  |  WP %dm" % [dir_str, int(round(pos.x)), int(round(pos.z)), wp_dist]
-			minimap_footer.text = "Waypoint: %dm  |  [M] Map" % wp_dist
+			compass_lbl.text = "%s | %d, %d | WP %dm" % [dir_str, int(round(pos.x)), int(round(pos.z)), wp_dist]
+			minimap_footer.text = "WP: %dm  [M]" % wp_dist
 		else:
-			compass_lbl.text = "%s   |   %d, %d" % [dir_str, int(round(pos.x)), int(round(pos.z))]
-			minimap_footer.text = "[M] Open World Map"
+			compass_lbl.text = "%s  |  %d, %d" % [dir_str, int(round(pos.x)), int(round(pos.z))]
+			minimap_footer.text = "[M] World Map"
 
 		minimap_canvas.update_player(pos, face_yaw, cam_yaw)
 		if map_overlay.visible:

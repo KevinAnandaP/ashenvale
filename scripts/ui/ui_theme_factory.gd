@@ -98,6 +98,22 @@ static func make_bronze_panel_style() -> StyleBoxTexture:
 	return _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 24, 20, 24, 20)
 
 
+## Sleek low-padding bronze frame for compact in-game HUD elements (Vitals, Compass, Controls).
+static func make_compact_hud_panel_style() -> StyleBoxTexture:
+	var tex_00: Texture2D = load(UI_SHEET_00) as Texture2D
+	if tex_00 == null:
+		return StyleBoxTexture.new()
+	return _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 10, 8, 10, 8)
+
+
+## Tight bronze frame dedicated to the fixed-size HUD Minimap.
+static func make_minimap_frame_style() -> StyleBoxTexture:
+	var tex_00: Texture2D = load(UI_SHEET_00) as Texture2D
+	if tex_00 == null:
+		return StyleBoxTexture.new()
+	return _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 8, 8, 8, 8)
+
+
 static func make_atlas(sheet_path: String, region: Rect2) -> AtlasTexture:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = load(sheet_path) as Texture2D

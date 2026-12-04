@@ -150,9 +150,13 @@ static func bind_button_sfx(root: Node) -> void:
 
 static func _on_btn_hover(btn: BaseButton) -> void:
 	if not btn.disabled:
-		AudioManager.play_ui("cursor", -9.0, 1.05)
+		var am: Node = btn.get_node_or_null("/root/AudioManager")
+		if am != null:
+			am.call("play_ui", "cursor", -9.0, 1.05)
 
 
 static func _on_btn_press(btn: BaseButton) -> void:
 	if not btn.disabled:
-		AudioManager.play_ui("select", -6.0, 1.0)
+		var am: Node = btn.get_node_or_null("/root/AudioManager")
+		if am != null:
+			am.call("play_ui", "select", -6.0, 1.0)

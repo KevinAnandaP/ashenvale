@@ -93,7 +93,8 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	base_root.name = "BaseModel"
 	_rig_container.add_child(base_root)
 
-	_skeleton = AnimationHub.find_skeleton(base_root)
+	var anim_hub: Node = get_node_or_null("/root/AnimationHub")
+	_skeleton = anim_hub.call("find_skeleton", base_root) as Skeleton3D if anim_hub != null else null
 	if _skeleton == null:
 		push_error("ModularCharacterRig: No Skeleton3D found in base model!")
 		return
@@ -151,9 +152,13 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 	if _right_hand_socket == null or _left_hand_socket == null:
 		return
 
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var weapon_catalog: Dictionary = gm.get("WEAPON_CATALOG") as Dictionary if gm != null else {}
+	var shield_catalog: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary if gm != null else {}
+
 	# Main weapon
-	if not weapon_id.is_empty() and GameManager.WEAPON_CATALOG.has(weapon_id):
-		var wdata: Dictionary = GameManager.WEAPON_CATALOG[weapon_id] as Dictionary
+	if not weapon_id.is_empty() and weapon_catalog.has(weapon_id):
+		var wdata: Dictionary = weapon_catalog[weapon_id] as Dictionary
 		var wpath: String = str(wdata.get("model", ""))
 		var archetype: String = str(wdata.get("archetype", "melee"))
 		if ResourceLoader.exists(wpath):
@@ -175,8 +180,8 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					_right_weapon_node = inst
 
 	# Offhand shield (when not holding a bow)
-	if _left_weapon_node == null and not offhand_id.is_empty() and GameManager.SHIELD_CATALOG.has(offhand_id):
-		var sdata: Dictionary = GameManager.SHIELD_CATALOG[offhand_id] as Dictionary
+	if _left_weapon_node == null and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
+		var sdata: Dictionary = shield_catalog[offhand_id] as Dictionary
 		var spath: String = str(sdata.get("model", ""))
 		if ResourceLoader.exists(spath):
 			var spacked: PackedScene = load(spath) as PackedScene
@@ -330,14 +335,17 @@ func _attach_hair_mesh(gltf_path: String, tint: Color) -> void:
 
 
 func _setup_animation_tree(base_root: Node) -> void:
-	_anim_player = AnimationHub.find_animation_player(base_root)
+	var anim_hub: Node = get_node_or_null("/root/AnimationHub")
+	if anim_hub == null:
+		return
+	_anim_player = anim_hub.call("find_animation_player", base_root) as AnimationPlayer
 	if _anim_player == null:
 		_anim_player = AnimationPlayer.new()
 		_anim_player.name = "HeroAnimPlayer"
 		base_root.add_child(_anim_player)
 
 	_anim_player.root_node = _anim_player.get_path_to(base_root)
-	var lib: AnimationLibrary = AnimationHub.create_retargeted_library(_skeleton, base_root)
+	var lib: AnimationLibrary = anim_hub.call("create_retargeted_library", _skeleton, base_root) as AnimationLibrary
 	if _anim_player.has_animation_library("ual"):
 		_anim_player.remove_animation_library("ual")
 	_anim_player.add_animation_library("ual", lib)

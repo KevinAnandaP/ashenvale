@@ -1,5 +1,6 @@
 extends Node
-## Handles saving/loading the hero save file and user audio/camera settings.
+## Layer-0 autoload: pure JSON persistence for hero save data and audio/camera settings.
+## Intentionally has ZERO dependencies on other autoloads to prevent circular compile errors.
 
 const SAVE_PATH := "user://ashenvale_save.json"
 const SETTINGS_PATH := "user://ashenvale_settings.json"
@@ -20,29 +21,47 @@ func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
 
 
-func save_game() -> bool:
+func save_dict(data: Dictionary) -> bool:
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file == null:
 		push_error("SaveManager: Could not open save file for writing.")
 		return false
-	file.store_string(JSON.stringify(GameManager.to_save_dict(), "\t"))
+	file.store_string(JSON.stringify(data, "\t"))
 	file.close()
 	return true
 
 
-func load_game() -> bool:
+func load_dict() -> Dictionary:
 	if not has_save():
-		return false
+		return {}
 	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if file == null:
-		return false
+		return {}
 	var raw: String = file.get_as_text()
 	file.close()
 	var parsed: Variant = JSON.parse_string(raw)
 	if parsed is Dictionary:
-		GameManager.from_save_dict(parsed as Dictionary)
-		return true
-	return false
+		return parsed as Dictionary
+	return {}
+
+
+func save_game() -> bool:
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm == null or not gm.has_method("to_save_dict"):
+		return false
+	var data: Dictionary = gm.call("to_save_dict") as Dictionary
+	return save_dict(data)
+
+
+func load_game() -> bool:
+	var data: Dictionary = load_dict()
+	if data.is_empty():
+		return false
+	var gm: Node = get_node_or_null("/root/GameManager")
+	if gm == null or not gm.has_method("from_save_dict"):
+		return false
+	gm.call("from_save_dict", data)
+	return true
 
 
 func delete_save() -> void:

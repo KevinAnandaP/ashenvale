@@ -16,10 +16,10 @@ textures/canvas_textures/default_texture_filter=0
 
 [autoload]
 
-GameManager="*res://scripts/core/game_manager.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
-AudioManager="*res://scripts/core/audio_manager.gd"
 AnimationHub="*res://scripts/core/animation_hub.gd"
+AudioManager="*res://scripts/core/audio_manager.gd"
+GameManager="*res://scripts/core/game_manager.gd"
 SceneTransition="*res://scenes/core/scene_transition.tscn"
 
 [display]

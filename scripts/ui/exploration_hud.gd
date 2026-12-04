@@ -61,6 +61,8 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 
 @onready var settings_margin: MarginContainer = $Root/PauseOverlay/SettingsMargin
 @onready var settings_panel: PanelContainer = $Root/PauseOverlay/SettingsMargin/SettingsPanel
+@onready var render_dist_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/RenderDistRow/Slider
+@onready var render_dist_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/RenderDistRow/Value
 @onready var bloom_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow/Slider
 @onready var bloom_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow/Value
 @onready var fog_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/FogRow/Slider
@@ -138,6 +140,7 @@ func _ready() -> void:
 	time_btn.pressed.connect(_on_advance_time)
 	menu_btn.pressed.connect(_on_return_menu)
 
+	render_dist_slider.value_changed.connect(_on_render_dist_changed)
 	bloom_slider.value_changed.connect(_on_bloom_changed)
 	fog_slider.value_changed.connect(_on_fog_changed)
 	master_slider.value_changed.connect(_on_master_changed)
@@ -311,6 +314,7 @@ func _on_close_settings() -> void:
 
 
 func _sync_settings_ui() -> void:
+	render_dist_slider.set_value_no_signal(float(SaveManager.settings.get("render_distance", 200)))
 	bloom_slider.set_value_no_signal(float(SaveManager.settings.get("bloom_strength", 0.35)) * 100.0)
 	fog_slider.set_value_no_signal(float(SaveManager.settings.get("fog_strength", 0.35)) * 100.0)
 	master_slider.set_value_no_signal(float(SaveManager.settings.get("master_volume", 0.9)) * 100.0)
@@ -322,6 +326,7 @@ func _sync_settings_ui() -> void:
 
 
 func _update_settings_labels() -> void:
+	render_dist_val.text = "%dm" % int(round(render_dist_slider.value))
 	var b_pct: int = int(round(bloom_slider.value))
 	var f_pct: int = int(round(fog_slider.value))
 	bloom_val.text = "Off" if b_pct <= 0 else ("%d%%" % b_pct)
@@ -345,6 +350,12 @@ func _update_display_buttons() -> void:
 	var res: Vector2i = SaveManager.RESOLUTIONS[res_idx]
 	resolution_btn.text = "%d x %d" % [res.x, res.y]
 	resolution_btn.disabled = (mode != "windowed")
+
+
+func _on_render_dist_changed(val: float) -> void:
+	SaveManager.settings["render_distance"] = int(round(val))
+	SaveManager.notify_settings_changed()
+	_update_settings_labels()
 
 
 func _on_bloom_changed(val: float) -> void:
@@ -396,6 +407,7 @@ func _on_cycle_resolution() -> void:
 
 
 func _on_reset_settings() -> void:
+	SaveManager.settings["render_distance"] = 200
 	SaveManager.settings["bloom_strength"] = 0.35
 	SaveManager.settings["fog_strength"] = 0.35
 	SaveManager.settings["master_volume"] = 0.9

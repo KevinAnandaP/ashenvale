@@ -15,6 +15,8 @@ const GAME_WORLD_SCENE := "res://scenes/world/open_world.tscn"
 
 @onready var settings_overlay: ColorRect = $SettingsOverlay
 @onready var settings_panel: PanelContainer = $SettingsOverlay/Center/SettingsPanel
+@onready var render_dist_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/RenderDistRow/Slider
+@onready var render_dist_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/RenderDistRow/Value
 @onready var bloom_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/BloomRow/Slider
 @onready var bloom_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/BloomRow/Value
 @onready var fog_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/FogRow/Slider
@@ -49,6 +51,7 @@ func _ready() -> void:
 	settings_btn.pressed.connect(_on_open_settings)
 	quit_btn.pressed.connect(_on_quit)
 
+	render_dist_slider.value_changed.connect(_on_render_dist_changed)
 	bloom_slider.value_changed.connect(_on_bloom_changed)
 	fog_slider.value_changed.connect(_on_fog_changed)
 	master_slider.value_changed.connect(_on_master_changed)
@@ -75,6 +78,7 @@ func _refresh_continue_state() -> void:
 
 
 func _sync_settings_ui() -> void:
+	render_dist_slider.set_value_no_signal(float(SaveManager.settings.get("render_distance", 200)))
 	bloom_slider.set_value_no_signal(float(SaveManager.settings.get("bloom_strength", 0.35)) * 100.0)
 	fog_slider.set_value_no_signal(float(SaveManager.settings.get("fog_strength", 0.35)) * 100.0)
 	master_slider.set_value_no_signal(float(SaveManager.settings.get("master_volume", 0.9)) * 100.0)
@@ -118,6 +122,7 @@ func _on_cycle_resolution() -> void:
 
 
 func _update_slider_labels() -> void:
+	render_dist_val.text = "%dm" % int(round(render_dist_slider.value))
 	var b_pct: int = int(round(bloom_slider.value))
 	var f_pct: int = int(round(fog_slider.value))
 	bloom_val.text = "Off" if b_pct <= 0 else ("%d%%" % b_pct)
@@ -151,6 +156,12 @@ func _on_close_settings() -> void:
 
 func _on_test_audio() -> void:
 	AudioManager.play_sfx("sword_swing", -4.0)
+
+
+func _on_render_dist_changed(val: float) -> void:
+	SaveManager.settings["render_distance"] = int(round(val))
+	SaveManager.notify_settings_changed()
+	_update_slider_labels()
 
 
 func _on_bloom_changed(val: float) -> void:

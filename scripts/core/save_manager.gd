@@ -25,6 +25,7 @@ var settings: Dictionary = {
 	"resolution_index": 0,
 	"bloom_strength": 0.35,
 	"fog_strength": 0.35,
+	"render_distance": 200,
 }
 
 

@@ -162,6 +162,30 @@ theme_override_font_sizes/font_size = 32
 text = "SETTINGS"
 horizontal_alignment = 1
 
+[node name="RenderDistRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/RenderDistRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Render Distance"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/RenderDistRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 120.0
+max_value = 360.0
+step = 40.0
+value = 200.0
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/RenderDistRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "200m"
+horizontal_alignment = 2
+
 [node name="BloomRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
 layout_mode = 2
 theme_override_constants/separation = 14

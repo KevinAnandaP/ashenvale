@@ -54,25 +54,10 @@ func preview_action(state_name: String) -> void:
 
 
 func _setup_sky() -> void:
-	var shader_path: String = "res://assets/shaders/sky/shader/main.gdshader"
-	if not ResourceLoader.exists(shader_path):
-		return
-	var mat := ShaderMaterial.new()
-	mat.shader = load(shader_path) as Shader
-	if ResourceLoader.exists("res://assets/shaders/sky/textures/clouds/clouds_01.tres"):
-		mat.set_shader_parameter("cloud_tex_01", load("res://assets/shaders/sky/textures/clouds/clouds_01.tres"))
-	if ResourceLoader.exists("res://assets/shaders/sky/textures/clouds/clouds_04.tres"):
-		mat.set_shader_parameter("cloud_tex_02", load("res://assets/shaders/sky/textures/clouds/clouds_04.tres"))
-	mat.set_shader_parameter("sky_day", Color(0.20, 0.60, 0.90, 1.0))
-	mat.set_shader_parameter("horizon_day", Color(0.92, 0.90, 0.78, 1.0))
-	mat.set_shader_parameter("day_night_mix", 0.58)
-	mat.set_shader_parameter("cloud_density", 0.7)
-	mat.set_shader_parameter("wind_speed", Vector2(0.04, 0.02))
-
-	var sky := Sky.new()
-	sky.sky_material = mat
-	world_env.environment.background_mode = Environment.BG_SKY
-	world_env.environment.sky = sky
+	var sky_mat: ShaderMaterial = SkyController.apply_to_environment(world_env, 1.25)
+	var sun: DirectionalLight3D = get_node_or_null("KeySun") as DirectionalLight3D
+	if sun != null:
+		SkyController.update_day_night(0.38, sun, world_env, sky_mat)
 
 
 func _build_glade_stage() -> void:

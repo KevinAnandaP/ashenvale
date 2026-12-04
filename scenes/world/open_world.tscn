@@ -16,8 +16,9 @@ glow_enabled = true
 glow_intensity = 0.3
 glow_bloom = 0.12
 fog_enabled = true
-fog_light_color = Color(0.8, 0.89, 0.94, 1)
-fog_density = 0.0042
+fog_light_color = Color(0.72, 0.87, 0.96, 1)
+fog_density = 0.0022
+fog_sky_affect = 0.05
 
 [node name="OpenWorld" type="Node3D"]
 script = ExtResource("1_world")

@@ -33,31 +33,10 @@ func _process(delta: float) -> void:
 
 
 func _setup_sky_shader() -> void:
-	var shader_path: String = "res://assets/shaders/sky/shader/main.gdshader"
-	if not ResourceLoader.exists(shader_path):
-		return
-	var sky_shader: Shader = load(shader_path) as Shader
-	if sky_shader == null:
-		return
-
-	_sky_mat = ShaderMaterial.new()
-	_sky_mat.shader = sky_shader
-	if ResourceLoader.exists("res://assets/shaders/sky/textures/clouds/clouds_01.tres"):
-		_sky_mat.set_shader_parameter("cloud_tex_01", load("res://assets/shaders/sky/textures/clouds/clouds_01.tres"))
-	if ResourceLoader.exists("res://assets/shaders/sky/textures/clouds/clouds_02.tres"):
-		_sky_mat.set_shader_parameter("cloud_tex_02", load("res://assets/shaders/sky/textures/clouds/clouds_02.tres"))
-	# Bright, sunlit cerulean sky with soft warm horizon (matching Reference Images 2 & 3!)
-	_sky_mat.set_shader_parameter("sky_day", Color(0.18, 0.62, 0.94, 1.0))
-	_sky_mat.set_shader_parameter("horizon_day", Color(0.86, 0.95, 0.97, 1.0))
-	_sky_mat.set_shader_parameter("day_night_mix", 0.88)
-	_sky_mat.set_shader_parameter("cloud_density", 0.72)
-	_sky_mat.set_shader_parameter("wind_speed", Vector2(0.045, 0.02))
-	_sky_mat.set_shader_parameter("cloud_color", Color(1.0, 0.99, 0.96, 1.0))
-
-	var sky := Sky.new()
-	sky.sky_material = _sky_mat
-	world_env.environment.background_mode = Environment.BG_SKY
-	world_env.environment.sky = sky
+	_sky_mat = SkyController.apply_to_environment(world_env, 1.35)
+	var sun: DirectionalLight3D = get_node_or_null("Sun") as DirectionalLight3D
+	if sun != null:
+		SkyController.update_day_night(0.36, sun, world_env, _sky_mat)
 
 
 func _build_sculpted_terrain() -> void:

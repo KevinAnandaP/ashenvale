@@ -103,19 +103,21 @@ func cycle_weapon() -> void:
 
 func unlock_next_weapon() -> bool:
 	for w in WEAPON_CATALOG:
-		if not unlocked_weapons.has(w["id"]):
-			if gold >= w["cost"]:
-				gold -= w["cost"]
-				unlocked_weapons.append(w["id"])
+		var wid: String = str(w["id"])
+		if not unlocked_weapons.has(wid):
+			var cost: int = int(w["cost"])
+			if gold >= cost:
+				gold -= cost
+				unlocked_weapons.append(wid)
 				equipped_weapon_index = unlocked_weapons.size() - 1
 				gold_changed.emit(gold)
 				weapon_changed.emit(w)
 				AudioManager.play_sfx("forge")
-				notify("Forged %s! (-%d Gold)" % [w["name"], w["cost"]])
+				notify("Forged %s! (-%d Gold)" % [str(w["name"]), cost])
 				return true
 			else:
 				AudioManager.play_ui("error")
-				notify("Need %d Gold to forge %s (have %d)" % [w["cost"], w["name"], gold])
+				notify("Need %d Gold to forge %s (have %d)" % [cost, str(w["name"]), gold])
 				return false
 	AudioManager.play_ui("cancel")
 	notify("You have forged every weapon!")

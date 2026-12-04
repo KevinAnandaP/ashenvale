@@ -112,15 +112,21 @@ func _ready() -> void:
 func play_ui(key: String, volume_db: float = -6.0, pitch_scale: float = 1.0) -> void:
 	if not _ui_cache.has(key):
 		return
-	_play_stream(_ui_cache[key], volume_db, pitch_scale)
+	var stream: AudioStream = _ui_cache[key] as AudioStream
+	if stream != null:
+		_play_stream(stream, volume_db, pitch_scale)
 
 
 func play_sfx(key: String, volume_db: float = -5.0, pitch_jitter: float = 0.08) -> void:
 	if not _sfx_cache.has(key):
 		return
-	var streams: Array[AudioStream] = _sfx_cache[key]
-	var chosen := streams[randi() % streams.size()]
-	var pitch := 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+	var streams: Array = _sfx_cache[key]
+	if streams.is_empty():
+		return
+	var chosen: AudioStream = streams[randi() % streams.size()] as AudioStream
+	if chosen == null:
+		return
+	var pitch: float = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	_play_stream(chosen, volume_db, pitch)
 
 

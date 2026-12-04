@@ -38,18 +38,18 @@ func _merge_glb_animations(path: String) -> void:
 	if not ResourceLoader.exists(path):
 		push_warning("AnimationHub: Missing animation GLB at " + path)
 		return
-	var packed := load(path) as PackedScene
+	var packed: PackedScene = load(path) as PackedScene
 	if packed == null:
 		return
-	var inst := packed.instantiate()
-	var ap := _find_animation_player(inst)
+	var inst: Node = packed.instantiate()
+	var ap: AnimationPlayer = _find_animation_player(inst)
 	if ap != null:
 		for lib_name in ap.get_animation_library_list():
-			var lib := ap.get_animation_library(lib_name)
+			var lib: AnimationLibrary = ap.get_animation_library(lib_name)
 			for anim_name in lib.get_animation_list():
 				if _combined_library.has_animation(anim_name):
 					continue
-				var anim := lib.get_animation(anim_name).duplicate(true) as Animation
+				var anim: Animation = lib.get_animation(anim_name).duplicate(true) as Animation
 				if LOOPING_ANIMS.has(anim_name):
 					anim.loop_mode = Animation.LOOP_LINEAR
 				else:

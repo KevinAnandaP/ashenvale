@@ -4,6 +4,7 @@ extends Control
 ## Settings modal (persisted via SaveManager), and transition.gdshader scene transitions.
 
 const CHARACTER_CREATOR_SCENE := "res://scenes/character/character_creator.tscn"
+const TUTORIAL_WORLD_SCENE := "res://scenes/world/tutorial_world.tscn"
 const GAME_WORLD_SCENE := "res://scenes/world/open_world.tscn"
 
 @onready var crest_icon: TextureRect = $Overlay/LeftCol/TitleGroup/CrestIcon
@@ -44,7 +45,7 @@ func _ready() -> void:
 	_refresh_continue_state()
 	_sync_settings_ui()
 	settings_overlay.visible = false
-	version_label.text = "v0.5  |  Godot 4.7.2  |  Milestone 5: Bestiary Enemies, Smart AI & Bosses"
+	version_label.text = "v1.0  |  Godot 4.7.2  |  Milestone 6: Full ARPG, Forge, Alchemy, Bounties & Training Grounds"
 
 	new_game_btn.pressed.connect(_on_new_game)
 	continue_btn.pressed.connect(_on_continue)
@@ -154,7 +155,8 @@ func _on_new_game() -> void:
 
 func _on_continue() -> void:
 	if SaveManager.load_game():
-		SceneTransition.change_scene(GAME_WORLD_SCENE, 0.55)
+		var dest: String = GAME_WORLD_SCENE if (GameManager.tutorial_completed or GameManager.has_saved_world_state) else TUTORIAL_WORLD_SCENE
+		SceneTransition.change_scene(dest, 0.55)
 
 
 func _set_main_menu_focusable(enabled: bool) -> void:

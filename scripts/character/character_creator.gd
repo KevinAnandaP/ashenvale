@@ -5,6 +5,7 @@ extends Control
 ## & interactive AnimationTree preview buttons), then saves and launches into the world.
 
 const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const TUTORIAL_WORLD_SCENE := "res://scenes/world/tutorial_world.tscn"
 const GAME_WORLD_SCENE := "res://scenes/world/open_world.tscn"
 const CLASS_IDS: Array[String] = ["vanguard", "ranger", "arcanist", "warden"]
 
@@ -370,4 +371,4 @@ func _on_begin_adventure() -> void:
 	GameManager.apply_new_hero_profile(_profile)
 	SaveManager.save_game()
 	AudioManager.play_sfx("level_up", -5.0)
-	SceneTransition.change_scene(GAME_WORLD_SCENE, 0.55)
+	SceneTransition.change_scene(TUTORIAL_WORLD_SCENE, 0.55)

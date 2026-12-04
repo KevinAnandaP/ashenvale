@@ -7,6 +7,7 @@ extends CharacterBody3D
 
 signal pause_toggled(is_paused: bool)
 signal torch_state_changed(enabled: bool)
+signal stamina_exhausted_changed(exhausted: bool)
 
 @export var walk_speed: float = 1.55
 @export var jog_speed: float = 5.6
@@ -34,6 +35,8 @@ var _coyote_timer: float = 0.0
 var _step_timer: float = 0.0
 var _walk_slow_mode: bool = false
 var _is_paused: bool = false
+var _stamina_exhausted: bool = false
+var _stamina_regen_delay: float = 0.0
 
 var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * 2.0
 
@@ -154,12 +157,15 @@ func _physics_process(delta: float) -> void:
 	var am: Node = _am()
 
 	# Dodge Roll
-	if Input.is_action_just_pressed("dodge") and not _is_dodging and _coyote_timer > 0.0:
+	if Input.is_action_just_pressed("dodge") and not _is_dodging and _coyote_timer > 0.0 and not _stamina_exhausted:
 		var cur_stam: float = float(gm.get("stamina")) if gm != null else 100.0
 		if cur_stam >= 20.0:
 			if gm != null:
-				gm.set("stamina", cur_stam - 20.0)
+				gm.set("stamina", maxf(0.0, cur_stam - 20.0))
 				gm.emit_signal("stats_changed")
+			_stamina_regen_delay = 0.65
+			if cur_stam - 20.0 <= 0.1:
+				_set_stamina_exhausted(true)
 			_start_dodge()
 
 	var is_sprinting: bool = false
@@ -173,10 +179,15 @@ func _physics_process(delta: float) -> void:
 		var move_dir: Vector3 = _get_move_direction()
 		var moving: bool = move_dir.length() > 0.08
 		var stam_now: float = float(gm.get("stamina")) if gm != null else 100.0
-		is_sprinting = moving and Input.is_action_pressed("sprint") and stam_now > 2.0
+		is_sprinting = moving and Input.is_action_pressed("sprint") and not _stamina_exhausted and stam_now > 0.1
 		if is_sprinting and gm != null:
-			gm.set("stamina", maxf(0.0, stam_now - 14.0 * delta))
+			var next_stam: float = maxf(0.0, stam_now - 18.0 * delta)
+			gm.set("stamina", next_stam)
 			gm.emit_signal("stats_changed")
+			_stamina_regen_delay = 0.65
+			if next_stam <= 0.05:
+				is_sprinting = false
+				_set_stamina_exhausted(true)
 
 		var target_speed: float = sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed)
 		if moving:
@@ -222,21 +233,35 @@ func _physics_process(delta: float) -> void:
 			global_position.y = min_y + 2.5
 			velocity.y = 0.0
 
-	# Stamina & Mana regeneration
-	if gm != null and not is_sprinting and not _is_dodging:
+	# Stamina (with post-spend regen delay + 25% exhaustion recovery threshold so Shift NEVER jiggles!) & Mana regen
+	if _stamina_regen_delay > 0.0 and not is_sprinting and not _is_dodging:
+		_stamina_regen_delay = maxf(0.0, _stamina_regen_delay - delta)
+
+	if gm != null:
 		var changed: bool = false
 		var st: float = float(gm.get("stamina"))
 		var max_st: float = float(gm.get("max_stamina"))
 		var mn: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
-		if st < max_st:
-			gm.set("stamina", minf(max_st, st + 22.0 * delta))
+		if not is_sprinting and not _is_dodging and _stamina_regen_delay <= 0.0 and st < max_st:
+			var regen_rate: float = 18.0 if _stamina_exhausted else 24.0
+			var next_st: float = minf(max_st, st + regen_rate * delta)
+			gm.set("stamina", next_st)
 			changed = true
+			if _stamina_exhausted and next_st >= max_st * 0.28:
+				_set_stamina_exhausted(false)
 		if mn < max_mn:
 			gm.set("mana", minf(max_mn, mn + 6.0 * delta))
 			changed = true
 		if changed:
 			gm.emit_signal("stats_changed")
+
+
+func _set_stamina_exhausted(val: bool) -> void:
+	if _stamina_exhausted == val:
+		return
+	_stamina_exhausted = val
+	stamina_exhausted_changed.emit(val)
 
 
 func _get_move_direction() -> Vector3:

@@ -106,38 +106,47 @@ func _build_master_library() -> void:
 	_synthesize_weapon_clips()
 
 
+func _get_any_anim(names: PackedStringArray) -> Animation:
+	for nm in names:
+		if _master_library.has_animation(nm):
+			return _master_library.get_animation(nm)
+	return null
+
+
 func _synthesize_weapon_clips() -> void:
 	# Extract 3 distinct heavy swings out of the 4.33s Sword_Heavy_Combo!
-	if _master_library.has_animation("Sword_Heavy_Combo"):
-		var src_hc: Animation = _master_library.get_animation("Sword_Heavy_Combo")
+	var src_hc: Animation = _get_any_anim(PackedStringArray(["Sword_Heavy_Combo"]))
+	if src_hc != null:
 		_add_sliced_clip("Heavy_Cleave_A", src_hc, 0.06, 0.90, false)
 		_add_sliced_clip("Heavy_Cleave_B", src_hc, 0.95, 2.10, false)
 		_add_sliced_clip("Heavy_Overhead_Smash", src_hc, 2.15, 3.92, false)
 
-	# Authentic overhead battle-axe / maul chop from TreeChopping_Loop
-	if _master_library.has_animation("TreeChopping_Loop"):
-		var src_chop: Animation = _master_library.get_animation("TreeChopping_Loop")
+	# Authentic overhead battle-axe / maul chop from TreeChopping (Godot glTF strips _Loop!)
+	var src_chop: Animation = _get_any_anim(PackedStringArray(["TreeChopping", "TreeChopping_Loop"]))
+	if src_chop != null:
 		_add_sliced_clip("Axe_Overhead_Chop", src_chop, 0.00, 0.72, false)
 
 	# Ferocious lunging claw/dagger rip from Zombie_Scratch
-	if _master_library.has_animation("Zombie_Scratch"):
-		var src_claw: Animation = _master_library.get_animation("Zombie_Scratch")
+	var src_claw: Animation = _get_any_anim(PackedStringArray(["Zombie_Scratch"]))
+	if src_claw != null:
 		_add_sliced_clip("Claw_Rip", src_claw, 0.24, 1.32, false)
 
 	# Dramatic multi-arrow bow draw & release from Pistol_Reload
-	if _master_library.has_animation("Pistol_Reload"):
-		var src_rel: Animation = _master_library.get_animation("Pistol_Reload")
+	var src_rel: Animation = _get_any_anim(PackedStringArray(["Pistol_Reload"]))
+	if src_rel != null:
 		_add_sliced_clip("Bow_Volley_Draw", src_rel, 0.12, 1.24, false)
 
 	# Upper/Lower-body composite Block-Walk clips so feet actively stride while holding shield/sword guard!
-	if _master_library.has_animation("Walk_Loop"):
-		var walk_src: Animation = _master_library.get_animation("Walk_Loop")
-		if _master_library.has_animation("Idle_Shield_Loop"):
-			var bw_shield: Animation = _composite_lower_upper(walk_src, _master_library.get_animation("Idle_Shield_Loop"), true)
+	var walk_src: Animation = _get_any_anim(PackedStringArray(["Walk", "Walk_Loop"]))
+	if walk_src != null:
+		var shield_src: Animation = _get_any_anim(PackedStringArray(["Idle_Shield", "Idle_Shield_Loop"]))
+		if shield_src != null:
+			var bw_shield: Animation = _composite_lower_upper(walk_src, shield_src, true)
 			if bw_shield != null:
 				_master_library.add_animation("Block_Shield_Walk", bw_shield)
-		if _master_library.has_animation("Sword_Block"):
-			var bw_sword: Animation = _composite_lower_upper(walk_src, _master_library.get_animation("Sword_Block"), true)
+		var sword_blk_src: Animation = _get_any_anim(PackedStringArray(["Sword_Block"]))
+		if sword_blk_src != null:
+			var bw_sword: Animation = _composite_lower_upper(walk_src, sword_blk_src, true)
 			if bw_sword != null:
 				_master_library.add_animation("Block_Sword_Walk", bw_sword)
 

@@ -39,20 +39,20 @@ const HAIR_COLORS: Array[Dictionary] = [
 
 const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Idle": ["ual/Sword_Idle", "ual/Idle", "ual/Idle_Loop"],
-	"Idle_Relaxed": ["ual/Idle_Loop", "ual/Idle"],
-	"Idle_Torch": ["ual/Idle_Torch_Loop", "ual/Idle_Torch", "ual/Idle_Loop"],
-	"Idle_Sword": ["ual/Sword_Idle", "ual/Idle_Loop"],
-	"Idle_Bow": ["ual/Pistol_Idle_Loop", "ual/Sword_Idle", "ual/Idle_Loop"],
-	"Idle_Magic": ["ual/Spell_Simple_Idle_Loop", "ual/Idle_Loop"],
+	"Idle_Relaxed": ["ual/Idle", "ual/Idle_Loop", "ual/Sword_Idle"],
+	"Idle_Torch": ["ual/Idle_Torch", "ual/Idle_Torch_Loop", "ual/Idle", "ual/Idle_Loop"],
+	"Idle_Sword": ["ual/Sword_Idle", "ual/Idle", "ual/Idle_Loop"],
+	"Idle_Bow": ["ual/Pistol_Idle", "ual/Pistol_Idle_Loop", "ual/Sword_Idle", "ual/Idle", "ual/Idle_Loop"],
+	"Idle_Magic": ["ual/Spell_Simple_Idle", "ual/Spell_Simple_Idle_Loop", "ual/Idle", "ual/Idle_Loop", "ual/Sword_Idle"],
 	"Walk": ["ual/Walk", "ual/Walk_Loop", "ual/Walk_Formal", "ual/Walk_Formal_Loop"],
 	"Jog": ["ual/Jog_Fwd", "ual/Jog_Fwd_Loop", "ual/Walk", "ual/Walk_Loop"],
 	"Sprint": ["ual/Sprint", "ual/Sprint_Loop", "ual/Jog_Fwd", "ual/Jog_Fwd_Loop"],
 	"Block_Shield": ["ual/Idle_Shield", "ual/Idle_Shield_Loop", "ual/Shield_OneShot", "ual/Sword_Block"],
 	"Block_Sword": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
 	"Block": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
-	"Block_Shield_Walk": ["ual/Block_Shield_Walk", "ual/Walk_Loop", "ual/Idle_Shield_Loop"],
-	"Block_Sword_Walk": ["ual/Block_Sword_Walk", "ual/Walk_Loop", "ual/Sword_Block"],
-	"Block_Walk": ["ual/Block_Shield_Walk", "ual/Block_Sword_Walk", "ual/Walk_Loop"],
+	"Block_Shield_Walk": ["ual/Block_Shield_Walk", "ual/Walk", "ual/Walk_Loop", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
+	"Block_Sword_Walk": ["ual/Block_Sword_Walk", "ual/Walk", "ual/Walk_Loop", "ual/Sword_Block"],
+	"Block_Walk": ["ual/Block_Shield_Walk", "ual/Block_Sword_Walk", "ual/Walk", "ual/Walk_Loop"],
 	"Jump": ["ual/Jump", "ual/Jump_Loop", "ual/Jump_Start"],
 	"Roll": ["ual/Roll"],
 	# 1H Sword & Katana seamless chain + UAL2 native recovery follow-throughs
@@ -743,6 +743,11 @@ func _resolve_clip(state_name: String) -> String:
 		var cname: String = str(c)
 		if _anim_player.has_animation(cname):
 			return cname
+		# Also try Godot's auto-stripped form (without _Loop) automatically
+		if cname.ends_with("_Loop"):
+			var stripped: String = cname.trim_suffix("_Loop")
+			if _anim_player.has_animation(stripped):
+				return stripped
 	return ""
 
 

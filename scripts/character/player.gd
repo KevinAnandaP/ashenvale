@@ -1,18 +1,29 @@
 class_name PlayerController
 extends CharacterBody3D
 ## Third-Person Open-World ARPG Player Controller powered by ModularCharacterRig.
-## Milestone 3: Smooth hill-snapping locomotion, Jog/Sprint, Jump (with coyote time),
-## Dodge Roll, Scroll-zoom SpringArm orbit camera, Left-Hand Torch toggle [L],
-## and surface-aware grass/stone footsteps SFX.
+## Milestone 3 + 4:
+## - 3-tier stride-matched locomotion (Slow Walk, Jog, Sprint), coyote jump, dodge roll
+## - Weapon-archetype-matched Light & Heavy movesets (1H Sword, Dagger, Fist, Heavy Axe/Hammer/Polearm, Bow, Staff/Wand)
+## - Shield Block & Timed Parry [V] + Shield Dash Bash (RMB while blocking)
+## - Class Skills: [R] Ignis Fireball & [T] Stormcall Lightning + Electric Shield
+## - [F] Health Potion, [Tab] Weapon Swap, [C] Offhand Swap, [E] Chest/World Interact
+## - Hitstop, damped camera shake, and surface-aware grass/stone footsteps SFX.
 
 signal pause_toggled(is_paused: bool)
 signal map_toggled(is_open: bool)
 signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
+signal combat_state_updated(s1_cd: float, s1_max: float, s2_cd: float, s2_max: float, is_blocking: bool)
+
+const SKILL_1_CD := 5.0
+const SKILL_1_MANA := 20.0
+const SKILL_2_CD := 8.0
+const SKILL_2_MANA := 28.0
 
 @export var walk_speed: float = 1.55
 @export var jog_speed: float = 5.6
 @export var sprint_speed: float = 9.2
+@export var block_speed: float = 2.2
 @export var jump_velocity: float = 6.8
 @export var dodge_speed: float = 13.5
 @export var turn_speed: float = 11.5
@@ -31,7 +42,7 @@ var _target_spring_len: float = 5.0
 
 var _is_dodging: bool = false
 var _dodge_timer: float = 0.0
-var _dodge_dir: Vector3 = Vector3.FORWARD
+var _dodge_dir := Vector3.FORWARD
 var _coyote_timer: float = 0.0
 var _step_timer: float = 0.0
 var _walk_slow_mode: bool = false
@@ -39,6 +50,30 @@ var _is_paused: bool = false
 var _is_map_open: bool = false
 var _stamina_exhausted: bool = false
 var _stamina_regen_delay: float = 0.0
+
+# Combat state
+var _attack_lock_timer: float = 0.0
+var _combo_step: int = 0
+var _combo_reset_timer: float = 0.0
+var _pending_hit_timer: float = -1.0
+var _pending_attack: Dictionary = {}
+var _attack_lunge_vel := Vector3.ZERO
+
+var _is_blocking: bool = false
+var _parry_window_timer: float = 0.0
+var _electric_shield_timer: float = 0.0
+
+var _skill_1_cd: float = 0.0
+var _skill_2_cd: float = 0.0
+
+# Hitstop & camera shake
+var _hitstop_timer: float = 0.0
+var _cam_shake: float = 0.0
+
+# Interactable proximity tracking
+var _nearby_interactable: Node = null
+var _last_interact_prompt: String = ""
+var _interact_scan_timer: float = 0.0
 
 var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * 2.0
 
@@ -68,6 +103,22 @@ func _ready() -> void:
 			str(gm.get("equipped_weapon_id")),
 			str(gm.get("equipped_offhand_id"))
 		)
+		if gm.has_signal("weapon_changed") and not gm.is_connected("weapon_changed", _on_equipment_changed):
+			gm.connect("weapon_changed", _on_equipment_changed)
+		if gm.has_signal("offhand_changed") and not gm.is_connected("offhand_changed", _on_offhand_changed):
+			gm.connect("offhand_changed", _on_offhand_changed)
+
+
+func _on_equipment_changed(_wdata: Dictionary) -> void:
+	var gm: Node = _gm()
+	if gm != null and hero_rig != null:
+		hero_rig.equip_weapons(str(gm.get("equipped_weapon_id")), str(gm.get("equipped_offhand_id")))
+
+
+func _on_offhand_changed(_off_id: String) -> void:
+	var gm: Node = _gm()
+	if gm != null and hero_rig != null:
+		hero_rig.equip_weapons(str(gm.get("equipped_weapon_id")), str(gm.get("equipped_offhand_id")))
 
 
 func set_paused(paused: bool) -> void:
@@ -111,6 +162,60 @@ func get_camera_yaw() -> float:
 	return _yaw
 
 
+func add_camera_shake(amount: float) -> void:
+	_cam_shake = minf(0.45, _cam_shake + amount)
+
+
+func trigger_hitstop(duration: float = 0.045) -> void:
+	_hitstop_timer = maxf(_hitstop_timer, duration)
+
+
+func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, _kind: String = "normal") -> void:
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	# Invulnerable during Dodge Roll i-frames!
+	if _is_dodging and _dodge_timer > 0.14:
+		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "DODGE", "parry")
+		return
+	# Perfect Parry window!
+	if _is_blocking and _parry_window_timer > 0.0:
+		if am != null:
+			am.call("play_sfx", "parry", -2.0)
+		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 1.25)
+		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.95, 0.0), "PARRY!", "parry")
+		add_camera_shake(0.14)
+		trigger_hitstop(0.055)
+		return
+
+	var final_dmg: float = float(amount)
+	if _is_blocking:
+		final_dmg *= 0.25 if hero_rig.has_shield_equipped() else 0.45
+		if am != null:
+			am.call("play_sfx", "block", -3.0)
+		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 0.85)
+		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "BLOCK -%d" % int(ceil(final_dmg)), "normal")
+	else:
+		if _electric_shield_timer > 0.0:
+			final_dmg *= 0.65
+		if am != null:
+			am.call("play_sfx", "player_hurt", -4.0)
+		hero_rig.play_action("Hurt", 0.06)
+		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "-%d" % int(ceil(final_dmg)), "crit")
+		add_camera_shake(0.18)
+
+	var next_hp: float = maxf(0.0, float(gm.get("hp")) - ceil(final_dmg))
+	gm.set("hp", next_hp)
+	gm.emit_signal("stats_changed")
+	if hit_dir.length_squared() > 0.01:
+		velocity.x += hit_dir.x * 4.0
+		velocity.z += hit_dir.z * 4.0
+	if next_hp <= 0.0:
+		hero_rig.play_action("Death", 0.1)
+		gm.emit_signal("player_died")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		if _is_map_open:
@@ -140,15 +245,45 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.pressed:
 			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_target_spring_len = clampf(_target_spring_len - 0.45, 2.8, 8.0)
+				return
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_target_spring_len = clampf(_target_spring_len + 0.45, 2.8, 8.0)
+				return
 			elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	elif event is InputEventKey:
+				return
+
+	# Combat & Action Inputs (only when mouse is captured in live play!)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.is_action_pressed("attack_light"):
+			_try_light_attack()
+			return
+		if event.is_action_pressed("attack_heavy"):
+			_try_heavy_attack()
+			return
+		if event.is_action_pressed("skill_1"):
+			_try_skill_1()
+			return
+		if event.is_action_pressed("skill_2"):
+			_try_skill_2()
+			return
+		if event.is_action_pressed("use_potion"):
+			_try_use_potion()
+			return
+		if event.is_action_pressed("swap_weapon"):
+			_try_swap_weapon()
+			return
+		if event.is_action_pressed("interact"):
+			_try_interact()
+			return
+
+	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
 		if key.pressed and not key.echo:
 			if key.keycode == KEY_L:
 				toggle_torch()
+			elif key.keycode == KEY_C:
+				_try_swap_offhand()
 			elif key.keycode == KEY_ALT:
 				_walk_slow_mode = not _walk_slow_mode
 				var gm: Node = _gm()
@@ -166,9 +301,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Damped camera shake + smooth spring orbit
 	camera_pivot.rotation.y = _yaw
 	camera_pivot.rotation.x = _pitch
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, _target_spring_len, 10.0 * delta)
+	if _cam_shake > 0.001:
+		camera.h_offset = randf_range(-_cam_shake, _cam_shake)
+		camera.v_offset = randf_range(-_cam_shake, _cam_shake)
+		_cam_shake = maxf(0.0, _cam_shake - delta * 1.45)
+	else:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
 
 	if _is_paused or _is_map_open:
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
@@ -179,6 +322,53 @@ func _physics_process(delta: float) -> void:
 		hero_rig.set_locomotion_speed(0.0)
 		return
 
+	# Crisp combat hitstop freeze frame
+	if _hitstop_timer > 0.0:
+		_hitstop_timer -= delta
+		return
+
+	# Tick combat & skill cooldowns
+	var cd_dirty: bool = false
+	if _skill_1_cd > 0.0:
+		_skill_1_cd = maxf(0.0, _skill_1_cd - delta)
+		cd_dirty = true
+	if _skill_2_cd > 0.0:
+		_skill_2_cd = maxf(0.0, _skill_2_cd - delta)
+		cd_dirty = true
+	if _electric_shield_timer > 0.0:
+		_electric_shield_timer = maxf(0.0, _electric_shield_timer - delta)
+	if _attack_lock_timer > 0.0:
+		_attack_lock_timer = maxf(0.0, _attack_lock_timer - delta)
+	if _combo_reset_timer > 0.0:
+		_combo_reset_timer -= delta
+		if _combo_reset_timer <= 0.0:
+			_combo_step = 0
+	if _parry_window_timer > 0.0:
+		_parry_window_timer = maxf(0.0, _parry_window_timer - delta)
+
+	# Trigger pending attack hit frame cleanly mid-swing!
+	if _pending_hit_timer >= 0.0:
+		_pending_hit_timer -= delta
+		if _pending_hit_timer <= 0.0:
+			_pending_hit_timer = -1.0
+			_execute_pending_attack()
+
+	# Block / Parry stance [V]
+	var want_block: bool = Input.is_action_pressed("block_parry") and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
+	if want_block != _is_blocking:
+		_is_blocking = want_block
+		cd_dirty = true
+		if _is_blocking:
+			if hero_rig.is_weapons_sheathed():
+				hero_rig.set_weapons_sheathed(false)
+			_parry_window_timer = 0.28
+			hero_rig.travel("Block", 0.08)
+			var am_b: Node = _am()
+			if am_b != null:
+				am_b.call("play_sfx", "block", -10.0)
+	if cd_dirty:
+		combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
+
 	if is_on_floor():
 		_coyote_timer = 0.12
 	else:
@@ -187,7 +377,7 @@ func _physics_process(delta: float) -> void:
 	var gm: Node = _gm()
 	var am: Node = _am()
 
-	# Dodge Roll
+	# Dodge Roll (cancels recovery smoothly!)
 	if Input.is_action_just_pressed("dodge") and not _is_dodging and _coyote_timer > 0.0 and not _stamina_exhausted:
 		var cur_stam: float = float(gm.get("stamina")) if gm != null else 100.0
 		if cur_stam >= 16.0:
@@ -197,6 +387,9 @@ func _physics_process(delta: float) -> void:
 			_stamina_regen_delay = 0.55
 			if cur_stam - 16.0 <= 0.1:
 				_set_stamina_exhausted(true)
+			_attack_lock_timer = 0.0
+			_pending_hit_timer = -1.0
+			_is_blocking = false
 			_start_dodge()
 
 	var is_sprinting: bool = false
@@ -206,11 +399,16 @@ func _physics_process(delta: float) -> void:
 		velocity.z = _dodge_dir.z * dodge_speed
 		if _dodge_timer <= 0.0:
 			_is_dodging = false
+	elif _attack_lock_timer > 0.0:
+		# Smooth attack lunge momentum & friction during swing
+		velocity.x = move_toward(velocity.x, _attack_lunge_vel.x, 28.0 * delta)
+		velocity.z = move_toward(velocity.z, _attack_lunge_vel.z, 28.0 * delta)
+		_attack_lunge_vel = _attack_lunge_vel.move_toward(Vector3.ZERO, 24.0 * delta)
 	else:
 		var move_dir: Vector3 = _get_move_direction()
 		var moving: bool = move_dir.length() > 0.08
 		var stam_now: float = float(gm.get("stamina")) if gm != null else 100.0
-		is_sprinting = moving and Input.is_action_pressed("sprint") and not _stamina_exhausted and stam_now > 0.1
+		is_sprinting = moving and Input.is_action_pressed("sprint") and not _is_blocking and not _stamina_exhausted and stam_now > 0.1
 		if is_sprinting and gm != null:
 			var next_stam: float = maxf(0.0, stam_now - 7.5 * delta)
 			gm.set("stamina", next_stam)
@@ -220,27 +418,33 @@ func _physics_process(delta: float) -> void:
 				is_sprinting = false
 				_set_stamina_exhausted(true)
 
-		var target_speed: float = sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed)
+		var target_speed: float = block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed))
 		if moving:
 			velocity.x = move_toward(velocity.x, move_dir.x * target_speed, 34.0 * delta)
 			velocity.z = move_toward(velocity.z, move_dir.z * target_speed, 34.0 * delta)
-			var target_yaw: float = atan2(-move_dir.x, -move_dir.z)
+			var target_yaw: float = _yaw if _is_blocking else atan2(-move_dir.x, -move_dir.z)
 			rig_pivot.rotation.y = lerp_angle(rig_pivot.rotation.y, target_yaw, turn_speed * delta)
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 32.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 32.0 * delta)
+			if _is_blocking:
+				rig_pivot.rotation.y = lerp_angle(rig_pivot.rotation.y, _yaw, turn_speed * delta)
 
 		# Jump with coyote time
-		if Input.is_action_just_pressed("jump") and _coyote_timer > 0.0:
+		if Input.is_action_just_pressed("jump") and _coyote_timer > 0.0 and not _is_blocking:
 			velocity.y = jump_velocity
 			_coyote_timer = 0.0
 			hero_rig.travel("Jump", 0.08)
 			if am != null:
 				am.call("play_sfx", "jump", -9.0)
 
-		# Locomotion animation + footsteps (3 speeds: Slow Walk 0.35, Jog 0.65, Sprint 1.0)
+		# Locomotion animation + footsteps
 		if not is_on_floor():
 			hero_rig.travel("Jump", 0.12)
+		elif _is_blocking:
+			hero_rig.travel("Block", 0.10)
+			if moving:
+				_update_footsteps(delta, false, true)
 		elif moving:
 			var loco_val: float = 1.0 if is_sprinting else (0.35 if _walk_slow_mode else 0.65)
 			hero_rig.set_locomotion_speed(loco_val)
@@ -264,8 +468,14 @@ func _physics_process(delta: float) -> void:
 			global_position.y = min_y + 2.5
 			velocity.y = 0.0
 
-	# Stamina (with post-spend regen delay + 25% exhaustion recovery threshold so Shift NEVER jiggles!) & Mana regen
-	if _stamina_regen_delay > 0.0 and not is_sprinting and not _is_dodging:
+	# Scan nearby interactables (Loot Chests, NPCs) at ~8 Hz
+	_interact_scan_timer += delta
+	if _interact_scan_timer >= 0.12:
+		_interact_scan_timer = 0.0
+		_scan_nearby_interactables()
+
+	# Stamina & Mana regeneration
+	if _stamina_regen_delay > 0.0 and not is_sprinting and not _is_dodging and _attack_lock_timer <= 0.0:
 		_stamina_regen_delay = maxf(0.0, _stamina_regen_delay - delta)
 
 	if gm != null:
@@ -274,7 +484,7 @@ func _physics_process(delta: float) -> void:
 		var max_st: float = float(gm.get("max_stamina"))
 		var mn: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
-		if not is_sprinting and not _is_dodging and _stamina_regen_delay <= 0.0 and st < max_st:
+		if not is_sprinting and not _is_dodging and _attack_lock_timer <= 0.0 and _stamina_regen_delay <= 0.0 and st < max_st:
 			var regen_rate: float = 20.0 if _stamina_exhausted else 26.0
 			var next_st: float = minf(max_st, st + regen_rate * delta)
 			gm.set("stamina", next_st)
@@ -282,10 +492,628 @@ func _physics_process(delta: float) -> void:
 			if _stamina_exhausted and next_st >= max_st * 0.28:
 				_set_stamina_exhausted(false)
 		if mn < max_mn:
-			gm.set("mana", minf(max_mn, mn + 6.0 * delta))
+			gm.set("mana", minf(max_mn, mn + 8.5 * delta))
 			changed = true
 		if changed:
 			gm.emit_signal("stats_changed")
+
+
+# ==============================================================================
+# WEAPON-MATCHED COMBAT MOVESETS (Light, Heavy, Shield Bash, Skills, Potions)
+# ==============================================================================
+
+func _try_light_attack() -> void:
+	if _is_dodging or _attack_lock_timer > 0.08:
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	if hero_rig.is_weapons_sheathed():
+		hero_rig.set_weapons_sheathed(false)
+	_is_blocking = false
+
+	var w: Dictionary = gm.call("get_equipped_weapon") as Dictionary
+	var arch: String = str(w.get("archetype", "melee"))
+	var wid: String = str(w.get("id", "sword_a"))
+	var w_range: float = float(w.get("range", 2.5))
+
+	# Snap hero toward camera aim direction cleanly
+	rig_pivot.rotation.y = _yaw
+	var aim_fwd: Vector3 = _get_flat_aim_forward()
+
+	if arch == "ranged":
+		if not _spend_stamina(8.0):
+			return
+		hero_rig.play_action("Bow_Shoot", 0.06, 1.25)
+		_attack_lock_timer = 0.36
+		_attack_lunge_vel = Vector3.ZERO
+		if am != null:
+			am.call("play_sfx", "bow_shoot", -4.0)
+		var arrow_kind: String = "arrow_b" if wid == "bow_b" else "arrow_a"
+		_pending_hit_timer = 0.10
+		_pending_attack = {
+			"mode": "projectile",
+			"proj_kind": arrow_kind,
+			"damage": int(gm.call("get_attack_damage", 1.0)),
+		}
+		return
+
+	if arch == "magic":
+		var mana_now: float = float(gm.get("mana"))
+		var dmg_mult: float = 1.0 if mana_now >= 6.0 else 0.55
+		if mana_now >= 6.0:
+			gm.set("mana", maxf(0.0, mana_now - 6.0))
+			gm.emit_signal("stats_changed")
+		hero_rig.play_action("Spell_Light", 0.06, 1.25)
+		_attack_lock_timer = 0.42
+		_attack_lunge_vel = Vector3.ZERO
+		if am != null:
+			am.call("play_sfx", "spell_cast", -6.0)
+		_pending_hit_timer = 0.14
+		_pending_attack = {
+			"mode": "projectile",
+			"proj_kind": "arcane_bolt",
+			"damage": int(gm.call("get_attack_damage", dmg_mult)),
+		}
+		return
+
+	# Melee / Dagger / Fist / Heavy weapon combos
+	var stam_cost: float = 7.0 if arch == "dagger" else (9.0 if arch == "fist" else (14.0 if arch == "heavy" else 10.0))
+	if not _spend_stamina(stam_cost):
+		return
+
+	var anim_state: String = "Attack_A"
+	var speed_scale: float = 1.12
+	var lock_dur: float = 0.40
+	var hit_delay: float = 0.14
+	var dmg_mult: float = 1.0
+	var lunge_spd: float = 3.2
+	var crit_chance: float = 0.14
+	var swing_sfx: String = "sword_swing"
+
+	if arch == "dagger":
+		var d_clips: PackedStringArray = ["Dagger_A", "Dagger_B", "Dagger_C"]
+		anim_state = d_clips[_combo_step % 3]
+		speed_scale = 1.38
+		lock_dur = 0.28
+		hit_delay = 0.09
+		dmg_mult = 1.0 + float(_combo_step % 3) * 0.14
+		lunge_spd = 4.2
+		crit_chance = 0.30
+	elif arch == "fist":
+		var f_clips: PackedStringArray = ["Fist_A", "Fist_B", "Fist_C"]
+		anim_state = f_clips[_combo_step % 3]
+		speed_scale = 1.24
+		lock_dur = 0.32
+		hit_delay = 0.11
+		dmg_mult = 1.0 + float(_combo_step % 3) * 0.16
+		lunge_spd = 3.8
+		crit_chance = 0.22
+		swing_sfx = "heavy_swing"
+	elif arch == "heavy":
+		var h_clips: PackedStringArray = ["Heavy_A", "Heavy_B"]
+		anim_state = h_clips[_combo_step % 2]
+		speed_scale = 0.88
+		lock_dur = 0.56
+		hit_delay = 0.22
+		dmg_mult = 1.22 if (_combo_step % 2 == 0) else 1.48
+		lunge_spd = 3.5
+		crit_chance = 0.20
+		swing_sfx = "heavy_swing"
+	else:
+		# 1H Swords crisp 3-hit combo
+		var s_clips: PackedStringArray = ["Attack_A", "Attack_B", "Attack_C"]
+		anim_state = s_clips[_combo_step % 3]
+		speed_scale = 1.15
+		lock_dur = 0.38 if (_combo_step % 3 < 2) else 0.48
+		hit_delay = 0.13
+		dmg_mult = 1.0 if (_combo_step % 3 == 0) else (1.15 if (_combo_step % 3 == 1) else 1.42)
+		crit_chance = 0.15 if (_combo_step % 3 < 2) else 0.45
+
+	var is_finisher: bool = (arch == "heavy" and _combo_step % 2 == 1) or (arch != "heavy" and _combo_step % 3 == 2)
+	_combo_step += 1
+	_combo_reset_timer = 0.88
+	hero_rig.play_action(anim_state, 0.05, speed_scale)
+	_attack_lock_timer = lock_dur
+	_attack_lunge_vel = aim_fwd * lunge_spd
+	if am != null:
+		am.call("play_sfx", swing_sfx, -4.5)
+
+	_pending_hit_timer = hit_delay
+	_pending_attack = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", dmg_mult)),
+		"range": w_range,
+		"arc_cos": 0.15 if arch == "heavy" else 0.30,
+		"is_heavy": is_finisher or arch == "heavy",
+		"crit_chance": crit_chance,
+		"archetype": arch,
+	}
+
+
+func _try_heavy_attack() -> void:
+	if _is_dodging or _attack_lock_timer > 0.08:
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	if hero_rig.is_weapons_sheathed():
+		hero_rig.set_weapons_sheathed(false)
+
+	rig_pivot.rotation.y = _yaw
+	var aim_fwd: Vector3 = _get_flat_aim_forward()
+
+	# Shield Dash Bash when pressing Heavy while Blocking with a Shield!
+	if _is_blocking and hero_rig.has_shield_equipped():
+		if not _spend_stamina(16.0):
+			return
+		_is_blocking = false
+		hero_rig.play_action("Shield_Dash", 0.06, 1.15)
+		_attack_lock_timer = 0.52
+		_attack_lunge_vel = aim_fwd * 8.5
+		if am != null:
+			am.call("play_sfx", "heavy_swing", -3.0)
+		_pending_hit_timer = 0.18
+		_pending_attack = {
+			"mode": "melee",
+			"damage": int(gm.call("get_attack_damage", 1.35)),
+			"range": 2.8,
+			"arc_cos": 0.0,
+			"is_heavy": true,
+			"crit_chance": 0.35,
+			"archetype": "shield_bash",
+		}
+		return
+
+	_is_blocking = false
+	var w: Dictionary = gm.call("get_equipped_weapon") as Dictionary
+	var arch: String = str(w.get("archetype", "melee"))
+	var w_range: float = float(w.get("range", 2.6))
+
+	if arch == "ranged":
+		if not _spend_stamina(18.0):
+			return
+		hero_rig.play_action("Bow_Heavy", 0.06, 1.15)
+		_attack_lock_timer = 0.56
+		_attack_lunge_vel = -aim_fwd * 2.0
+		if am != null:
+			am.call("play_sfx", "bow_shoot", -2.5)
+			am.call("play_sfx", "fire_cast", -7.0)
+		_pending_hit_timer = 0.18
+		_pending_attack = {
+			"mode": "volley",
+			"damage": int(gm.call("get_attack_damage", 1.35)),
+		}
+		return
+
+	if arch == "magic":
+		var mana_now: float = float(gm.get("mana"))
+		if mana_now < 16.0:
+			gm.call("notify", "Not enough Mana (16 MP needed)!")
+			if am != null:
+				am.call("play_ui", "error", -6.0)
+			return
+		gm.set("mana", maxf(0.0, mana_now - 16.0))
+		gm.emit_signal("stats_changed")
+		hero_rig.play_action("Spell_Heavy", 0.06, 1.2)
+		_attack_lock_timer = 0.58
+		_attack_lunge_vel = Vector3.ZERO
+		if am != null:
+			am.call("play_sfx", "spell_cast", -3.0)
+		_pending_hit_timer = 0.22
+		_pending_attack = {
+			"mode": "projectile",
+			"proj_kind": "arcane_heavy",
+			"damage": int(gm.call("get_attack_damage", 1.85)),
+		}
+		return
+
+	if not _spend_stamina(18.0):
+		return
+
+	var anim_state: String = "Sword_Dash"
+	var speed_sc: float = 1.05
+	var lock_dur: float = 0.56
+	var hit_delay: float = 0.22
+	var dmg_mult: float = 1.75
+	var lunge_spd: float = 6.2
+	var arc_cos: float = 0.10
+	var crit_c: float = 0.40
+
+	if arch == "dagger":
+		anim_state = "Dagger_Heavy"
+		speed_sc = 1.32
+		lock_dur = 0.44
+		hit_delay = 0.15
+		dmg_mult = 1.65
+		lunge_spd = 7.5
+		crit_c = 0.85
+	elif arch == "fist":
+		anim_state = "Fist_Heavy"
+		speed_sc = 1.12
+		lock_dur = 0.50
+		hit_delay = 0.20
+		dmg_mult = 1.80
+		lunge_spd = 5.5
+		arc_cos = -0.15
+		crit_c = 0.45
+	elif arch == "heavy":
+		anim_state = "Heavy_Heavy"
+		speed_sc = 0.92
+		lock_dur = 0.68
+		hit_delay = 0.28
+		dmg_mult = 2.05
+		lunge_spd = 5.0
+		arc_cos = -0.35 # Wide heavy cleave!
+		crit_c = 0.50
+
+	_combo_step = 0
+	hero_rig.play_action(anim_state, 0.05, speed_sc)
+	_attack_lock_timer = lock_dur
+	_attack_lunge_vel = aim_fwd * lunge_spd
+	if am != null:
+		am.call("play_sfx", "heavy_swing", -2.5)
+
+	_pending_hit_timer = hit_delay
+	_pending_attack = {
+		"mode": "melee",
+		"damage": int(gm.call("get_attack_damage", dmg_mult)),
+		"range": w_range + 0.65,
+		"arc_cos": arc_cos,
+		"is_heavy": true,
+		"crit_chance": crit_c,
+		"archetype": arch,
+	}
+
+
+func _try_skill_1() -> void:
+	# [R] Ignis Fireball — explosive fire sphere with AoE blast!
+	if _is_dodging or _attack_lock_timer > 0.1:
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	if _skill_1_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	var mana_now: float = float(gm.get("mana"))
+	if mana_now < SKILL_1_MANA:
+		gm.call("notify", "Not enough Mana for Ignis Fireball (%d MP)!" % int(SKILL_1_MANA))
+		if am != null:
+			am.call("play_ui", "error", -6.0)
+		return
+
+	gm.set("mana", maxf(0.0, mana_now - SKILL_1_MANA))
+	gm.emit_signal("stats_changed")
+	_skill_1_cd = SKILL_1_CD
+	combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
+
+	rig_pivot.rotation.y = _yaw
+	hero_rig.play_action("Spell_Light", 0.06, 1.15)
+	_attack_lock_timer = 0.44
+	_attack_lunge_vel = Vector3.ZERO
+	if am != null:
+		am.call("play_sfx", "fire_cast", -2.5)
+	add_camera_shake(0.08)
+
+	_pending_hit_timer = 0.14
+	_pending_attack = {
+		"mode": "projectile",
+		"proj_kind": "fireball",
+		"damage": int(gm.call("get_attack_damage", 2.35)),
+	}
+
+
+func _try_skill_2() -> void:
+	# [T] Stormcall Lightning + Electric Shield Aura!
+	if _is_dodging or _attack_lock_timer > 0.1:
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	if _skill_2_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	var mana_now: float = float(gm.get("mana"))
+	if mana_now < SKILL_2_MANA:
+		gm.call("notify", "Not enough Mana for Stormcall (%d MP)!" % int(SKILL_2_MANA))
+		if am != null:
+			am.call("play_ui", "error", -6.0)
+		return
+
+	gm.set("mana", maxf(0.0, mana_now - SKILL_2_MANA))
+	gm.emit_signal("stats_changed")
+	_skill_2_cd = SKILL_2_CD
+	_electric_shield_timer = 4.5
+	combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
+
+	rig_pivot.rotation.y = _yaw
+	hero_rig.play_action("Spell_Heavy", 0.06, 1.25)
+	_attack_lock_timer = 0.50
+	_attack_lunge_vel = Vector3.ZERO
+	if am != null:
+		am.call("play_sfx", "electric_cast", -2.5)
+		am.call("play_sfx", "buff_aura", -6.0)
+
+	# Wrap hero in glowing animated Electric Shield!
+	var shield_vfx: BillboardVFX = BillboardVFX.spawn(self, "electric_shield", global_position + Vector3(0.0, 1.15, 0.0), 1.05, 4.5)
+	if shield_vfx != null:
+		shield_vfx.position = Vector3(0.0, 1.15, 0.0)
+
+	_pending_hit_timer = 0.20
+	_pending_attack = {
+		"mode": "lightning",
+		"damage": int(gm.call("get_attack_damage", 2.55)),
+	}
+
+
+func _try_use_potion() -> void:
+	if _is_dodging or _attack_lock_timer > 0.1:
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	var prev_hp: float = float(gm.get("hp"))
+	if bool(gm.call("use_health_potion")):
+		var gained: int = int(round(float(gm.get("hp")) - prev_hp))
+		hero_rig.play_action("Consume", 0.08, 1.25)
+		_attack_lock_timer = 0.45
+		if am != null:
+			am.call("play_sfx", "heal", -3.0)
+		BillboardVFX.spawn(get_parent(), "heal_aura", global_position + Vector3(0.0, 1.1, 0.0), 1.25)
+		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.0, 0.0), "+%d HP" % gained, "heal")
+	else:
+		if am != null:
+			am.call("play_ui", "error", -7.0)
+
+
+func _try_swap_weapon() -> void:
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	var w: Dictionary = gm.call("cycle_weapon") as Dictionary
+	var unlocked: Array = gm.get("unlocked_weapons") as Array
+	if unlocked.size() <= 1:
+		gm.call("notify", "Open Loot Chests to collect more weapons! (%s)" % str(w.get("name", "")))
+		return
+	if hero_rig.is_weapons_sheathed():
+		hero_rig.set_weapons_sheathed(false)
+	var idx: int = unlocked.find(str(w.get("id", ""))) + 1
+	gm.call("notify", "Equipped: %s [%d/%d]" % [str(w.get("name", "Weapon")), idx, unlocked.size()])
+	if am != null:
+		am.call("play_ui", "select", -6.0)
+		am.call("play_sfx", "dodge", -9.0)
+
+
+func _try_swap_offhand() -> void:
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return
+	var unlocked: Array = gm.get("unlocked_offhands") as Array
+	if unlocked.is_empty():
+		gm.call("notify", "No shields or offhands collected yet!")
+		return
+	var new_id: String = str(gm.call("cycle_offhand"))
+	var sc: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary
+	var label: String = "None (Two-Handed)" if new_id.is_empty() else str((sc.get(new_id, {}) as Dictionary).get("name", new_id))
+	gm.call("notify", "Off-Hand: %s" % label)
+	if am != null:
+		am.call("play_ui", "select", -6.0)
+
+
+func _try_interact() -> void:
+	if _nearby_interactable == null or not is_instance_valid(_nearby_interactable):
+		return
+	if _nearby_interactable.has_method("interact"):
+		hero_rig.play_action("Chest_Open", 0.08, 1.2)
+		_attack_lock_timer = 0.45
+		_nearby_interactable.call("interact", self)
+		_scan_nearby_interactables()
+
+
+func _execute_pending_attack() -> void:
+	if _pending_attack.is_empty():
+		return
+	var mode: String = str(_pending_attack.get("mode", "melee"))
+	var dmg: int = int(_pending_attack.get("damage", 20))
+	var world_node: Node = get_parent()
+
+	if mode == "projectile":
+		var pkind: String = str(_pending_attack.get("proj_kind", "arrow_a"))
+		var origin: Vector3 = hero_rig.get_left_hand_world_pos() if pkind.begins_with("arrow") else hero_rig.get_right_hand_world_pos()
+		origin += _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
+		var dir: Vector3 = _get_3d_aim_direction(origin)
+		CombatProjectile.launch(world_node, pkind, origin, dir, dmg, self)
+		return
+
+	if mode == "volley":
+		var origin: Vector3 = hero_rig.get_left_hand_world_pos() + _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
+		var base_dir: Vector3 = _get_3d_aim_direction(origin)
+		for ang_deg in [-7.5, 0.0, 7.5]:
+			var spread_dir: Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
+			CombatProjectile.launch(world_node, "arrow_b", origin, spread_dir, dmg, self)
+		add_camera_shake(0.10)
+		return
+
+	if mode == "lightning":
+		var strike_pos: Vector3 = _find_lightning_target_pos()
+		BillboardVFX.spawn(world_node, "lightning_strike", strike_pos + Vector3(0.0, 1.8, 0.0), 1.45)
+		BillboardVFX.spawn(world_node, "heavy_hit", strike_pos + Vector3(0.0, 0.5, 0.0), 1.15)
+		var am: Node = _am()
+		if am != null:
+			am.call("play_sfx", "electric_hit", -2.0)
+		add_camera_shake(0.22)
+		_damage_targets_in_sphere(strike_pos + Vector3(0.0, 0.9, 0.0), 4.8, dmg, "lightning", true, -1.0)
+		return
+
+	# Melee / Heavy / Shield Bash sweep
+	var reach: float = float(_pending_attack.get("range", 2.6))
+	var arc_cos: float = float(_pending_attack.get("arc_cos", 0.25))
+	var is_heavy: bool = bool(_pending_attack.get("is_heavy", false))
+	var crit_c: float = float(_pending_attack.get("crit_chance", 0.15))
+	var is_crit: bool = randf() < crit_c
+	var final_dmg: int = int(round(float(dmg) * 1.45)) if is_crit else dmg
+	var hit_center: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + _get_flat_aim_forward() * (reach * 0.48)
+	var hit_count: int = _damage_targets_in_sphere(
+		hit_center,
+		reach * 0.78,
+		final_dmg,
+		"crit" if is_crit else "normal",
+		is_heavy or is_crit,
+		arc_cos
+	)
+	if hit_count > 0:
+		var am_h: Node = _am()
+		if am_h != null:
+			am_h.call("play_sfx", "crit_impact" if (is_crit or is_heavy) else "hit_impact", -3.0)
+		trigger_hitstop(0.052 if (is_heavy or is_crit) else 0.032)
+		add_camera_shake(0.16 if (is_heavy or is_crit) else 0.07)
+
+
+func _damage_targets_in_sphere(
+	center: Vector3,
+	radius: float,
+	damage: int,
+	dmg_kind: String,
+	is_heavy: bool,
+	min_arc_cos: float
+) -> int:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var sh := SphereShape3D.new()
+	sh.radius = radius
+	var params := PhysicsShapeQueryParameters3D.new()
+	params.shape = sh
+	params.transform = Transform3D(Basis.IDENTITY, center)
+	params.collision_mask = 4 # Layer 3 ("Enemy" / Training Dummy)
+	var hits: Array[Dictionary] = space.intersect_shape(params, 16)
+
+	var fwd: Vector3 = _get_flat_aim_forward()
+	var damaged: Array[Node] = []
+	for res in hits:
+		var col: Object = res.get("collider", null)
+		var tgt: Node = _find_damageable(col)
+		if tgt == null or tgt == self or damaged.has(tgt):
+			continue
+		if min_arc_cos > -0.9 and tgt is Node3D:
+			var tpos: Vector3 = (tgt as Node3D).global_position
+			var to_t := Vector3(tpos.x - global_position.x, 0.0, tpos.z - global_position.z)
+			if to_t.length() > 0.65 and to_t.normalized().dot(fwd) < min_arc_cos:
+				continue
+		damaged.append(tgt)
+		var push: Vector3 = fwd
+		var hit_vfx_pos: Vector3 = center
+		if tgt is Node3D:
+			var tp: Vector3 = (tgt as Node3D).global_position
+			push = (tp - global_position).normalized()
+			hit_vfx_pos = tp + Vector3(0.0, 1.15, 0.0)
+		tgt.call("take_damage", damage, push, dmg_kind, is_heavy)
+		if dmg_kind != "lightning":
+			BillboardVFX.spawn(get_parent(), "heavy_hit" if is_heavy else "slash_hit", hit_vfx_pos, 1.15 if is_heavy else 0.9)
+	return damaged.size()
+
+
+func _find_lightning_target_pos() -> Vector3:
+	# Lock onto nearest enemy/dummy in front within 16m, or fall back to 7m ahead along camera aim!
+	var fwd: Vector3 = _get_flat_aim_forward()
+	var best_pos: Vector3 = global_position + fwd * 7.0
+	if terrain_ref != null:
+		best_pos.y = terrain_ref.get_height(best_pos.x, best_pos.z)
+	var best_dist: float = 16.0
+	for n in get_tree().get_nodes_in_group("damageable"):
+		if n is Node3D and is_instance_valid(n):
+			var np: Vector3 = (n as Node3D).global_position
+			var delta_v: Vector3 = np - global_position
+			var d: float = delta_v.length()
+			if d < best_dist and Vector3(delta_v.x, 0.0, delta_v.z).normalized().dot(fwd) > 0.35:
+				best_dist = d
+				best_pos = np
+	return best_pos
+
+
+func _get_flat_aim_forward() -> Vector3:
+	return Vector3(-sin(_yaw), 0.0, -cos(_yaw)).normalized()
+
+
+func _get_3d_aim_direction(from_pos: Vector3) -> Vector3:
+	# Raycast straight out of camera center so arrows & fireballs fly accurately to where you look!
+	if camera != null:
+		var cam_pos: Vector3 = camera.global_position
+		var cam_fwd: Vector3 = -camera.global_transform.basis.z
+		var ray_end: Vector3 = cam_pos + cam_fwd * 65.0
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(cam_pos + cam_fwd * 2.5, ray_end)
+		q.collision_mask = 1 | 4
+		q.exclude = [get_rid()]
+		var hit: Dictionary = space.intersect_ray(q)
+		var target_pt: Vector3 = (hit.get("position", ray_end) as Vector3) if not hit.is_empty() else ray_end
+		var aim_v: Vector3 = (target_pt - from_pos).normalized()
+		if aim_v.dot(cam_fwd) > 0.2:
+			return aim_v
+		return cam_fwd.normalized()
+	return _get_flat_aim_forward()
+
+
+func _spend_stamina(cost: float) -> bool:
+	var gm: Node = _gm()
+	if gm == null:
+		return true
+	if _stamina_exhausted:
+		return false
+	var st: float = float(gm.get("stamina"))
+	if st < 2.0:
+		_set_stamina_exhausted(true)
+		return false
+	var next_st: float = maxf(0.0, st - cost)
+	gm.set("stamina", next_st)
+	gm.emit_signal("stats_changed")
+	_stamina_regen_delay = 0.55
+	if next_st <= 0.1:
+		_set_stamina_exhausted(true)
+	return true
+
+
+func _scan_nearby_interactables() -> void:
+	var best: Node = null
+	var best_d: float = 3.2
+	for node in get_tree().get_nodes_in_group("interactables"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		if node.has_method("can_interact") and not bool(node.call("can_interact")):
+			continue
+		var d: float = global_position.distance_to((node as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = node
+
+	_nearby_interactable = best
+	var next_prompt: String = ""
+	if best != null and best.has_method("get_interact_prompt"):
+		next_prompt = str(best.call("get_interact_prompt"))
+	if next_prompt != _last_interact_prompt:
+		_last_interact_prompt = next_prompt
+		var gm: Node = _gm()
+		if gm != null:
+			gm.call("set_interact_prompt", next_prompt)
+
+
+func _find_damageable(obj: Object) -> Node:
+	if obj == null or not (obj is Node):
+		return null
+	var cur: Node = obj as Node
+	while cur != null:
+		if cur.has_method("take_damage"):
+			return cur
+		cur = cur.get_parent()
+	return null
 
 
 func _set_stamina_exhausted(val: bool) -> void:
@@ -305,29 +1133,26 @@ func _get_move_direction() -> Vector3:
 
 func _start_dodge() -> void:
 	_is_dodging = true
-	_dodge_timer = 0.44
+	_dodge_timer = 0.42
 	var dir: Vector3 = _get_move_direction()
-	if dir.length() < 0.1:
-		dir = -rig_pivot.global_transform.basis.z
-	_dodge_dir = dir.normalized()
-	rig_pivot.rotation.y = atan2(-_dodge_dir.x, -_dodge_dir.z)
-	hero_rig.play_action("Roll", 0.06, 1.35)
+	if dir.length() > 0.1:
+		_dodge_dir = dir
+		rig_pivot.rotation.y = atan2(-dir.x, -dir.z)
+	else:
+		_dodge_dir = -rig_pivot.global_transform.basis.z.normalized()
+	hero_rig.play_action("Roll", 0.06, 1.2)
 	var am: Node = _am()
 	if am != null:
-		am.call("play_sfx", "dodge", -5.0)
+		am.call("play_sfx", "dodge", -6.0)
 
 
-func _update_footsteps(delta: float, sprinting: bool, walking_slow: bool = false) -> void:
+func _update_footsteps(delta: float, sprinting: bool, slow_walking: bool) -> void:
 	_step_timer -= delta
-	if _step_timer > 0.0:
-		return
-	_step_timer = 0.33 if sprinting else (0.66 if walking_slow else 0.46)
-	var on_stone: bool = false
-	if global_position.length() < 11.0:
-		on_stone = true
-	elif terrain_ref != null and terrain_ref.get_trail_mask(global_position.x, global_position.z, 3.0) > 0.45:
-		on_stone = true
-	var am: Node = _am()
-	if am != null:
-		var vol: float = -16.5 if walking_slow else -13.0
-		am.call("play_sfx", "step_stone" if on_stone else "step_grass", vol, 0.12)
+	if _step_timer <= 0.0:
+		_step_timer = 0.25 if sprinting else (0.58 if slow_walking else 0.36)
+		var on_stone: bool = Vector2(global_position.x, global_position.z).length() < 12.0
+		if not on_stone and terrain_ref != null:
+			on_stone = terrain_ref.get_trail_mask(global_position.x, global_position.z, 3.0) > 0.45
+		var am: Node = _am()
+		if am != null:
+			am.call("play_sfx", "step_stone" if on_stone else "step_grass", -13.0, 0.12)

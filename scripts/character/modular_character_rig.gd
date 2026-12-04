@@ -49,8 +49,27 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Attack_B": ["ual/Sword_Regular_B", "ual/Sword_Attack"],
 	"Attack_C": ["ual/Sword_Regular_C", "ual/Sword_Attack"],
 	"Attack_Heavy": ["ual/Sword_Heavy_Combo", "ual/Sword_Attack"],
+	"Sword_Dash": ["ual/Sword_Dash", "ual/Sword_Heavy_Combo"],
+	"Dagger_A": ["ual/Sword_Regular_A", "ual/Sword_Attack"],
+	"Dagger_B": ["ual/Sword_Regular_B", "ual/Sword_Attack"],
+	"Dagger_C": ["ual/Melee_Hook", "ual/Sword_Regular_C"],
+	"Dagger_Heavy": ["ual/Sword_Dash", "ual/Melee_Hook"],
+	"Fist_A": ["ual/Punch_Jab", "ual/Melee_Hook"],
+	"Fist_B": ["ual/Punch_Cross", "ual/Punch_Jab"],
+	"Fist_C": ["ual/Melee_Hook", "ual/Punch_Cross"],
+	"Fist_Heavy": ["ual/OverhandThrow", "ual/Melee_Hook"],
+	"Heavy_A": ["ual/Sword_Attack", "ual/Sword_Regular_A"],
+	"Heavy_B": ["ual/Sword_Regular_C", "ual/Sword_Attack"],
+	"Heavy_Heavy": ["ual/Sword_Heavy_Combo", "ual/Sword_Attack"],
+	"Bow_Shoot": ["ual/Pistol_Shoot", "ual/OverhandThrow"],
+	"Bow_Heavy": ["ual/OverhandThrow", "ual/Pistol_Shoot"],
+	"Spell_Light": ["ual/Spell_Simple_Shoot"],
+	"Spell_Heavy": ["ual/Spell_Simple_Enter", "ual/Spell_Simple_Shoot"],
+	"Shield_Dash": ["ual/Shield_Dash", "ual/Shield_OneShot"],
+	"Shield_Bash": ["ual/Shield_OneShot", "ual/Shield_Dash"],
 	"Cast": ["ual/Spell_Simple_Shoot"],
 	"Consume": ["ual/Consume"],
+	"Chest_Open": ["ual/Chest_Open", "ual/Interact"],
 	"Interact": ["ual/Interact"],
 	"Hurt": ["ual/Hit_Chest"],
 	"Death": ["ual/Death01"],
@@ -252,9 +271,16 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(82.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
 					inst.scale = Vector3(0.60, 0.60, 0.60)
 					_right_weapon_node = inst
+				elif archetype == "fist":
+					# Fist knuckles / claw gauntlets wrapped cleanly over the right fist!
+					_right_hand_socket.add_child(inst)
+					inst.position = Vector3(0.0, 0.08, 0.01)
+					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(85.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
+					inst.scale = Vector3(0.62, 0.62, 0.62)
+					_right_weapon_node = inst
 				else:
-					# Swords, axes, hammers, daggers: rotated 90° around blade axis so sharp edge SLICES cleanly!
-					var sc: float = 0.54 if archetype == "heavy" else 0.58
+					# Swords, daggers, axes, hammers, spears, halberds: edge-aligned slashing grip!
+					var sc: float = 0.54 if archetype == "heavy" else (0.55 if archetype == "dagger" else 0.58)
 					_right_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.07, 0.02)
 					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
@@ -500,12 +526,47 @@ func set_locomotion_speed(normalized_speed: float) -> void:
 	travel(target_state)
 
 
+func get_equipped_archetype() -> String:
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var wcat: Dictionary = gm.get("WEAPON_CATALOG") as Dictionary if gm != null else {}
+	if not _current_weapon_id.is_empty() and wcat.has(_current_weapon_id):
+		var wdata: Dictionary = wcat[_current_weapon_id] as Dictionary
+		return str(wdata.get("archetype", "melee"))
+	return "melee"
+
+
 func _resolve_clip(state_name: String) -> String:
 	if _anim_player == null:
 		return ""
 	var effective_state: String = state_name
 	if state_name == "Block":
 		effective_state = "Block_Shield" if has_shield_equipped() else "Block_Sword"
+	elif state_name == "Attack_A":
+		var arch: String = get_equipped_archetype()
+		if arch == "ranged":
+			effective_state = "Bow_Shoot"
+		elif arch == "magic":
+			effective_state = "Spell_Light"
+		elif arch == "fist":
+			effective_state = "Fist_A"
+		elif arch == "heavy":
+			effective_state = "Heavy_A"
+		elif arch == "dagger":
+			effective_state = "Dagger_A"
+	elif state_name == "Attack_Heavy":
+		var arch: String = get_equipped_archetype()
+		if arch == "ranged":
+			effective_state = "Bow_Heavy"
+		elif arch == "magic":
+			effective_state = "Spell_Heavy"
+		elif arch == "fist":
+			effective_state = "Fist_Heavy"
+		elif arch == "heavy":
+			effective_state = "Heavy_Heavy"
+		elif arch == "dagger":
+			effective_state = "Dagger_Heavy"
+		else:
+			effective_state = "Sword_Dash"
 	if not STATE_CLIP_CANDIDATES.has(effective_state):
 		return ""
 	var candidates: Array = STATE_CLIP_CANDIDATES[effective_state] as Array
@@ -541,6 +602,18 @@ func play_action(state_name: String, blend: float = 0.08, speed: float = 1.0) ->
 
 func get_active_state() -> String:
 	return _current_state
+
+
+func get_right_hand_world_pos() -> Vector3:
+	if _right_hand_socket != null and is_instance_valid(_right_hand_socket):
+		return _right_hand_socket.global_position
+	return global_position + Vector3(0.0, 1.25, 0.0)
+
+
+func get_left_hand_world_pos() -> Vector3:
+	if _left_hand_socket != null and is_instance_valid(_left_hand_socket):
+		return _left_hand_socket.global_position
+	return global_position + Vector3(0.0, 1.25, 0.0)
 
 
 func _on_animation_finished(_anim_name: StringName) -> void:

@@ -7,6 +7,7 @@ signal stats_changed
 signal gold_changed(new_gold: int)
 signal potion_changed(new_count: int)
 signal weapon_changed(weapon_data: Dictionary)
+signal offhand_changed(offhand_id: String)
 signal level_up(new_level: int)
 signal notification_requested(text: String)
 signal interact_prompt_changed(prompt: String)
@@ -56,55 +57,102 @@ const CLASS_CATALOG: Dictionary = {
 	},
 }
 
-## Full multi-archetype KayKit Fantasy Weapons catalog.
+## Full Zero-Waste KayKit Fantasy Weapons Catalog (22 playable weapons across 6 combat archetypes!).
+## Remaining display/ammo models (arrow_A/B, bow_A/B unstrung, fistweapon_A/B_stacked) are used as live projectiles & Outpost rack props!
 const WEAPON_CATALOG: Dictionary = {
+	# --- 1H SWORDS (melee: crisp 3-hit slash combo + Sword Dash heavy) ---
 	"sword_a": {
-		"id": "sword_a", "name": "Iron Shortsword", "archetype": "melee",
-		"model": "res://assets/models/weapons/sword_A.gltf", "damage": 18, "range": 2.3, "cost": 0,
+		"id": "sword_a", "name": "Iron Shortsword", "archetype": "melee", "rarity": "Common",
+		"model": "res://assets/models/weapons/sword_A.gltf", "damage": 18, "range": 2.4, "cost": 0,
+	},
+	"sword_b": {
+		"id": "sword_b", "name": "Knight's Broadsword", "archetype": "melee", "rarity": "Uncommon",
+		"model": "res://assets/models/weapons/sword_B.gltf", "damage": 25, "range": 2.6, "cost": 55,
 	},
 	"sword_c": {
-		"id": "sword_c", "name": "Ranger Longsword", "archetype": "melee",
-		"model": "res://assets/models/weapons/sword_C.gltf", "damage": 30, "range": 2.6, "cost": 75,
+		"id": "sword_c", "name": "Ranger Longsword", "archetype": "melee", "rarity": "Rare",
+		"model": "res://assets/models/weapons/sword_C.gltf", "damage": 33, "range": 2.7, "cost": 90,
+	},
+	"sword_d": {
+		"id": "sword_d", "name": "Gilded Claymore", "archetype": "melee", "rarity": "Epic",
+		"model": "res://assets/models/weapons/sword_D.gltf", "damage": 42, "range": 2.9, "cost": 145,
 	},
 	"sword_e": {
-		"id": "sword_e", "name": "Ashen Runeblade", "archetype": "melee",
-		"model": "res://assets/models/weapons/sword_E.gltf", "damage": 48, "range": 2.8, "cost": 180,
+		"id": "sword_e", "name": "Ashen Runeblade", "archetype": "melee", "rarity": "Legendary",
+		"model": "res://assets/models/weapons/sword_E.gltf", "damage": 54, "range": 3.0, "cost": 220,
 	},
+	# --- DAGGERS (dagger: ultra-fast slashes + swift lunge heavy) ---
 	"dagger_a": {
-		"id": "dagger_a", "name": "Hunter's Dagger", "archetype": "melee",
-		"model": "res://assets/models/weapons/dagger_A.gltf", "damage": 16, "range": 2.0, "cost": 35,
+		"id": "dagger_a", "name": "Hunter's Dagger", "archetype": "dagger", "rarity": "Common",
+		"model": "res://assets/models/weapons/dagger_A.gltf", "damage": 16, "range": 2.1, "cost": 35,
 	},
+	"dagger_b": {
+		"id": "dagger_b", "name": "Nightfang Kris", "archetype": "dagger", "rarity": "Rare",
+		"model": "res://assets/models/weapons/dagger_B.gltf", "damage": 29, "range": 2.2, "cost": 85,
+	},
+	# --- FIST WEAPONS (fist: Jab -> Cross -> Hook brawler combo + smash heavy) ---
+	"fist_a": {
+		"id": "fist_a", "name": "Iron Knuckles", "archetype": "fist", "rarity": "Uncommon",
+		"model": "res://assets/models/weapons/fistweapon_A.gltf", "damage": 21, "range": 2.0, "cost": 50,
+	},
+	"fist_b": {
+		"id": "fist_b", "name": "Cinder Claw Gauntlet", "archetype": "fist", "rarity": "Epic",
+		"model": "res://assets/models/weapons/fistweapon_B.gltf", "damage": 38, "range": 2.1, "cost": 140,
+	},
+	# --- HEAVY WEAPONS (heavy: devastating cleaves & heavy spin-smash AoE) ---
 	"axe_a": {
-		"id": "axe_a", "name": "Woodcutter's Axe", "archetype": "heavy",
-		"model": "res://assets/models/weapons/axe_A.gltf", "damage": 24, "range": 2.5, "cost": 0,
+		"id": "axe_a", "name": "Woodcutter's Axe", "archetype": "heavy", "rarity": "Common",
+		"model": "res://assets/models/weapons/axe_A.gltf", "damage": 24, "range": 2.6, "cost": 0,
+	},
+	"axe_b": {
+		"id": "axe_b", "name": "Badlands Cleaver", "archetype": "heavy", "rarity": "Rare",
+		"model": "res://assets/models/weapons/axe_B.gltf", "damage": 36, "range": 2.8, "cost": 100,
+	},
+	"axe_c": {
+		"id": "axe_c", "name": "Warden Greataxe", "archetype": "heavy", "rarity": "Epic",
+		"model": "res://assets/models/weapons/axe_C.gltf", "damage": 48, "range": 3.0, "cost": 175,
+	},
+	"hammer_a": {
+		"id": "hammer_a", "name": "Outpost Maul", "archetype": "heavy", "rarity": "Uncommon",
+		"model": "res://assets/models/weapons/hammer_A.gltf", "damage": 28, "range": 2.6, "cost": 65,
 	},
 	"hammer_b": {
-		"id": "hammer_b", "name": "Crag Warhammer", "archetype": "heavy",
-		"model": "res://assets/models/weapons/hammer_B.gltf", "damage": 42, "range": 2.7, "cost": 135,
+		"id": "hammer_b", "name": "Crag Warhammer", "archetype": "heavy", "rarity": "Rare",
+		"model": "res://assets/models/weapons/hammer_B.gltf", "damage": 42, "range": 2.8, "cost": 135,
+	},
+	"hammer_c": {
+		"id": "hammer_c", "name": "Titan Sunhammer", "archetype": "heavy", "rarity": "Legendary",
+		"model": "res://assets/models/weapons/hammer_C.gltf", "damage": 56, "range": 3.0, "cost": 230,
+	},
+	"spear_a": {
+		"id": "spear_a", "name": "Wildwood Spear", "archetype": "heavy", "rarity": "Rare",
+		"model": "res://assets/models/weapons/spear_A.gltf", "damage": 35, "range": 3.3, "cost": 95,
 	},
 	"halberd": {
-		"id": "halberd", "name": "Outpost Halberd", "archetype": "heavy",
-		"model": "res://assets/models/weapons/halberd.gltf", "damage": 54, "range": 3.2, "cost": 220,
+		"id": "halberd", "name": "Outpost Halberd", "archetype": "heavy", "rarity": "Legendary",
+		"model": "res://assets/models/weapons/halberd.gltf", "damage": 54, "range": 3.4, "cost": 220,
 	},
+	# --- RANGED BOWS (ranged: Light arrow_A quick-shot + Heavy 3-arrow arrow_B volley) ---
 	"bow_a": {
-		"id": "bow_a", "name": "Ashwood Bow", "archetype": "ranged",
-		"model": "res://assets/models/weapons/bow_A_withString.gltf", "damage": 20, "range": 18.0, "cost": 0,
+		"id": "bow_a", "name": "Ashwood Bow", "archetype": "ranged", "rarity": "Common",
+		"model": "res://assets/models/weapons/bow_A_withString.gltf", "damage": 20, "range": 28.0, "cost": 0,
 	},
 	"bow_b": {
-		"id": "bow_b", "name": "Grove Recurve Bow", "archetype": "ranged",
-		"model": "res://assets/models/weapons/bow_B_withString.gltf", "damage": 36, "range": 22.0, "cost": 110,
+		"id": "bow_b", "name": "Grove Recurve Bow", "archetype": "ranged", "rarity": "Epic",
+		"model": "res://assets/models/weapons/bow_B_withString.gltf", "damage": 38, "range": 34.0, "cost": 130,
 	},
+	# --- MAGIC STAVES & WANDS (magic: Light arcane bolt + Heavy explosive spell burst) ---
 	"staff_a": {
-		"id": "staff_a", "name": "Elderwood Staff", "archetype": "magic",
-		"model": "res://assets/models/weapons/staff_A.gltf", "damage": 22, "range": 14.0, "cost": 0,
+		"id": "staff_a", "name": "Elderwood Staff", "archetype": "magic", "rarity": "Common",
+		"model": "res://assets/models/weapons/staff_A.gltf", "damage": 22, "range": 22.0, "cost": 0,
 	},
 	"staff_b": {
-		"id": "staff_b", "name": "Starlight Staff", "archetype": "magic",
-		"model": "res://assets/models/weapons/staff_B.gltf", "damage": 40, "range": 16.0, "cost": 145,
+		"id": "staff_b", "name": "Starlight Staff", "archetype": "magic", "rarity": "Epic",
+		"model": "res://assets/models/weapons/staff_B.gltf", "damage": 42, "range": 26.0, "cost": 155,
 	},
 	"wand_a": {
-		"id": "wand_a", "name": "Ember Wand", "archetype": "magic",
-		"model": "res://assets/models/weapons/wand_A.gltf", "damage": 28, "range": 13.0, "cost": 65,
+		"id": "wand_a", "name": "Ember Wand", "archetype": "magic", "rarity": "Rare",
+		"model": "res://assets/models/weapons/wand_A.gltf", "damage": 30, "range": 20.0, "cost": 75,
 	},
 }
 
@@ -148,9 +196,11 @@ var potions: int = 3
 var enemies_defeated: int = 0
 
 var unlocked_weapons: Array[String] = ["sword_a"]
+var unlocked_offhands: Array[String] = ["shield_a"]
 var equipped_weapon_id: String = "sword_a"
 var equipped_offhand_id: String = "shield_a"
 var completed_quests: Array[String] = []
+var opened_chests: Array[String] = []
 
 
 func apply_new_hero_profile(profile: Dictionary) -> void:
@@ -172,15 +222,21 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 	potions = 3
 	enemies_defeated = 0
 	completed_quests.clear()
+	opened_chests.clear()
 
 	var starter_w: String = str(cls.get("starter_weapon", "sword_a"))
+	var starter_off: String = str(cls.get("starter_offhand", ""))
 	unlocked_weapons = [starter_w]
+	unlocked_offhands = []
+	if not starter_off.is_empty():
+		unlocked_offhands.append(starter_off)
 	equipped_weapon_id = starter_w
-	equipped_offhand_id = str(cls.get("starter_offhand", ""))
+	equipped_offhand_id = starter_off
 
 	hero_profile_changed.emit()
 	stats_changed.emit()
 	weapon_changed.emit(get_equipped_weapon())
+	offhand_changed.emit(equipped_offhand_id)
 
 
 func get_equipped_weapon() -> Dictionary:
@@ -193,6 +249,97 @@ func get_attack_damage(multiplier: float = 1.0) -> int:
 	var w: Dictionary = get_equipped_weapon()
 	var base: float = float(w.get("damage", 18)) + float((level - 1) * 5)
 	return int(round(base * multiplier))
+
+
+func unlock_weapon(weapon_id: String, auto_equip: bool = false) -> bool:
+	if not WEAPON_CATALOG.has(weapon_id):
+		return false
+	var added: bool = false
+	if not unlocked_weapons.has(weapon_id):
+		unlocked_weapons.append(weapon_id)
+		added = true
+	if auto_equip:
+		equip_weapon(weapon_id)
+	return added
+
+
+func unlock_offhand(offhand_id: String, auto_equip: bool = false) -> bool:
+	if not SHIELD_CATALOG.has(offhand_id):
+		return false
+	var added: bool = false
+	if not unlocked_offhands.has(offhand_id):
+		unlocked_offhands.append(offhand_id)
+		added = true
+	if auto_equip:
+		equip_offhand(offhand_id)
+	return added
+
+
+func equip_weapon(weapon_id: String) -> void:
+	if not WEAPON_CATALOG.has(weapon_id):
+		return
+	if not unlocked_weapons.has(weapon_id):
+		unlocked_weapons.append(weapon_id)
+	equipped_weapon_id = weapon_id
+	weapon_changed.emit(get_equipped_weapon())
+
+
+func equip_offhand(offhand_id: String) -> void:
+	if offhand_id.is_empty():
+		equipped_offhand_id = ""
+		offhand_changed.emit("")
+		return
+	if not SHIELD_CATALOG.has(offhand_id):
+		return
+	if not unlocked_offhands.has(offhand_id):
+		unlocked_offhands.append(offhand_id)
+	equipped_offhand_id = offhand_id
+	offhand_changed.emit(equipped_offhand_id)
+
+
+func cycle_weapon() -> Dictionary:
+	if unlocked_weapons.is_empty():
+		return get_equipped_weapon()
+	var idx: int = unlocked_weapons.find(equipped_weapon_id)
+	var next_idx: int = (idx + 1) % unlocked_weapons.size()
+	equip_weapon(unlocked_weapons[next_idx])
+	return get_equipped_weapon()
+
+
+func cycle_offhand() -> String:
+	if unlocked_offhands.is_empty():
+		return ""
+	var options: Array[String] = unlocked_offhands.duplicate()
+	options.append("") # Allow unequipping offhand
+	var idx: int = options.find(equipped_offhand_id)
+	var next_idx: int = (idx + 1) % options.size()
+	equip_offhand(options[next_idx])
+	return equipped_offhand_id
+
+
+func use_health_potion() -> bool:
+	if potions <= 0:
+		notify("No Health Potions remaining!")
+		return false
+	if hp >= max_hp - 0.5:
+		notify("Health is already full!")
+		return false
+	potions -= 1
+	var heal_amt: float = round(max_hp * 0.45)
+	hp = minf(max_hp, hp + heal_amt)
+	potion_changed.emit(potions)
+	stats_changed.emit()
+	notify("Restored +%d HP!" % int(heal_amt))
+	return true
+
+
+func is_chest_opened(chest_id: String) -> bool:
+	return opened_chests.has(chest_id)
+
+
+func mark_chest_opened(chest_id: String) -> void:
+	if not opened_chests.has(chest_id):
+		opened_chests.append(chest_id)
 
 
 func add_gold(amount: int) -> void:
@@ -237,9 +384,11 @@ func to_save_dict() -> Dictionary:
 		"potions": potions,
 		"enemies_defeated": enemies_defeated,
 		"unlocked_weapons": unlocked_weapons.duplicate(),
+		"unlocked_offhands": unlocked_offhands.duplicate(),
 		"equipped_weapon_id": equipped_weapon_id,
 		"equipped_offhand_id": equipped_offhand_id,
 		"completed_quests": completed_quests.duplicate(),
+		"opened_chests": opened_chests.duplicate(),
 	}
 
 
@@ -262,21 +411,40 @@ func from_save_dict(data: Dictionary) -> void:
 	unlocked_weapons.clear()
 	var saved_weapons: Array = data.get("unlocked_weapons", ["sword_a"]) as Array
 	for item in saved_weapons:
-		unlocked_weapons.append(str(item))
+		var wid: String = str(item)
+		if WEAPON_CATALOG.has(wid) and not unlocked_weapons.has(wid):
+			unlocked_weapons.append(wid)
 	if unlocked_weapons.is_empty():
 		unlocked_weapons.append("sword_a")
 
+	unlocked_offhands.clear()
+	var saved_off: Array = data.get("unlocked_offhands", []) as Array
+	for item in saved_off:
+		var oid: String = str(item)
+		if SHIELD_CATALOG.has(oid) and not unlocked_offhands.has(oid):
+			unlocked_offhands.append(oid)
+
 	equipped_weapon_id = str(data.get("equipped_weapon_id", unlocked_weapons[0]))
+	if not WEAPON_CATALOG.has(equipped_weapon_id):
+		equipped_weapon_id = unlocked_weapons[0]
 	equipped_offhand_id = str(data.get("equipped_offhand_id", ""))
+	if not equipped_offhand_id.is_empty() and not unlocked_offhands.has(equipped_offhand_id):
+		unlocked_offhands.append(equipped_offhand_id)
 
 	completed_quests.clear()
 	var saved_quests: Array = data.get("completed_quests", []) as Array
 	for q in saved_quests:
 		completed_quests.append(str(q))
 
+	opened_chests.clear()
+	var saved_chests: Array = data.get("opened_chests", []) as Array
+	for cid in saved_chests:
+		opened_chests.append(str(cid))
+
 	hero_profile_changed.emit()
 	stats_changed.emit()
 	weapon_changed.emit(get_equipped_weapon())
+	offhand_changed.emit(equipped_offhand_id)
 
 
 func notify(text: String) -> void:

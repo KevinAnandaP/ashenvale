@@ -47,9 +47,13 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Interact": ["ual/Interact"],
 	"Hurt": ["ual/Hit_Chest"],
 	"Death": ["ual/Death01"],
+	"NPC_Talk": ["ual/Idle_Talking", "ual/Idle_Talking_Loop", "ual/Idle", "ual/Idle_Loop"],
+	"NPC_FoldArms": ["ual/Idle_FoldArms", "ual/Idle_FoldArms_Loop", "ual/Idle", "ual/Idle_Loop"],
+	"NPC_Work": ["ual/Fixing_Kneeling", "ual/Interact", "ual/Idle", "ual/Idle_Loop"],
+	"NPC_Torch": ["ual/Idle_Torch", "ual/Idle_Torch_Loop", "ual/Idle", "ual/Idle_Loop"],
 }
 
-const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Jump"]
+const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Jump", "NPC_Talk", "NPC_FoldArms", "NPC_Work", "NPC_Torch"]
 
 var _rig_container: Node3D = null
 var _skeleton: Skeleton3D = null

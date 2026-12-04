@@ -30,23 +30,23 @@ const HAIR_COLORS: Array[Dictionary] = [
 	{"name": "Forest", "hex": "#2f6b47"},
 ]
 
-const STATE_CLIPS: Dictionary = {
-	"Idle": "ual/Sword_Idle",
-	"Walk": "ual/Walk_Loop",
-	"Jog": "ual/Jog_Fwd_Loop",
-	"Sprint": "ual/Sprint_Loop",
-	"Block": "ual/Sword_Block",
-	"Jump": "ual/Jump_Loop",
-	"Roll": "ual/Roll",
-	"Attack_A": "ual/Sword_Regular_A",
-	"Attack_B": "ual/Sword_Regular_B",
-	"Attack_C": "ual/Sword_Regular_C",
-	"Attack_Heavy": "ual/Sword_Heavy_Combo",
-	"Cast": "ual/Spell_Simple_Shoot",
-	"Consume": "ual/Consume",
-	"Interact": "ual/Interact",
-	"Hurt": "ual/Hit_Chest",
-	"Death": "ual/Death01",
+const STATE_CLIP_CANDIDATES: Dictionary = {
+	"Idle": ["ual/Sword_Idle", "ual/Idle", "ual/Idle_Loop"],
+	"Walk": ["ual/Walk", "ual/Walk_Loop", "ual/Walk_Formal", "ual/Walk_Formal_Loop"],
+	"Jog": ["ual/Jog_Fwd", "ual/Jog_Fwd_Loop", "ual/Walk", "ual/Walk_Loop"],
+	"Sprint": ["ual/Sprint", "ual/Sprint_Loop", "ual/Jog_Fwd", "ual/Jog_Fwd_Loop"],
+	"Block": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
+	"Jump": ["ual/Jump", "ual/Jump_Loop", "ual/Jump_Start"],
+	"Roll": ["ual/Roll"],
+	"Attack_A": ["ual/Sword_Regular_A", "ual/Sword_Attack"],
+	"Attack_B": ["ual/Sword_Regular_B", "ual/Sword_Attack"],
+	"Attack_C": ["ual/Sword_Regular_C", "ual/Sword_Attack"],
+	"Attack_Heavy": ["ual/Sword_Heavy_Combo", "ual/Sword_Attack"],
+	"Cast": ["ual/Spell_Simple_Shoot"],
+	"Consume": ["ual/Consume"],
+	"Interact": ["ual/Interact"],
+	"Hurt": ["ual/Hit_Chest"],
+	"Death": ["ual/Death01"],
 }
 
 const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Jump"]
@@ -185,10 +185,10 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 			if packed != null:
 				var inst: Node3D = packed.instantiate() as Node3D
 				if archetype == "ranged":
-					# Bows held vertically in left hand with curved bow arc forward and string toward archer
+					# Bows held vertically in left hand with curved wood arc forward and string toward archer
 					_left_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.08, 0.02)
-					inst.rotation_degrees = Vector3(0.0, 180.0, 90.0)
+					inst.rotation_degrees = Vector3(90.0, 0.0, 90.0)
 					inst.scale = Vector3(0.58, 0.58, 0.58)
 					_left_weapon_node = inst
 				elif archetype == "magic":
@@ -214,8 +214,8 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 			if spacked != null:
 				var sinst: Node3D = spacked.instantiate() as Node3D
 				_left_hand_socket.add_child(sinst)
-				sinst.position = Vector3(-0.04, 0.06, 0.06)
-				sinst.rotation_degrees = Vector3(90.0, 180.0, 0.0)
+				sinst.position = Vector3(0.0, 0.05, -0.02)
+				sinst.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 				sinst.scale = Vector3(0.60, 0.60, 0.60)
 				_left_weapon_node = sinst
 
@@ -233,13 +233,22 @@ func set_locomotion_speed(normalized_speed: float) -> void:
 	travel(target_state)
 
 
+func _resolve_clip(state_name: String) -> String:
+	if _anim_player == null or not STATE_CLIP_CANDIDATES.has(state_name):
+		return ""
+	var candidates: Array = STATE_CLIP_CANDIDATES[state_name] as Array
+	for c in candidates:
+		var cname: String = str(c)
+		if _anim_player.has_animation(cname):
+			return cname
+	return ""
+
+
 ## Smoothly crossfades to any named state (no-op if already playing that looping state).
 func travel(state_name: String, blend: float = 0.14) -> void:
-	if _anim_player == null or not STATE_CLIPS.has(state_name):
-		return
-	var clip: String = str(STATE_CLIPS[state_name])
-	if not _anim_player.has_animation(clip):
-		push_warning("ModularCharacterRig: Missing animation clip " + clip)
+	var clip: String = _resolve_clip(state_name)
+	if clip.is_empty():
+		push_warning("ModularCharacterRig: Missing animation for state " + state_name)
 		return
 	if _current_state == state_name and _anim_player.is_playing():
 		return
@@ -249,11 +258,9 @@ func travel(state_name: String, blend: float = 0.14) -> void:
 
 ## Immediately starts/restarts an action state (combos, roll, cast, block, preview buttons).
 func play_action(state_name: String, blend: float = 0.08, speed: float = 1.0) -> void:
-	if _anim_player == null or not STATE_CLIPS.has(state_name):
-		return
-	var clip: String = str(STATE_CLIPS[state_name])
-	if not _anim_player.has_animation(clip):
-		push_warning("ModularCharacterRig: Missing animation clip " + clip)
+	var clip: String = _resolve_clip(state_name)
+	if clip.is_empty():
+		push_warning("ModularCharacterRig: Missing animation for state " + state_name)
 		return
 	_current_state = state_name
 	_anim_player.stop()

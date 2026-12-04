@@ -6,23 +6,39 @@ const UAL1_PATH := "res://assets/models/animations/UAL1_Standard.glb"
 const UAL2_PATH := "res://assets/models/animations/UAL2_Standard.glb"
 
 const LOOPING_ANIMS: PackedStringArray = [
+	"Idle",
 	"Idle_Loop",
 	"Sword_Idle",
 	"Sword_Block",
+	"Idle_Shield",
 	"Idle_Shield_Loop",
+	"Walk",
 	"Walk_Loop",
+	"Walk_Formal",
 	"Walk_Formal_Loop",
+	"Jog_Fwd",
 	"Jog_Fwd_Loop",
+	"Sprint",
 	"Sprint_Loop",
 	"Jump_Loop",
+	"Jump",
+	"Crouch_Idle",
 	"Crouch_Idle_Loop",
+	"Crouch_Fwd",
 	"Crouch_Fwd_Loop",
+	"Spell_Simple_Idle",
 	"Spell_Simple_Idle_Loop",
+	"Zombie_Idle",
 	"Zombie_Idle_Loop",
+	"Zombie_Walk_Fwd",
 	"Zombie_Walk_Fwd_Loop",
+	"Idle_Talking",
 	"Idle_Talking_Loop",
+	"Idle_FoldArms",
 	"Idle_FoldArms_Loop",
+	"Idle_Lantern",
 	"Idle_Lantern_Loop",
+	"Idle_Torch",
 	"Idle_Torch_Loop",
 ]
 
@@ -63,7 +79,9 @@ func _merge_glb(path: String) -> void:
 				var src: Animation = lib.get_animation(anim_name)
 				var copy: Animation = src.duplicate(true) as Animation
 				if copy != null:
-					copy.loop_mode = Animation.LOOP_LINEAR if LOOPING_ANIMS.has(anim_name) else Animation.LOOP_NONE
+					var base_name: String = String(anim_name).trim_suffix("_Loop").trim_suffix("_loop")
+					var should_loop: bool = LOOPING_ANIMS.has(anim_name) or LOOPING_ANIMS.has(base_name) or copy.loop_mode == Animation.LOOP_LINEAR
+					copy.loop_mode = Animation.LOOP_LINEAR if should_loop else Animation.LOOP_NONE
 					_master_library.add_animation(anim_name, copy)
 	inst.free()
 

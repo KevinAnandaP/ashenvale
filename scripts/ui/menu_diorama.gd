@@ -63,9 +63,10 @@ func _setup_sky_shader() -> void:
 func _build_sculpted_terrain() -> void:
 	_terrain = StylizedTerrain.new()
 	_terrain.name = "SculptedMeadow"
-	_terrain.terrain_size = Vector2(96.0, 96.0)
-	_terrain.subdivisions = 88
-	_terrain.hill_amplitude = 3.6
+	_terrain.terrain_size = Vector2(180.0, 180.0)
+	_terrain.chunk_grid = Vector2i(2, 2)
+	_terrain.subdivisions_per_chunk = 56
+	_terrain.hill_amplitude = 4.2
 	_terrain.generate_collision = false
 	_terrain.configure_noise(2026)
 	add_child(_terrain)

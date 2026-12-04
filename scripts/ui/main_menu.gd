@@ -4,7 +4,7 @@ extends Control
 ## Settings modal (persisted via SaveManager), and transition.gdshader scene transitions.
 
 const CHARACTER_CREATOR_SCENE := "res://scenes/character/character_creator.tscn"
-const GAME_WORLD_SCENE := "res://scenes/world/open_world_stub.tscn"
+const GAME_WORLD_SCENE := "res://scenes/world/open_world.tscn"
 
 @onready var crest_icon: TextureRect = $Overlay/LeftCol/TitleGroup/CrestIcon
 @onready var new_game_btn: Button = $Overlay/LeftCol/MenuBox/NewGameBtn
@@ -38,7 +38,7 @@ func _ready() -> void:
 	_refresh_continue_state()
 	_sync_settings_ui()
 	settings_overlay.visible = false
-	version_label.text = "v0.1  |  Godot 4.7.2  |  Milestone 1: Starting Menu"
+	version_label.text = "v0.3  |  Godot 4.7.2  |  Milestone 3: Stylized Nature Open World"
 
 	new_game_btn.pressed.connect(_on_new_game)
 	continue_btn.pressed.connect(_on_continue)

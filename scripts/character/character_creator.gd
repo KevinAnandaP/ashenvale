@@ -5,7 +5,7 @@ extends Control
 ## & interactive AnimationTree preview buttons), then saves and launches into the world.
 
 const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
-const GAME_WORLD_SCENE := "res://scenes/world/open_world_stub.tscn"
+const GAME_WORLD_SCENE := "res://scenes/world/open_world.tscn"
 const CLASS_IDS: Array[String] = ["vanguard", "ranger", "arcanist", "warden"]
 
 @onready var stage_viewport: SubViewportContainer = $StageViewport

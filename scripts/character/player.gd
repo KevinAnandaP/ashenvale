@@ -6,6 +6,7 @@ extends CharacterBody3D
 ## and surface-aware grass/stone footsteps SFX.
 
 signal pause_toggled(is_paused: bool)
+signal map_toggled(is_open: bool)
 signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
 
@@ -35,6 +36,7 @@ var _coyote_timer: float = 0.0
 var _step_timer: float = 0.0
 var _walk_slow_mode: bool = false
 var _is_paused: bool = false
+var _is_map_open: bool = false
 var _stamina_exhausted: bool = false
 var _stamina_regen_delay: float = 0.0
 
@@ -69,9 +71,29 @@ func _ready() -> void:
 
 
 func set_paused(paused: bool) -> void:
+	if paused and _is_map_open:
+		set_map_open(false)
 	_is_paused = paused
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_is_paused or _is_map_open) else Input.MOUSE_MODE_CAPTURED
 	pause_toggled.emit(paused)
+
+
+func set_map_open(open: bool) -> void:
+	if open and _is_paused:
+		return
+	if _is_map_open == open:
+		return
+	_is_map_open = open
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_is_paused or _is_map_open) else Input.MOUSE_MODE_CAPTURED
+	map_toggled.emit(open)
+
+
+func is_map_open() -> bool:
+	return _is_map_open
+
+
+func get_facing_yaw() -> float:
+	return rig_pivot.rotation.y if rig_pivot != null else _yaw
 
 
 func toggle_torch() -> void:
@@ -91,10 +113,19 @@ func get_camera_yaw() -> float:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		set_paused(not _is_paused)
+		if _is_map_open:
+			set_map_open(false)
+		else:
+			set_paused(not _is_paused)
 		return
 
-	if _is_paused:
+	if event is InputEventKey:
+		var mk: InputEventKey = event as InputEventKey
+		if mk.pressed and not mk.echo and mk.keycode == KEY_M and not _is_paused:
+			set_map_open(not _is_map_open)
+			return
+
+	if _is_paused or _is_map_open:
 		return
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -139,7 +170,7 @@ func _physics_process(delta: float) -> void:
 	camera_pivot.rotation.x = _pitch
 	spring_arm.spring_length = lerpf(spring_arm.spring_length, _target_spring_len, 10.0 * delta)
 
-	if _is_paused:
+	if _is_paused or _is_map_open:
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 		if not is_on_floor():

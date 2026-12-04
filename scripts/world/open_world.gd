@@ -75,6 +75,8 @@ var _last_player_chunk := Vector2i(9999, 9999)
 
 var _camp_lights: Array[OmniLight3D] = []
 var _ambient_motes: GPUParticles3D = null
+var _map_texture: Texture2D = null
+var _map_markers: Array[Dictionary] = []
 
 var _time_of_day: float = 0.36
 var _current_biome: String = ""
@@ -103,6 +105,7 @@ func _ready() -> void:
 	_spawn_outpost_npcs()
 	_build_major_world_landmarks()
 	_setup_ambient_world_particles()
+	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 256)
 
 	var spawn_y: float = terrain.get_height(0.0, 5.5) + 0.15
 	player.global_position = Vector3(0.0, spawn_y, 5.5)
@@ -130,6 +133,18 @@ func advance_time_of_day(step: float = 0.14) -> void:
 	_time_of_day = fmod(_time_of_day + step, 1.0)
 	_apply_lighting_for_time()
 	AudioManager.play_ui("swipe", -8.0)
+
+
+func get_map_texture() -> Texture2D:
+	return _map_texture
+
+
+func get_map_markers() -> Array[Dictionary]:
+	return _map_markers
+
+
+func get_world_size() -> float:
+	return WORLD_SIZE
 
 
 func _process(delta: float) -> void:
@@ -499,6 +514,12 @@ func _check_player_biome(force: bool) -> void:
 
 
 func _build_ranger_outpost() -> void:
+	_map_markers.append({
+		"name": "Ashenvale Outpost",
+		"subtitle": "Safe Haven — Blacksmith, Herbalist & Scouts",
+		"kind": "outpost",
+		"pos": Vector2(0.0, 0.0),
+	})
 	# Central cobblestone outpost square (0, 0) sitting cleanly on the flat y=0.30 courtyard plateau
 	for x in range(-4, 5):
 		for z in range(-3, 5):
@@ -680,6 +701,12 @@ func _spawn_npc(
 	npc.position = Vector3(pos_xz.x, terrain.get_height(pos_xz.x, pos_xz.z), pos_xz.z)
 	npc.rotation_degrees.y = yaw_deg
 	landmarks_root.add_child(npc)
+	_map_markers.append({
+		"name": n_name,
+		"subtitle": n_role,
+		"kind": "npc",
+		"pos": Vector2(pos_xz.x, pos_xz.z),
+	})
 
 
 ## Major hand-placed hero landmarks across the 1,280m x 1,280m open world!
@@ -694,6 +721,12 @@ func _build_major_world_landmarks() -> void:
 	_place_in(landmarks_root, "res://assets/models/village/Prop_Vine4.gltf", ruin_origin + Vector3(2.6, 0.4, 0.9), 180.0, Vector3(1.3, 1.3, 1.3), false)
 	_place_torch_post(landmarks_root, ruin_origin.x - 3.0, ruin_origin.z + 2.2, 0.0)
 	_place_torch_post(landmarks_root, ruin_origin.x + 3.0, ruin_origin.z + 2.2, 0.0)
+	_map_markers.append({
+		"name": "Overgrown Arch Ruins",
+		"subtitle": "Ancient Gateway into the Twisted Grove",
+		"kind": "ruin",
+		"pos": Vector2(ruin_x, -230.0),
+	})
 
 	# 2. Far Northern Boss Sanctuary Ring (z = -440)
 	var boss_x: float = terrain.get_trail_center_x(-440.0)
@@ -704,12 +737,24 @@ func _build_major_world_landmarks() -> void:
 		_place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_2.gltf", Vector3(bx, terrain.get_height(bx, bz) - 0.5, bz), rad_to_deg(ang), Vector3(3.4, 4.6, 3.4), true, Vector3.ZERO, "convex")
 		_place_torch_post(landmarks_root, boss_x + cos(ang) * 11.5, -440.0 + sin(ang) * 11.5, rad_to_deg(ang) + 180.0)
 	_place_grounded("res://assets/models/props/Chest_Wood.gltf", boss_x, -448.0, 0.0, Vector3(1.45, 1.45, 1.45), true)
+	_map_markers.append({
+		"name": "Cinderlord Sanctuary",
+		"subtitle": "Ancient Standing-Stone Boss Arena",
+		"kind": "boss",
+		"pos": Vector2(boss_x, -440.0),
+	})
 
 	# 3. Eastern Amber Autumn Watchtower Outpost (x = +320)
 	var east_z: float = terrain.get_crossroad_center_z(320.0) - 10.0
 	_build_complete_cottage(Vector3(320.0, terrain.get_height(320.0, east_z), east_z), -20.0)
 	_place_torch_post(landmarks_root, 315.0, east_z + 5.0, 0.0)
 	_place_grounded("res://assets/models/props/Chest_Wood.gltf", 325.0, east_z + 4.5, -35.0, Vector3(1.35, 1.35, 1.35), true)
+	_map_markers.append({
+		"name": "Amber Ridge Watchpost",
+		"subtitle": "Eastern Ranger Cabin & Supply Cache",
+		"kind": "tower",
+		"pos": Vector2(320.0, east_z),
+	})
 
 	# 4. Western Sunbleached Badlands Caravan Ruin (x = -320)
 	var west_z: float = terrain.get_crossroad_center_z(-320.0) + 10.0
@@ -718,6 +763,12 @@ func _build_major_world_landmarks() -> void:
 	_place_in(landmarks_root, "res://assets/models/village/Prop_Wagon.gltf", west_origin + Vector3(5.5, 0.0, -3.0), 40.0, Vector3.ONE, true, Vector3(2.5, 1.8, 4.0))
 	_place_torch_post(landmarks_root, -317.0, west_z + 3.0, 90.0)
 	_place_grounded("res://assets/models/props/Chest_Wood.gltf", -323.0, west_z - 2.0, 110.0, Vector3(1.35, 1.35, 1.35), true)
+	_map_markers.append({
+		"name": "Badlands Caravan Arch",
+		"subtitle": "Desert Outpost & Abandoned Supply Wagon",
+		"kind": "ruin",
+		"pos": Vector2(-320.0, west_z),
+	})
 
 
 func _build_roadside_camp_in(parent: Node3D, cx: float, cz: float) -> void:

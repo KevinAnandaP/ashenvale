@@ -979,15 +979,15 @@ func _on_skill_modifier_changed(lt_held: bool) -> void:
 
 func _refresh_input_glyphs() -> void:
 	if _using_gamepad:
-		slot_lmb_key.text = "RB"
-		slot_rmb_key.text = "RT"
+		slot_lmb_key.text = "X / RB"
+		slot_rmb_key.text = "Y / RT"
 		slot_block_key.text = "LB"
 		slot_parry_key.text = "LB Tap"
-		slot_pot_key.text = "[X]"
+		slot_pot_key.text = "D-Pad ↑"
 		weapon_swap_tag.text = "[D-Pad →]"
 		loadout_btn.text = "Skill Loadout [D-Pad ↓]"
 		close_loadout_btn.text = "Close [B]"
-		controls_lbl.text = "LS/RS: Move/Cam | B: Roll/Sprint | R3: Lock | Y: Use | D-Pad ↓: Loadout\nRB/RT: Atk | LB: Guard/Parry | LT+XYBA: Skills | X: Flask | Back: Map"
+		controls_lbl.text = "LS/RS: Move/Cam | B: Roll/Sprint | R3: Lock | Y: Use | D-Pad ↓: Loadout\nX/RB: Light | Y/RT: Heavy | LB: Guard/Parry | LT+XYBA: Skills | D-Pad ↑: Flask"
 	else:
 		slot_lmb_key.text = "LMB"
 		slot_rmb_key.text = "RMB"

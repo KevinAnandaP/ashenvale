@@ -566,7 +566,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var lt_now: bool = Input.get_joy_axis(jb.device, JOY_AXIS_TRIGGER_LEFT) >= 0.40
 		if jb.pressed:
 			if lt_now:
-				# Hold LT + Face Button -> Cast your 4 Attuned Skills!
+				# Hold LT + Face Button -> Cast your 4 Attuned Skills! (LT + D-Pad Up -> Torch)
 				if jb.button_index == JOY_BUTTON_X:
 					_try_attuned_slot(0)
 					return
@@ -578,6 +578,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				elif jb.button_index == JOY_BUTTON_A:
 					_try_attuned_slot(3)
+					return
+				elif jb.button_index == JOY_BUTTON_DPAD_UP:
+					toggle_torch()
 					return
 			match jb.button_index:
 				JOY_BUTTON_RIGHT_SHOULDER:
@@ -596,10 +599,16 @@ func _unhandled_input(event: InputEvent) -> void:
 					_pad_b_hold_time = 0.0
 					return
 				JOY_BUTTON_X:
-					_try_use_potion()
+					if _nearby_interactable != null and is_instance_valid(_nearby_interactable):
+						_try_interact()
+					else:
+						_try_light_attack()
 					return
 				JOY_BUTTON_Y:
-					_try_interact()
+					if _nearby_interactable != null and is_instance_valid(_nearby_interactable):
+						_try_interact()
+					else:
+						_try_heavy_attack()
 					return
 				JOY_BUTTON_RIGHT_STICK:
 					_toggle_lock_on()
@@ -611,7 +620,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					_try_swap_offhand()
 					return
 				JOY_BUTTON_DPAD_UP:
-					toggle_torch()
+					_try_use_potion()
 					return
 				JOY_BUTTON_DPAD_DOWN:
 					set_loadout_open(true)

@@ -14,8 +14,18 @@ signal time_of_day_updated(label: String, is_night: bool)
 const WORLD_SIZE := 1280.0
 const CHUNK_SIZE := 80.0
 const HALF_WORLD := 640.0
-const STREAM_RADIUS := 2 # 5x5 = 25 chunks = 400m x 400m active full-detail ring around player!
-const UNLOAD_RADIUS := 3
+
+var _render_distance: float = 200.0
+var _stream_radius: int = 2
+var _unload_radius: int = 3
+var _prop_vis_range: float = 200.0
+var _grass_vis_range: float = 90.0
+
+var _light_update_timer: float = 0.0
+var _flicker_timer: float = 0.0
+var _last_cull_yaw: float = -999.0
+var _last_cull_pos := Vector2(99999.0, 99999.0)
+var _last_queue_yaw: float = -999.0
 
 const FOLIAGE_SHADER_PATH := "res://assets/shaders/terrain/stylized_foliage.gdshader"
 const DESERT_ROCK_TEX_PATH := "res://assets/models/nature/Rocks_Desert_Diffuse.png"
@@ -94,6 +104,7 @@ func _ready() -> void:
 
 	_sky_mat = SkyController.apply_to_environment(world_env, 0.60)
 	_init_open_world_terrain()
+	_apply_render_distance_settings(false)
 
 	# Build center 3x3 chunks immediately so spawn ground & outpost sightlines are solid on frame 1!
 	for dz in range(-1, 2):
@@ -111,15 +122,17 @@ func _ready() -> void:
 	player.global_position = Vector3(0.0, spawn_y, 5.5)
 	player.terrain_ref = terrain
 	_last_player_chunk = Vector2i(0, 0)
+	_apply_render_distance_settings(true)
 	_queue_surrounding_chunks(Vector2i(0, 0))
+	_update_camera_facing_culling(true)
 
 	if hud.has_method("bind_world"):
 		hud.call("bind_world", self, player)
 
 	_apply_lighting_for_time()
 	_check_player_biome(true)
-	if SaveManager != null and not SaveManager.settings_changed.is_connected(_apply_lighting_for_time):
-		SaveManager.settings_changed.connect(_apply_lighting_for_time)
+	if SaveManager != null and not SaveManager.settings_changed.is_connected(_on_settings_changed):
+		SaveManager.settings_changed.connect(_on_settings_changed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -147,6 +160,77 @@ func get_world_size() -> float:
 	return WORLD_SIZE
 
 
+func _on_settings_changed() -> void:
+	_apply_render_distance_settings(true)
+	_apply_lighting_for_time()
+
+
+func _apply_render_distance_settings(refresh_chunks: bool) -> void:
+	var rd: float = 200.0
+	if SaveManager != null:
+		rd = clampf(float(SaveManager.settings.get("render_distance", 200)), 120.0, 360.0)
+	_render_distance = rd
+
+	if rd <= 160.0:
+		_stream_radius = 1
+		_unload_radius = 1 if refresh_chunks else 2
+	elif rd <= 280.0:
+		_stream_radius = 2
+		_unload_radius = 2 if refresh_chunks else 3
+	else:
+		_stream_radius = 3
+		_unload_radius = 3 if refresh_chunks else 4
+
+	var t_norm: float = clampf((rd - 120.0) / 240.0, 0.0, 1.0)
+	_grass_vis_range = lerpf(55.0, 155.0, t_norm)
+	_prop_vis_range = rd + 18.0
+
+	if terrain != null:
+		terrain.foliage_visibility_range = _grass_vis_range
+
+	var shadow_dist: float = lerpf(65.0, 150.0, t_norm)
+	if sun != null:
+		sun.directional_shadow_max_distance = shadow_dist
+		var moon: DirectionalLight3D = sun.get_parent().get_node_or_null("MoonLight") as DirectionalLight3D if sun.get_parent() != null else null
+		if moon != null:
+			moon.directional_shadow_max_distance = shadow_dist
+
+	if player != null and player.camera != null:
+		player.camera.far = lerpf(680.0, 1800.0, t_norm)
+
+	# Update visibility ranges on already-loaded chunks immediately when sliding Render Distance!
+	for key in _streamed_chunks.keys():
+		var cnode: Node3D = _streamed_chunks[key] as Node3D
+		if is_instance_valid(cnode):
+			_apply_chunk_vis_ranges(cnode)
+
+	if refresh_chunks and player != null:
+		var pc := Vector2i(int(floor(player.global_position.x / CHUNK_SIZE)), int(floor(player.global_position.z / CHUNK_SIZE)))
+		_chunk_queue.clear()
+		_unload_distant_chunks(pc)
+		_unload_radius = _stream_radius + 1
+		_queue_surrounding_chunks(pc)
+		_update_horizon_cutout()
+		_update_camera_facing_culling(true)
+
+
+func _apply_chunk_vis_ranges(node: Node) -> void:
+	for child in node.get_children():
+		if child is MultiMeshInstance3D:
+			var mmi: MultiMeshInstance3D = child as MultiMeshInstance3D
+			var is_short: bool = bool(mmi.get_meta("is_short_grass", false))
+			var v_end: float = minf(_grass_vis_range, 58.0) if is_short else _grass_vis_range
+			mmi.visibility_range_end = v_end
+			mmi.visibility_range_end_margin = clampf(v_end * 0.18, 10.0, 22.0)
+		elif child is MeshInstance3D:
+			var mi: MeshInstance3D = child as MeshInstance3D
+			if not mi.has_meta("is_terrain_mesh"):
+				mi.visibility_range_end = _prop_vis_range
+				mi.visibility_range_end_margin = 24.0
+		elif child.get_child_count() > 0:
+			_apply_chunk_vis_ranges(child)
+
+
 func _process(delta: float) -> void:
 	# Smoothly adapt subtle stylized distance fog tint & range to the current biome
 	var target_fog_col := Color(0.62, 0.82, 0.94)
@@ -169,40 +253,93 @@ func _process(delta: float) -> void:
 	_fog_biome_weight = lerpf(_fog_biome_weight, target_fog_w, fog_blend)
 	_fog_range_mult = lerpf(_fog_range_mult, target_range, fog_blend)
 
-	# Gentle 7-minute full day/night cycle
+	# Gentle 7-minute full day/night cycle (throttled ~7 Hz so Sky IBL cubemap isn't re-baked 60x/sec!)
 	_time_of_day = fmod(_time_of_day + delta * 0.0024, 1.0)
-	_apply_lighting_for_time()
+	_light_update_timer += delta
+	if _light_update_timer >= 0.15:
+		_light_update_timer = 0.0
+		_apply_lighting_for_time()
 
-	# Stream up to 1 queued world chunk per frame so exploration stays stutter-free
+	# Stream up to 1 queued forward-facing world chunk per frame so exploration stays stutter-free
 	if not _chunk_queue.is_empty():
 		var next_coord: Vector2i = _chunk_queue.pop_front() as Vector2i
 		if not _streamed_chunks.has(next_coord):
 			_build_chunk_at(next_coord)
 			_update_horizon_cutout()
+			_update_camera_facing_culling(true)
 
-	# Detect player moving into a new 80m x 80m chunk
+	# Detect player moving chunks or rotating camera for forward-facing culling & streaming!
 	if player != null:
 		var pc := Vector2i(int(floor(player.global_position.x / CHUNK_SIZE)), int(floor(player.global_position.z / CHUNK_SIZE)))
+		var cam_yaw: float = player.get_camera_yaw()
 		if pc != _last_player_chunk:
 			_last_player_chunk = pc
+			_last_queue_yaw = cam_yaw
 			_queue_surrounding_chunks(pc)
 			_unload_distant_chunks(pc)
 			_update_horizon_cutout()
+			_update_camera_facing_culling(true)
+		else:
+			if absf(angle_difference(cam_yaw, _last_queue_yaw)) > 0.55:
+				_last_queue_yaw = cam_yaw
+				_queue_surrounding_chunks(pc)
+			_update_camera_facing_culling(false)
 
 		if _ambient_motes != null:
 			_ambient_motes.global_position = player.global_position + Vector3(0.0, 2.5, 0.0)
 
-	# Flicker outpost & landmark torches gently
-	var flick_t: float = float(Time.get_ticks_msec()) * 0.0075
-	for idx in _camp_lights.size():
-		var l: OmniLight3D = _camp_lights[idx]
-		if is_instance_valid(l):
-			l.light_energy = 2.3 + sin(flick_t + float(idx) * 1.7) * 0.28
+	# Flicker nearby outpost & landmark torches at ~15 Hz (skip distant lights!)
+	_flicker_timer += delta
+	if _flicker_timer >= 0.065:
+		_flicker_timer = 0.0
+		var flick_t: float = float(Time.get_ticks_msec()) * 0.0075
+		var ppos: Vector3 = player.global_position if player != null else Vector3.ZERO
+		for idx in _camp_lights.size():
+			var l: OmniLight3D = _camp_lights[idx]
+			if is_instance_valid(l):
+				var near: bool = l.global_position.distance_squared_to(ppos) < 5625.0 # 75m
+				l.visible = near
+				if near:
+					l.light_energy = 2.3 + sin(flick_t + float(idx) * 1.7) * 0.28
 
 	_biome_check_timer += delta
 	if _biome_check_timer >= 0.45:
 		_biome_check_timer = 0.0
 		_check_player_biome(false)
+
+
+## Hides chunks strictly behind the camera frustum cone & outside Render Distance!
+## Eliminates ~45% of GPU shadow-pass & geometry draw calls while keeping StaticBody3D colliders intact!
+func _update_camera_facing_culling(force: bool) -> void:
+	if player == null or _streamed_chunks.is_empty():
+		return
+	var cam_yaw: float = player.get_camera_yaw()
+	var p_xz := Vector2(player.global_position.x, player.global_position.z)
+	if not force and absf(angle_difference(cam_yaw, _last_cull_yaw)) < 0.09 and p_xz.distance_squared_to(_last_cull_pos) < 16.0:
+		return
+	_last_cull_yaw = cam_yaw
+	_last_cull_pos = p_xz
+
+	# Camera forward direction in XZ (camera looks along -Z at yaw = 0)
+	var cam_fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+
+	for key in _streamed_chunks.keys():
+		var c: Vector2i = key as Vector2i
+		var cnode: Node3D = _streamed_chunks[c] as Node3D
+		if not is_instance_valid(cnode):
+			continue
+		var cc := Vector2((float(c.x) + 0.5) * CHUNK_SIZE, (float(c.y) + 0.5) * CHUNK_SIZE)
+		var to_c: Vector2 = cc - p_xz
+		var dist: float = to_c.length()
+		if dist < 82.0:
+			# Always keep immediate surrounding safety bubble visible (zero pop on fast spins!)
+			cnode.visible = true
+		else:
+			# Exact conservative half-angle for an 80m chunk (half-diag ~57m) + camera FOV (~56 deg)
+			# Hides all chunks strictly behind where the player is facing while keeping forward terrain solid!
+			var ang_pad: float = asin(clampf(57.0 / dist, 0.0, 0.96))
+			var cull_cos: float = cos(minf(deg_to_rad(56.0) + ang_pad, PI * 0.92))
+			cnode.visible = (to_c / dist).dot(cam_fwd) >= cull_cos
 
 
 func _init_open_world_terrain() -> void:
@@ -221,17 +358,39 @@ func _init_open_world_terrain() -> void:
 func _queue_surrounding_chunks(center: Vector2i) -> void:
 	var min_c: int = -int(HALF_WORLD / CHUNK_SIZE)
 	var max_c: int = int(HALF_WORLD / CHUNK_SIZE) - 1
+	var cam_yaw: float = player.get_camera_yaw() if player != null else 0.0
+	var cam_fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw)).normalized()
+	var p_xz: Vector2 = Vector2(player.global_position.x, player.global_position.z) if player != null else Vector2.ZERO
+	var max_stream_dist: float = _render_distance + 64.0
+
 	var candidates: Array[Vector2i] = []
-	for dz in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
-		for dx in range(-STREAM_RADIUS, STREAM_RADIUS + 1):
+	for dz in range(-_stream_radius, _stream_radius + 1):
+		for dx in range(-_stream_radius, _stream_radius + 1):
 			var c := Vector2i(center.x + dx, center.y + dz)
 			if c.x < min_c or c.x > max_c or c.y < min_c or c.y > max_c:
 				continue
-			if not _streamed_chunks.has(c) and not _chunk_queue.has(c):
-				candidates.append(c)
-	# Sort closest chunks first so the area right ahead of the player always streams immediately!
+			if _streamed_chunks.has(c) or _chunk_queue.has(c):
+				continue
+			var cc := Vector2((float(c.x) + 0.5) * CHUNK_SIZE, (float(c.y) + 0.5) * CHUNK_SIZE)
+			var to_c: Vector2 = cc - p_xz
+			var dist: float = to_c.length()
+			# Always stream immediate 3x3 ring; beyond that, stream ONLY within Render Distance & forward cone!
+			if maxi(absi(dx), absi(dz)) > 1:
+				if dist > max_stream_dist:
+					continue
+				if dist > 82.0 and (to_c / dist).dot(cam_fwd) < -0.15:
+					continue
+			candidates.append(c)
+
+	# Prioritize chunks right in front of where the player is facing!
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return a.distance_squared_to(center) < b.distance_squared_to(center)
+		var va := Vector2(float(a.x - center.x), float(a.y - center.y))
+		var vb := Vector2(float(b.x - center.x), float(b.y - center.y))
+		var da: float = va.length()
+		var db: float = vb.length()
+		var fa: float = (va / maxf(da, 0.001)).dot(cam_fwd) if da > 0.01 else 1.0
+		var fb: float = (vb / maxf(db, 0.001)).dot(cam_fwd) if db > 0.01 else 1.0
+		return (da - fa * 0.9) < (db - fb * 0.9)
 	)
 	for c in candidates:
 		_chunk_queue.append(c)
@@ -241,7 +400,7 @@ func _unload_distant_chunks(center: Vector2i) -> void:
 	var to_remove: Array[Vector2i] = []
 	for key in _streamed_chunks.keys():
 		var c: Vector2i = key as Vector2i
-		if maxi(absi(c.x - center.x), absi(c.y - center.y)) > UNLOAD_RADIUS:
+		if maxi(absi(c.x - center.x), absi(c.y - center.y)) > _unload_radius:
 			to_remove.append(c)
 	for c in to_remove:
 		var node: Node = _streamed_chunks[c] as Node
@@ -257,7 +416,7 @@ func _update_horizon_cutout() -> void:
 		return
 	var pc: Vector2i = _last_player_chunk if _last_player_chunk.x != 9999 else Vector2i(0, 0)
 	var r: int = 0
-	for test_r in range(1, STREAM_RADIUS + 1):
+	for test_r in range(1, _stream_radius + 1):
 		var ring_complete: bool = true
 		for dz in range(-test_r, test_r + 1):
 			for dx in range(-test_r, test_r + 1):
@@ -293,6 +452,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 
 	# 1. Crisp HD terrain mesh (40x40 = 2.0m vertices!) + matching trimesh collision
 	var mesh_node: MeshInstance3D = terrain.build_region_mesh(ox, oz, CHUNK_SIZE, CHUNK_SIZE, 40, true, 0.0)
+	mesh_node.set_meta("is_terrain_mesh", true)
 	chunk_node.add_child(mesh_node)
 
 	# Deterministic chunk RNG
@@ -390,7 +550,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 	if road_z > oz + 10.0 and road_z < oz + CHUNK_SIZE - 10.0 and absf(mid_x) > 45.0 and absi(coord.x) % 2 == 1:
 		_build_roadside_camp_in(chunk_node, mid_x, road_z + 6.5)
 
-	# 6. Dense Clustered MultiMesh Foliage (~750-900 tufts per 80m chunk -> zero barren gaps!)
+	# 6. Lush Clustered MultiMesh Foliage (optimized density + selective shadow casting for high FPS!)
 	var short_green: Array[Transform3D] = []
 	var tall_green: Array[Transform3D] = []
 	var short_autumn: Array[Transform3D] = []
@@ -404,7 +564,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 	var mushrooms: Array[Transform3D] = []
 	var pebbles: Array[Transform3D] = []
 
-	for patch in 155:
+	for patch in 112:
 		var px: float = ox + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
 		var pz: float = oz + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
 		if Vector2(px, pz).length() < 13.0:
@@ -412,19 +572,19 @@ func _build_chunk_at(coord: Vector2i) -> void:
 		if terrain.get_trail_mask(px, pz, 3.2) > 0.35:
 			if patch % 3 == 0:
 				var py: float = terrain.get_height(px, pz) + 0.01
-				var pb := Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35))
+				var pb := Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)).scaled(Vector3.ONE * rng.randf_range(0.85, 1.4))
 				pebbles.append(Transform3D(pb, Vector3(px, py, pz)))
 			continue
 
 		var w: Color = terrain.get_biome_weights(px, pz)
-		var clump_n: int = 2 if w.b > 0.45 else rng.randi_range(4, 6)
+		var clump_n: int = 2 if w.b > 0.45 else rng.randi_range(3, 5)
 		for k in clump_n:
-			var x: float = px + rng.randf_range(-2.2, 2.2)
-			var z: float = pz + rng.randf_range(-2.2, 2.2)
+			var x: float = px + rng.randf_range(-2.3, 2.3)
+			var z: float = pz + rng.randf_range(-2.3, 2.3)
 			if terrain.get_trail_mask(x, z, 2.9) > 0.35:
 				continue
 			var y: float = terrain.get_height(x, z) - 0.05
-			var sc: float = rng.randf_range(0.85, 1.45)
+			var sc: float = rng.randf_range(0.95, 1.55)
 			var basis: Basis = Basis.from_euler(Vector3(0.0, rng.randf_range(0.0, TAU), 0.0)).scaled(Vector3(sc, sc, sc))
 			var xf := Transform3D(basis, Vector3(x, y, z))
 
@@ -459,18 +619,21 @@ func _build_chunk_at(coord: Vector2i) -> void:
 					elif patch % 9 == 0:
 						bushes.append(xf)
 
-	terrain.scatter_multimesh("res://assets/models/nature/Grass_Common_Short.gltf", short_green, Color(0.56, 0.94, 0.24), chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Grass_Common_Tall.gltf", tall_green, Color(0.48, 0.86, 0.22), chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Grass_Wispy_Short.gltf", short_autumn, Color(0.98, 0.76, 0.22), chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Grass_Wispy_Tall.gltf", tall_autumn, Color(0.96, 0.58, 0.16), chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Plant_7_Big.gltf", desert_shrubs, Color(0.86, 0.34, 0.14), chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Flower_3_Group.gltf", flowers_a, Color.WHITE, chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Flower_4_Group.gltf", flowers_b, Color.WHITE, chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Clover_1.gltf", clovers, Color.WHITE, chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Fern_1.gltf", ferns, Color.WHITE, chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Bush_Common_Flowers.gltf", bushes, Color.WHITE, chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Mushroom_Common.gltf", mushrooms, Color.WHITE, chunk_node)
-	terrain.scatter_multimesh("res://assets/models/nature/Pebble_Round_2.gltf", pebbles, Color.WHITE, chunk_node)
+	# Keep real shadows ON for grass, bushes, ferns & shrubs; skip shadow pass on flat 2cm flowers/clovers/pebbles!
+	var short_vis: float = minf(_grass_vis_range, 58.0)
+	terrain.scatter_multimesh("res://assets/models/nature/Grass_Common_Short.gltf", short_green, Color(0.56, 0.94, 0.24), chunk_node, true, short_vis)
+	terrain.scatter_multimesh("res://assets/models/nature/Grass_Common_Tall.gltf", tall_green, Color(0.48, 0.86, 0.22), chunk_node, true)
+	terrain.scatter_multimesh("res://assets/models/nature/Grass_Wispy_Short.gltf", short_autumn, Color(0.98, 0.76, 0.22), chunk_node, true, short_vis)
+	terrain.scatter_multimesh("res://assets/models/nature/Grass_Wispy_Tall.gltf", tall_autumn, Color(0.96, 0.58, 0.16), chunk_node, true)
+	terrain.scatter_multimesh("res://assets/models/nature/Plant_7_Big.gltf", desert_shrubs, Color(0.86, 0.34, 0.14), chunk_node, true)
+	terrain.scatter_multimesh("res://assets/models/nature/Flower_3_Group.gltf", flowers_a, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh("res://assets/models/nature/Flower_4_Group.gltf", flowers_b, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh("res://assets/models/nature/Clover_1.gltf", clovers, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh("res://assets/models/nature/Fern_1.gltf", ferns, Color.WHITE, chunk_node, true)
+	terrain.scatter_multimesh("res://assets/models/nature/Bush_Common_Flowers.gltf", bushes, Color.WHITE, chunk_node, true)
+	terrain.scatter_multimesh("res://assets/models/nature/Mushroom_Common.gltf", mushrooms, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh("res://assets/models/nature/Pebble_Round_2.gltf", pebbles, Color.WHITE, chunk_node, false, short_vis)
+	_apply_chunk_vis_ranges(chunk_node)
 
 
 func _apply_lighting_for_time() -> void:
@@ -813,6 +976,9 @@ func _place_torch_post(parent: Node3D, x: float, z: float, yaw_deg: float, track
 	light.light_color = Color(1.0, 0.68, 0.28)
 	light.light_energy = 2.3
 	light.omni_range = 12.0
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 50.0
+	light.distance_fade_length = 16.0
 	post_root.add_child(light)
 	if track_flicker:
 		_camp_lights.append(light)

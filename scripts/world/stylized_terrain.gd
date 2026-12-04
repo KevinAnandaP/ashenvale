@@ -15,6 +15,7 @@ const FOLIAGE_SHADER_PATH := "res://assets/shaders/terrain/stylized_foliage.gdsh
 @export var generate_collision: bool = false
 @export var hill_amplitude: float = 4.6
 @export var open_world_mode: bool = false
+@export var foliage_visibility_range: float = 95.0
 
 var _chunks_root: Node3D = null
 var _shared_material: ShaderMaterial = null
@@ -257,7 +258,8 @@ func scatter_multimesh(
 	transforms: Array[Transform3D],
 	tint: Color = Color.WHITE,
 	target_parent: Node = null,
-	cast_shadows: bool = true
+	cast_shadows: bool = true,
+	vis_range_override: float = -1.0
 ) -> MultiMeshInstance3D:
 	if transforms.is_empty():
 		return null
@@ -275,9 +277,10 @@ func scatter_multimesh(
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Fade ultra-distant tiny grass tufts gracefully beyond 135m to keep shadows sharp & FPS silky
-	mmi.visibility_range_end = 145.0
-	mmi.visibility_range_end_margin = 20.0
+	var vis_end: float = vis_range_override if vis_range_override > 0.0 else foliage_visibility_range
+	mmi.visibility_range_end = vis_end
+	mmi.visibility_range_end_margin = clampf(vis_end * 0.18, 10.0, 24.0)
+	mmi.set_meta("is_short_grass", vis_range_override > 0.0)
 	var parent_node: Node = target_parent if target_parent != null else self
 	parent_node.add_child(mmi)
 	return mmi

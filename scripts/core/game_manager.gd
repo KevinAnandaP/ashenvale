@@ -12,6 +12,10 @@ signal level_up(new_level: int)
 signal notification_requested(text: String)
 signal interact_prompt_changed(prompt: String)
 signal player_died
+signal boss_encounter_started(boss_name: String, boss_title: String, hp: float, max_hp: float)
+signal boss_hp_updated(hp: float, max_hp: float, phase: int)
+signal boss_encounter_ended(victory: bool, boss_name: String)
+signal boss_defeated_changed(boss_id: String)
 
 ## Starter classes selectable in Character Creation (Milestone 2).
 const CLASS_CATALOG: Dictionary = {
@@ -202,6 +206,7 @@ var equipped_weapon_id: String = "sword_a"
 var equipped_offhand_id: String = "shield_a"
 var completed_quests: Array[String] = []
 var opened_chests: Array[String] = []
+var defeated_bosses: Array[String] = []
 
 # Saved open-world checkpoint state (exact resume on Continue!)
 var has_saved_world_state: bool = false
@@ -233,6 +238,7 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 	enemies_defeated = 0
 	completed_quests.clear()
 	opened_chests.clear()
+	defeated_bosses.clear()
 	has_saved_world_state = false
 	saved_player_pos = Vector3(0.0, 0.5, 5.5)
 	saved_camera_yaw = 0.0
@@ -373,6 +379,29 @@ func mark_chest_opened(chest_id: String) -> void:
 		opened_chests.append(chest_id)
 
 
+func is_boss_defeated(boss_id: String) -> bool:
+	return defeated_bosses.has(boss_id)
+
+
+func mark_boss_defeated(boss_id: String) -> void:
+	if not boss_id.is_empty() and not defeated_bosses.has(boss_id):
+		defeated_bosses.append(boss_id)
+		boss_defeated_changed.emit(boss_id)
+
+
+func record_enemy_kill(xp_reward: int) -> void:
+	enemies_defeated += 1
+	if xp_reward > 0:
+		add_xp(xp_reward)
+
+
+func restore_full_vitals() -> void:
+	hp = max_hp
+	stamina = max_stamina
+	mana = max_mana
+	stats_changed.emit()
+
+
 func add_gold(amount: int) -> void:
 	gold = maxi(0, gold + amount)
 	gold_changed.emit(gold)
@@ -444,6 +473,7 @@ func to_save_dict() -> Dictionary:
 		"equipped_offhand_id": equipped_offhand_id,
 		"completed_quests": completed_quests.duplicate(),
 		"opened_chests": opened_chests.duplicate(),
+		"defeated_bosses": defeated_bosses.duplicate(),
 		"has_saved_world_state": has_saved_world_state,
 		"player_pos": [saved_player_pos.x, saved_player_pos.y, saved_player_pos.z],
 		"camera_yaw": saved_camera_yaw,
@@ -506,6 +536,11 @@ func from_save_dict(data: Dictionary) -> void:
 	var saved_chests: Array = data.get("opened_chests", []) as Array
 	for cid in saved_chests:
 		opened_chests.append(str(cid))
+
+	defeated_bosses.clear()
+	var saved_bosses: Array = data.get("defeated_bosses", []) as Array
+	for bid in saved_bosses:
+		defeated_bosses.append(str(bid))
 
 	has_saved_world_state = bool(data.get("has_saved_world_state", false))
 	var p_arr: Variant = data.get("player_pos", null)

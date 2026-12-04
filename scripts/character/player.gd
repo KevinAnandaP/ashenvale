@@ -11,38 +11,21 @@ extends CharacterBody3D
 
 signal pause_toggled(is_paused: bool)
 signal map_toggled(is_open: bool)
+signal loadout_toggled(is_open: bool)
 signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
-signal combat_state_updated(s1_cd: float, s1_max: float, s2_cd: float, s2_max: float, is_blocking: bool)
 signal parry_state_updated(parry_cd: float, parry_active: bool, riposte_ready: bool)
-signal melee_skills_updated(m1_cd: float, m2_cd: float, m3_cd: float, has_melee: bool)
-signal grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, g4_cd: float, haste_active: bool, aegis_timer: float, has_book: bool)
+signal attuned_skills_updated(cds: PackedFloat32Array, has_melee: bool, has_book: bool, aegis_active: bool, haste_active: bool, is_blocking: bool)
 signal buff_state_updated(aegis_timer: float, aegis_shield_hp: float, haste_timer: float)
+signal input_mode_changed(using_gamepad: bool)
+signal skill_modifier_changed(lt_held: bool)
 
-const SKILL_1_CD := 5.0
-const SKILL_1_MANA := 20.0
-const SKILL_2_CD := 8.0
-const SKILL_2_MANA := 28.0
 const PARRY_WINDOW := 0.34
 const PARRY_WINDOW_AEGIS := 0.58
 const PARRY_COOLDOWN := 0.55
-
-const MELEE_1_CD := 5.5
-const MELEE_1_STAM := 45.0
-const MELEE_2_CD := 6.5
-const MELEE_2_STAM := 50.0
-const MELEE_3_CD := 8.0
-const MELEE_3_STAM := 60.0
-
-const GRIM_1_CD := 8.0
-const GRIM_1_MANA := 25.0
-const GRIM_2_CD := 10.0
-const GRIM_2_MANA := 22.0
-const GRIM_3_CD := 11.0
-const GRIM_3_MANA := 38.0
-const GRIM_4_CD := 10.0
-const GRIM_4_MANA := 35.0
 const AEGIS_DURATION := 20.0
+const DODGE_STAM_COST := 42.0
+const SPRINT_STAM_RATE := 28.0
 
 @export var walk_speed: float = 1.55
 @export var jog_speed: float = 5.6
@@ -72,7 +55,14 @@ var _was_on_floor: bool = true
 var _walk_slow_mode: bool = false
 var _is_paused: bool = false
 var _is_map_open: bool = false
+var _is_loadout_open: bool = false
 var _is_dead: bool = false
+var _using_gamepad: bool = false
+var _lt_held: bool = false
+var _rt_latched: bool = false
+var _pad_b_held: bool = false
+var _pad_b_hold_time: float = 0.0
+var _move_analog_mag: float = 1.0
 var _locked_target: Node3D = null
 var _stamina_exhausted: bool = false
 var _stamina_regen_delay: float = 0.0
@@ -103,15 +93,7 @@ var _aegis_regen_tick: float = 0.0
 var _aegis_aura_vfx: BillboardVFX = null
 var _lunge_iframe_timer: float = 0.0
 
-var _skill_1_cd: float = 0.0
-var _skill_2_cd: float = 0.0
-var _melee_1_cd: float = 0.0
-var _melee_2_cd: float = 0.0
-var _melee_3_cd: float = 0.0
-var _grim_1_cd: float = 0.0
-var _grim_2_cd: float = 0.0
-var _grim_3_cd: float = 0.0
-var _grim_4_cd: float = 0.0
+var _skill_cds: Dictionary = {}
 
 # Hitstop & camera shake
 var _hitstop_timer: float = 0.0
@@ -156,20 +138,26 @@ func _ready() -> void:
 			gm.connect("weapon_changed", _on_equipment_changed)
 		if gm.has_signal("offhand_changed") and not gm.is_connected("offhand_changed", _on_offhand_changed):
 			gm.connect("offhand_changed", _on_offhand_changed)
+		if gm.has_signal("loadout_changed") and not gm.is_connected("loadout_changed", _on_loadout_changed):
+			gm.connect("loadout_changed", _on_loadout_changed)
 
 
 func _on_equipment_changed(_wdata: Dictionary) -> void:
 	var gm: Node = _gm()
 	if gm != null and hero_rig != null:
 		hero_rig.equip_weapons(str(gm.get("equipped_weapon_id")), str(gm.get("equipped_offhand_id")))
-	_emit_melee_skills_state()
+	_emit_attuned_skills_state()
 
 
 func _on_offhand_changed(_off_id: String) -> void:
 	var gm: Node = _gm()
 	if gm != null and hero_rig != null:
 		hero_rig.equip_weapons(str(gm.get("equipped_weapon_id")), str(gm.get("equipped_offhand_id")))
-	_emit_grimoire_state()
+	_emit_attuned_skills_state()
+
+
+func _on_loadout_changed() -> void:
+	_emit_attuned_skills_state()
 
 
 func _has_active_book() -> bool:
@@ -184,6 +172,25 @@ func has_melee_weapon_equipped() -> bool:
 	var arch: String = str(w.get("archetype", "melee"))
 	var style: String = str(w.get("style", arch))
 	return arch != "ranged" and arch != "magic" and style != "bow" and not style.begins_with("staff") and not style.begins_with("wand")
+
+
+func is_in_combat() -> bool:
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if is_instance_valid(n) and n.has_method("is_in_combat") and bool(n.call("is_in_combat")):
+			return true
+	return false
+
+
+func is_using_gamepad() -> bool:
+	return _using_gamepad
+
+
+func _set_using_gamepad(val: bool) -> void:
+	if _using_gamepad == val:
+		return
+	_using_gamepad = val
+	input_mode_changed.emit(val)
+	_scan_nearby_interactables()
 
 
 func _get_spell_power_mult() -> float:
@@ -203,12 +210,26 @@ func _get_effective_parry_window() -> float:
 	return PARRY_WINDOW_AEGIS if _aegis_timer > 0.0 else PARRY_WINDOW
 
 
-func _emit_melee_skills_state() -> void:
-	melee_skills_updated.emit(_melee_1_cd, _melee_2_cd, _melee_3_cd, has_melee_weapon_equipped())
+func get_attuned_cooldowns() -> PackedFloat32Array:
+	var cds := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
+	var gm: Node = _gm()
+	if gm == null:
+		return cds
+	for i in 4:
+		var sid: String = str(gm.call("get_equipped_skill_id", i))
+		cds[i] = float(_skill_cds.get(sid, 0.0))
+	return cds
 
 
-func _emit_grimoire_state() -> void:
-	grimoire_state_updated.emit(_grim_1_cd, _grim_2_cd, _grim_3_cd, _grim_4_cd, _haste_timer > 0.0, _aegis_timer, _has_active_book())
+func _emit_attuned_skills_state() -> void:
+	attuned_skills_updated.emit(
+		get_attuned_cooldowns(),
+		has_melee_weapon_equipped(),
+		_has_active_book(),
+		_aegis_timer > 0.05,
+		_haste_timer > 0.05,
+		_is_blocking
+	)
 
 
 func _emit_buff_state() -> void:
@@ -218,19 +239,55 @@ func _emit_buff_state() -> void:
 func set_paused(paused: bool) -> void:
 	if paused and _is_map_open:
 		set_map_open(false)
+	if paused and _is_loadout_open:
+		set_loadout_open(false)
 	_is_paused = paused
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_is_paused or _is_map_open) else Input.MOUSE_MODE_CAPTURED
+	_sync_mouse_mode()
 	pause_toggled.emit(paused)
 
 
 func set_map_open(open: bool) -> void:
 	if open and _is_paused:
 		return
+	if open and _is_loadout_open:
+		set_loadout_open(false)
 	if _is_map_open == open:
 		return
 	_is_map_open = open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_is_paused or _is_map_open) else Input.MOUSE_MODE_CAPTURED
+	_sync_mouse_mode()
 	map_toggled.emit(open)
+
+
+func set_loadout_open(open: bool) -> void:
+	if open:
+		if _is_dead:
+			return
+		if is_in_combat():
+			var gm: Node = _gm()
+			var am: Node = _am()
+			if gm != null:
+				gm.call("notify", "Cannot change Equipped Skills while in combat!")
+			if am != null:
+				am.call("play_ui", "error", -5.0)
+			return
+		if _is_map_open:
+			set_map_open(false)
+		if _is_paused:
+			set_paused(false)
+	if _is_loadout_open == open:
+		return
+	_is_loadout_open = open
+	_sync_mouse_mode()
+	loadout_toggled.emit(open)
+
+
+func is_loadout_open() -> bool:
+	return _is_loadout_open
+
+
+func _sync_mouse_mode() -> void:
+	var menu_open: bool = _is_paused or _is_map_open or _is_loadout_open or _is_dead
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu_open else Input.MOUSE_MODE_CAPTURED
 
 
 func is_map_open() -> bool:
@@ -263,7 +320,7 @@ func restore_saved_orientation(cam_yaw: float, face_yaw: float, torch_on: bool, 
 
 func toggle_torch() -> void:
 	var on: bool = hero_rig.toggle_torch()
-	_emit_grimoire_state()
+	_emit_attuned_skills_state()
 	var am: Node = _am()
 	if am != null:
 		am.call("play_sfx", "fire_cast" if on else "dodge", -8.0)
@@ -311,12 +368,9 @@ func respawn_at(pos: Vector3) -> void:
 		_aegis_aura_vfx.queue_free()
 	_aegis_aura_vfx = null
 	_lunge_iframe_timer = 0.0
-	_melee_1_cd = 0.0
-	_melee_2_cd = 0.0
-	_melee_3_cd = 0.0
+	_skill_cds.clear()
 	parry_state_updated.emit(0.0, false, false)
-	_emit_melee_skills_state()
-	_emit_grimoire_state()
+	_emit_attuned_skills_state()
 	_emit_buff_state()
 	_is_dodging = false
 	velocity = Vector3.ZERO
@@ -362,8 +416,8 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 		var max_st: float = float(gm.get("max_stamina"))
 		var mn_now: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
-		gm.set("stamina", minf(max_st, st_now + 40.0))
-		gm.set("mana", minf(max_mn, mn_now + 20.0))
+		gm.set("stamina", minf(max_st, st_now + 55.0))
+		gm.set("mana", minf(max_mn, mn_now + 30.0))
 		gm.emit_signal("stats_changed")
 
 		if kind == "projectile" or kind == "fire" or kind == "arcane" or kind == "starlight":
@@ -404,7 +458,7 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 			var off_id: String = str(gm.get("equipped_offhand_id"))
 			var sh_def: float = float((sc.get(off_id, {}) as Dictionary).get("defense", 6))
 			final_dmg = maxf(1.0, final_dmg - sh_def * 0.25)
-		_spend_stamina(12.0 if has_sh else 18.0)
+		_spend_stamina(35.0 if has_sh else 50.0)
 		if am != null:
 			am.call("play_sfx", "block", -3.0)
 		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 0.9)
@@ -448,20 +502,128 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Auto-detect Xbox Gamepad vs Keyboard/Mouse for live adaptive HUD glyphs!
+	if event is InputEventJoypadButton:
+		_set_using_gamepad(true)
+	elif event is InputEventJoypadMotion:
+		if absf((event as InputEventJoypadMotion).axis_value) > 0.24:
+			_set_using_gamepad(true)
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_set_using_gamepad(false)
+
+	# Pause / Back menu dismissal (Keyboard Esc + Xbox Start/B)
 	if event.is_action_pressed("pause"):
-		if _is_map_open:
+		if _is_loadout_open:
+			set_loadout_open(false)
+		elif _is_map_open:
 			set_map_open(false)
 		else:
 			set_paused(not _is_paused)
 		return
 
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event as InputEventJoypadButton
+		if jb.pressed:
+			if jb.button_index == JOY_BUTTON_START:
+				if _is_loadout_open:
+					set_loadout_open(false)
+				elif _is_map_open:
+					set_map_open(false)
+				else:
+					set_paused(not _is_paused)
+				return
+			elif jb.button_index == JOY_BUTTON_BACK and not _is_paused and not _is_dead:
+				set_map_open(not _is_map_open)
+				return
+			elif jb.button_index == JOY_BUTTON_B and (_is_loadout_open or _is_map_open or _is_paused):
+				if _is_loadout_open:
+					set_loadout_open(false)
+				elif _is_map_open:
+					set_map_open(false)
+				elif _is_paused:
+					set_paused(false)
+				return
+			elif jb.button_index == JOY_BUTTON_DPAD_DOWN and _is_loadout_open:
+				set_loadout_open(false)
+				return
+
 	if event is InputEventKey:
 		var mk: InputEventKey = event as InputEventKey
-		if mk.pressed and not mk.echo and mk.keycode == KEY_M and not _is_paused:
-			set_map_open(not _is_map_open)
-			return
+		if mk.pressed and not mk.echo:
+			if mk.keycode == KEY_M and not _is_paused and not _is_dead:
+				set_map_open(not _is_map_open)
+				return
+			elif mk.keycode == KEY_K and not _is_paused and not _is_dead:
+				set_loadout_open(not _is_loadout_open)
+				return
 
-	if _is_paused or _is_map_open or _is_dead:
+	if _is_paused or _is_map_open or _is_loadout_open or _is_dead:
+		return
+
+	# Native Xbox Controller Combat & Exploration Controls!
+	if event is InputEventJoypadButton:
+		var jb: InputEventJoypadButton = event as InputEventJoypadButton
+		var lt_now: bool = Input.get_joy_axis(jb.device, JOY_AXIS_TRIGGER_LEFT) >= 0.40
+		if jb.pressed:
+			if lt_now:
+				# Hold LT + Face Button -> Cast your 4 Attuned Skills!
+				if jb.button_index == JOY_BUTTON_X:
+					_try_attuned_slot(0)
+					return
+				elif jb.button_index == JOY_BUTTON_Y:
+					_try_attuned_slot(1)
+					return
+				elif jb.button_index == JOY_BUTTON_B:
+					_try_attuned_slot(2)
+					return
+				elif jb.button_index == JOY_BUTTON_A:
+					_try_attuned_slot(3)
+					return
+			match jb.button_index:
+				JOY_BUTTON_RIGHT_SHOULDER:
+					_try_light_attack()
+					return
+				JOY_BUTTON_LEFT_SHOULDER:
+					# Tap LB cancels late attack recovery for crisp Sekiro-style Deflect Parry!
+					if _attack_lock_timer > 0.0 and _attack_lock_timer <= 0.28:
+						_try_active_parry()
+					return
+				JOY_BUTTON_A:
+					_try_jump()
+					return
+				JOY_BUTTON_B:
+					_pad_b_held = true
+					_pad_b_hold_time = 0.0
+					return
+				JOY_BUTTON_X:
+					_try_use_potion()
+					return
+				JOY_BUTTON_Y:
+					_try_interact()
+					return
+				JOY_BUTTON_RIGHT_STICK:
+					_toggle_lock_on()
+					return
+				JOY_BUTTON_DPAD_RIGHT:
+					_try_swap_weapon()
+					return
+				JOY_BUTTON_DPAD_LEFT:
+					_try_swap_offhand()
+					return
+				JOY_BUTTON_DPAD_UP:
+					toggle_torch()
+					return
+				JOY_BUTTON_DPAD_DOWN:
+					set_loadout_open(true)
+					return
+		else:
+			if jb.button_index == JOY_BUTTON_B:
+				var was_quick_tap: bool = _pad_b_held and _pad_b_hold_time < 0.24
+				_pad_b_held = false
+				_pad_b_hold_time = 0.0
+				if was_quick_tap:
+					_try_dodge_roll()
+				return
 		return
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -488,19 +650,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 				return
 
-	# Combat & Action Inputs (only when mouse is captured in live play!)
+	# Keyboard & Mouse Combat Inputs (when mouse is captured in live play!)
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.is_action_pressed("attack_light"):
 			_try_light_attack()
 			return
 		if event.is_action_pressed("attack_heavy"):
 			_try_heavy_attack()
-			return
-		if event.is_action_pressed("skill_1"):
-			_try_skill_1()
-			return
-		if event.is_action_pressed("skill_2"):
-			_try_skill_2()
 			return
 		if event.is_action_pressed("use_potion"):
 			_try_use_potion()
@@ -517,31 +673,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo:
 			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 				if key.keycode == KEY_1:
-					_try_grimoire_spell_1()
+					_try_attuned_slot(0)
 					return
 				elif key.keycode == KEY_2:
-					_try_grimoire_spell_2()
+					_try_attuned_slot(1)
 					return
 				elif key.keycode == KEY_3:
-					_try_grimoire_spell_3()
+					_try_attuned_slot(2)
 					return
 				elif key.keycode == KEY_4:
-					_try_grimoire_spell_4()
-					return
-				elif key.keycode == KEY_Z:
-					_try_melee_skill_1()
-					return
-				elif key.keycode == KEY_Y:
-					_try_melee_skill_2()
-					return
-				elif key.keycode == KEY_H:
-					_try_melee_skill_3()
+					_try_attuned_slot(3)
 					return
 				elif key.keycode == KEY_G:
 					_toggle_lock_on()
 					return
 				elif key.keycode == KEY_B:
 					_try_active_parry()
+					return
+				elif key.keycode == KEY_R or key.keycode == KEY_T or key.keycode == KEY_Z or key.keycode == KEY_Y or key.keycode == KEY_H:
+					var gm_h: Node = _gm()
+					if gm_h != null:
+						gm_h.call("notify", "Skills use Attuned Slots [1-4]! Press [K] out of combat to change Loadout.")
 					return
 			if key.keycode == KEY_L:
 				toggle_torch()
@@ -555,7 +707,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key.keycode == KEY_X:
 				var next_sheath: bool = not hero_rig.is_weapons_sheathed()
 				hero_rig.set_weapons_sheathed(next_sheath)
-				_emit_grimoire_state()
+				_emit_attuned_skills_state()
 				var am: Node = _am()
 				if am != null:
 					am.call("play_sfx", "dodge", -9.0)
@@ -599,7 +751,12 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if _is_paused or _is_map_open:
+	if _is_paused or _is_map_open or _is_loadout_open:
+		_pad_b_held = false
+		_pad_b_hold_time = 0.0
+		if _lt_held:
+			_lt_held = false
+			skill_modifier_changed.emit(false)
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
 		if not is_on_floor():
@@ -608,50 +765,65 @@ func _physics_process(delta: float) -> void:
 		hero_rig.set_locomotion_speed(0.0)
 		return
 
+	# Xbox Right-Stick Camera Look + LT Skill Modifier + RT Heavy Trigger Polling
+	var pads: Array[int] = Input.get_connected_joypads()
+	if not pads.is_empty():
+		var dev: int = pads[0]
+		var r_stick := Vector2(Input.get_joy_axis(dev, JOY_AXIS_RIGHT_X), Input.get_joy_axis(dev, JOY_AXIS_RIGHT_Y))
+		var r_len: float = r_stick.length()
+		if r_len > 0.16:
+			_set_using_gamepad(true)
+			var norm_r: float = clampf((r_len - 0.16) / 0.84, 0.0, 1.0)
+			var r_vec: Vector2 = r_stick.normalized() * (norm_r * norm_r)
+			var sm_pad: Node = _sm()
+			var sdict: Dictionary = sm_pad.get("settings") as Dictionary if sm_pad != null else {}
+			var pad_sens: float = float(sdict.get("mouse_sensitivity", 0.0028)) * 1080.0
+			if _locked_target == null:
+				_yaw -= r_vec.x * pad_sens * delta
+			_pitch = clampf(_pitch - r_vec.y * pad_sens * 0.78 * delta, -1.10, 0.55)
+
+		var lt_now: bool = Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_LEFT) >= 0.40
+		if lt_now != _lt_held:
+			_lt_held = lt_now
+			if _lt_held:
+				_set_using_gamepad(true)
+			skill_modifier_changed.emit(_lt_held)
+
+		var rt_val: float = Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT)
+		if rt_val >= 0.50 and not _rt_latched:
+			_rt_latched = true
+			_set_using_gamepad(true)
+			_try_heavy_attack()
+		elif rt_val < 0.25:
+			_rt_latched = false
+
+		if _pad_b_held:
+			_pad_b_hold_time += delta
+
 	# Crisp combat hitstop freeze frame
 	if _hitstop_timer > 0.0:
 		_hitstop_timer -= delta
 		return
 
-	# Tick combat & skill cooldowns
-	var cd_dirty: bool = false
-	var melee_dirty: bool = false
-	var grim_dirty: bool = false
+	# Tick unified skill cooldowns & buff timers
+	var skills_dirty: bool = false
 	var buff_dirty: bool = false
-	if _skill_1_cd > 0.0:
-		_skill_1_cd = maxf(0.0, _skill_1_cd - delta)
-		cd_dirty = true
-	if _skill_2_cd > 0.0:
-		_skill_2_cd = maxf(0.0, _skill_2_cd - delta)
-		cd_dirty = true
-	if _melee_1_cd > 0.0:
-		_melee_1_cd = maxf(0.0, _melee_1_cd - delta)
-		melee_dirty = true
-	if _melee_2_cd > 0.0:
-		_melee_2_cd = maxf(0.0, _melee_2_cd - delta)
-		melee_dirty = true
-	if _melee_3_cd > 0.0:
-		_melee_3_cd = maxf(0.0, _melee_3_cd - delta)
-		melee_dirty = true
-	if _grim_1_cd > 0.0:
-		_grim_1_cd = maxf(0.0, _grim_1_cd - delta)
-		grim_dirty = true
-	if _grim_2_cd > 0.0:
-		_grim_2_cd = maxf(0.0, _grim_2_cd - delta)
-		grim_dirty = true
-	if _grim_3_cd > 0.0:
-		_grim_3_cd = maxf(0.0, _grim_3_cd - delta)
-		grim_dirty = true
-	if _grim_4_cd > 0.0:
-		_grim_4_cd = maxf(0.0, _grim_4_cd - delta)
-		grim_dirty = true
+	if not _skill_cds.is_empty():
+		var cd_keys: Array = _skill_cds.keys()
+		for k in cd_keys:
+			var rem: float = float(_skill_cds[k]) - delta
+			if rem <= 0.0:
+				_skill_cds.erase(k)
+			else:
+				_skill_cds[k] = rem
+			skills_dirty = true
 	if _haste_timer > 0.0:
 		_haste_timer = maxf(0.0, _haste_timer - delta)
-		grim_dirty = true
+		skills_dirty = true
 		buff_dirty = true
 	if _aegis_timer > 0.0:
 		_aegis_timer = maxf(0.0, _aegis_timer - delta)
-		grim_dirty = true
+		skills_dirty = true
 		buff_dirty = true
 		if _aegis_timer <= 0.0:
 			_aegis_shield_hp = 0.0
@@ -680,10 +852,6 @@ func _physics_process(delta: float) -> void:
 		parry_dirty = true
 	if parry_dirty:
 		parry_state_updated.emit(_parry_cd_timer, _parry_window_timer > 0.0, _riposte_timer > 0.0)
-	if melee_dirty:
-		_emit_melee_skills_state()
-	if grim_dirty:
-		_emit_grimoire_state()
 	if buff_dirty:
 		_emit_buff_state()
 
@@ -714,30 +882,21 @@ func _physics_process(delta: float) -> void:
 			_try_light_attack()
 		elif next_act == "heavy":
 			_try_heavy_attack()
-		elif next_act == "skill_1":
-			_try_skill_1()
-		elif next_act == "skill_2":
-			_try_skill_2()
-		elif next_act == "grim_1":
-			_try_grimoire_spell_1()
-		elif next_act == "grim_2":
-			_try_grimoire_spell_2()
-		elif next_act == "grim_3":
-			_try_grimoire_spell_3()
-		elif next_act == "grim_4":
-			_try_grimoire_spell_4()
-		elif next_act == "melee_1":
-			_try_melee_skill_1()
-		elif next_act == "melee_2":
-			_try_melee_skill_2()
-		elif next_act == "melee_3":
-			_try_melee_skill_3()
+		elif next_act == "slot_0":
+			_try_attuned_slot(0)
+		elif next_act == "slot_1":
+			_try_attuned_slot(1)
+		elif next_act == "slot_2":
+			_try_attuned_slot(2)
+		elif next_act == "slot_3":
+			_try_attuned_slot(3)
 
-	# Block / Timed-Parry stance [V]
-	var want_block: bool = Input.is_action_pressed("block_parry") and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
+	# Block / Timed-Parry stance ([V] on KB or [LB] on Xbox Controller!)
+	var lb_held: bool = (not pads.is_empty()) and Input.is_joy_button_pressed(pads[0], JOY_BUTTON_LEFT_SHOULDER)
+	var want_block: bool = (Input.is_action_pressed("block_parry") or lb_held) and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
 	if want_block != _is_blocking:
 		_is_blocking = want_block
-		cd_dirty = true
+		skills_dirty = true
 		if _is_blocking:
 			if hero_rig.is_weapons_sheathed():
 				hero_rig.set_weapons_sheathed(false)
@@ -753,8 +912,8 @@ func _physics_process(delta: float) -> void:
 			var am_b: Node = _am()
 			if am_b != null:
 				am_b.call("play_sfx_pitched", "block", -8.0, 1.28, 0.05)
-	if cd_dirty:
-		combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
+	if skills_dirty:
+		_emit_attuned_skills_state()
 
 	if is_on_floor():
 		_coyote_timer = 0.12
@@ -764,25 +923,9 @@ func _physics_process(delta: float) -> void:
 	var gm: Node = _gm()
 	var am: Node = _am()
 
-	# Dodge Roll (cancels recovery smoothly!)
-	if Input.is_action_just_pressed("dodge") and not _is_dodging and _coyote_timer > 0.0 and not _stamina_exhausted:
-		var cur_stam: float = float(gm.get("stamina")) if gm != null else 100.0
-		if cur_stam >= 16.0:
-			if gm != null:
-				gm.set("stamina", maxf(0.0, cur_stam - 16.0))
-				gm.emit_signal("stats_changed")
-			_stamina_regen_delay = 0.55
-			if cur_stam - 16.0 <= 0.1:
-				_set_stamina_exhausted(true)
-			_attack_lock_timer = 0.0
-			_pending_hit_timer = -1.0
-			_pending_hit_2_timer = -1.0
-			_pending_attack = {}
-			_pending_attack_2 = {}
-			_buffered_action = ""
-			_buffered_timer = 0.0
-			_is_blocking = false
-			_start_dodge()
+	# Keyboard Dodge Roll ([Q] / [Ctrl]; Xbox uses quick tap on [B]!)
+	if Input.is_action_just_pressed("dodge"):
+		_try_dodge_roll()
 
 	var is_sprinting: bool = false
 	if _is_dodging:
@@ -801,18 +944,20 @@ func _physics_process(delta: float) -> void:
 		var move_dir: Vector3 = _get_move_direction()
 		var moving: bool = move_dir.length() > 0.08
 		var stam_now: float = float(gm.get("stamina")) if gm != null else 100.0
-		is_sprinting = moving and Input.is_action_pressed("sprint") and not _is_blocking and not _stamina_exhausted and stam_now > 0.1
+		var pad_sprint: bool = (_pad_b_held and _pad_b_hold_time >= 0.24) or ((not pads.is_empty()) and Input.is_joy_button_pressed(pads[0], JOY_BUTTON_LEFT_STICK))
+		is_sprinting = moving and (Input.is_action_pressed("sprint") or pad_sprint) and not _is_blocking and not _stamina_exhausted and stam_now > 0.1
 		if is_sprinting and gm != null:
-			var next_stam: float = maxf(0.0, stam_now - 7.5 * delta)
+			var next_stam: float = maxf(0.0, stam_now - SPRINT_STAM_RATE * delta)
 			gm.set("stamina", next_stam)
 			gm.emit_signal("stats_changed")
-			_stamina_regen_delay = 0.55
+			_stamina_regen_delay = 0.82
 			if next_stam <= 0.05:
 				is_sprinting = false
 				_set_stamina_exhausted(true)
 
 		var haste_move: float = 1.35 if _haste_timer > 0.0 else 1.0
-		var target_speed: float = (block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed))) * haste_move
+		var analog_walk: bool = _walk_slow_mode or (_move_analog_mag < 0.52)
+		var target_speed: float = (block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if analog_walk else jog_speed))) * haste_move
 		if moving:
 			velocity.x = move_toward(velocity.x, move_dir.x * target_speed, 34.0 * delta)
 			velocity.z = move_toward(velocity.z, move_dir.z * target_speed, 34.0 * delta)
@@ -825,12 +970,8 @@ func _physics_process(delta: float) -> void:
 				rig_pivot.rotation.y = lerp_angle(rig_pivot.rotation.y, _yaw, turn_speed * delta)
 
 		# Jump with coyote time
-		if Input.is_action_just_pressed("jump") and _coyote_timer > 0.0 and not _is_blocking:
-			velocity.y = jump_velocity
-			_coyote_timer = 0.0
-			hero_rig.travel("Jump", 0.08)
-			if am != null:
-				am.call("play_sfx", "jump", -9.0)
+		if Input.is_action_just_pressed("jump"):
+			_try_jump()
 
 		# Locomotion animation (footstep SFX fires automatically on exact boot-plant frames!)
 		if not is_on_floor():
@@ -842,7 +983,7 @@ func _physics_process(delta: float) -> void:
 				else:
 					hero_rig.travel("Block", 0.12)
 		elif moving:
-			var loco_val: float = 1.0 if is_sprinting else (0.35 if _walk_slow_mode else 0.65)
+			var loco_val: float = 1.0 if is_sprinting else (0.35 if analog_walk else 0.65)
 			hero_rig.set_locomotion_speed(loco_val)
 		else:
 			hero_rig.set_locomotion_speed(0.0)
@@ -886,23 +1027,25 @@ func _physics_process(delta: float) -> void:
 		var mn: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
 		if not is_sprinting and not _is_dodging and _attack_lock_timer <= 0.0 and _stamina_regen_delay <= 0.0 and st < max_st:
-			var regen_rate: float = (48.0 if _stamina_exhausted else 65.0) * (2.0 if _haste_timer > 0.0 else 1.0)
+			# Souls-style Stamina Regen: slower when exhausted or holding Guard!
+			var base_regen: float = 14.0 if _is_blocking else (28.0 if _stamina_exhausted else 46.0)
+			var regen_rate: float = base_regen * (2.0 if _haste_timer > 0.0 else 1.0)
 			var next_st: float = minf(max_st, st + regen_rate * delta)
 			gm.set("stamina", next_st)
 			changed = true
 			if _stamina_exhausted and next_st >= max_st * 0.28:
 				_set_stamina_exhausted(false)
 		if mn < max_mn:
-			# Holding an off-hand Spellbook / Grimoire boosts passive Mana Regeneration by +50%!
-			var mana_regen: float = 36.0 if _has_active_book() else 24.0
+			# Souls-balanced slow passive Mana Regen (Parries & Melee hits actively restore Mana!)
+			var mana_regen: float = 7.5 if _has_active_book() else 4.5
 			gm.set("mana", minf(max_mn, mn + mana_regen * delta))
 			changed = true
 		if _aegis_timer > 0.0:
-			# Aegis Blessing continuous Health Regeneration (+7% Max HP/s) with periodic visual heal ticks!
+			# Aegis Blessing continuous Health Regeneration (+6.5% Max HP/s) with periodic visual heal ticks!
 			var cur_hp: float = float(gm.get("hp"))
 			var max_h: float = float(gm.get("max_hp"))
 			if cur_hp < max_h - 0.1:
-				var gain_hp: float = minf(max_h - cur_hp, max_h * 0.07 * delta)
+				var gain_hp: float = minf(max_h - cur_hp, max_h * 0.065 * delta)
 				gm.set("hp", cur_hp + gain_hp)
 				_aegis_regen_accum += gain_hp
 				changed = true
@@ -914,6 +1057,44 @@ func _physics_process(delta: float) -> void:
 					_aegis_regen_accum = 0.0
 		if changed:
 			gm.emit_signal("stats_changed")
+
+
+func _try_dodge_roll() -> void:
+	if _is_dodging or _coyote_timer <= 0.0 or _stamina_exhausted:
+		return
+	var gm: Node = _gm()
+	var cur_stam: float = float(gm.get("stamina")) if gm != null else 100.0
+	if cur_stam < DODGE_STAM_COST:
+		var am_e: Node = _am()
+		if am_e != null:
+			am_e.call("play_ui", "error", -9.0)
+		return
+	if gm != null:
+		gm.set("stamina", maxf(0.0, cur_stam - DODGE_STAM_COST))
+		gm.emit_signal("stats_changed")
+	_stamina_regen_delay = 0.82
+	if cur_stam - DODGE_STAM_COST <= 0.1:
+		_set_stamina_exhausted(true)
+	_attack_lock_timer = 0.0
+	_pending_hit_timer = -1.0
+	_pending_hit_2_timer = -1.0
+	_pending_attack = {}
+	_pending_attack_2 = {}
+	_buffered_action = ""
+	_buffered_timer = 0.0
+	_is_blocking = false
+	_start_dodge()
+
+
+func _try_jump() -> void:
+	if _is_dodging or _attack_lock_timer > 0.0 or _coyote_timer <= 0.0 or _is_blocking:
+		return
+	velocity.y = jump_velocity
+	_coyote_timer = 0.0
+	hero_rig.travel("Jump", 0.08)
+	var am_j: Node = _am()
+	if am_j != null:
+		am_j.call("play_sfx", "jump", -9.0)
 
 
 # ==============================================================================
@@ -947,7 +1128,7 @@ func _try_light_attack() -> void:
 	_pending_attack_2 = {}
 
 	if style == "bow" or arch == "ranged":
-		if not _spend_stamina(8.0):
+		if not _spend_stamina(16.0):
 			return
 		hero_rig.play_action("Bow_Shoot", 0.07, 1.35)
 		_attack_lock_timer = 0.34
@@ -1023,7 +1204,7 @@ func _try_light_attack() -> void:
 		return
 
 	# Melee / Katana / Greatsword / Dagger / Fist / Claw / Axe / Hammer / Spear / Halberd combos!
-	var stam_cost: float = 7.0 if style == "dagger" else (8.5 if (style == "fist" or style == "claw") else (13.5 if arch == "heavy" or style == "greatsword" else 10.0))
+	var stam_cost: float = 16.0 if style == "dagger" else (18.0 if (style == "fist" or style == "claw") else (26.0 if arch == "heavy" or style == "greatsword" else 20.0))
 	if not _spend_stamina(stam_cost):
 		return
 
@@ -1179,7 +1360,7 @@ func _try_heavy_attack() -> void:
 
 	# Shield Dash Bash when pressing Heavy while Blocking with a Shield!
 	if _is_blocking and hero_rig.has_shield_equipped():
-		if not _spend_stamina(16.0):
+		if not _spend_stamina(34.0):
 			return
 		_is_blocking = false
 		hero_rig.play_action("Shield_Dash", 0.08, 1.15)
@@ -1206,7 +1387,7 @@ func _try_heavy_attack() -> void:
 	var w_range: float = float(w.get("range", 2.6))
 
 	if style == "bow" or arch == "ranged":
-		if not _spend_stamina(18.0):
+		if not _spend_stamina(34.0):
 			return
 		hero_rig.play_action("Bow_Heavy", 0.09, 1.55)
 		_attack_lock_timer = 0.58
@@ -1283,7 +1464,7 @@ func _try_heavy_attack() -> void:
 			}
 		return
 
-	if not _spend_stamina(18.0):
+	if not _spend_stamina(38.0):
 		return
 
 	var anim_state: String = "Sword_Dash"
@@ -1348,104 +1529,24 @@ func _try_heavy_attack() -> void:
 		}
 
 
-func _try_skill_1() -> void:
-	# [R] Ignis Fireball — explosive fire sphere with AoE blast!
+# ==============================================================================
+# SOULS-LIKE 4-SLOT ATTUNED SKILL SYSTEM ([1]-[4] on KB, LT + X/Y/B/A on Xbox)
+# ==============================================================================
+
+func _try_attuned_slot(slot_idx: int) -> void:
 	if _is_dodging or _attack_lock_timer > 0.06:
 		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "skill_1"
+			_buffered_action = "slot_%d" % slot_idx
 			_buffered_timer = 0.28
 		return
 	var gm: Node = _gm()
-	var am: Node = _am()
 	if gm == null:
 		return
-	if _skill_1_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
+	var sid: String = str(gm.call("get_equipped_skill_id", slot_idx))
+	if sid.is_empty():
 		return
-	var mana_now: float = float(gm.get("mana"))
-	if mana_now < SKILL_1_MANA:
-		gm.call("notify", "Not enough Mana for Ignis Fireball (%d MP)!" % int(SKILL_1_MANA))
-		if am != null:
-			am.call("play_ui", "error", -6.0)
-		return
+	_cast_skill_by_id(sid)
 
-	gm.set("mana", maxf(0.0, mana_now - SKILL_1_MANA))
-	gm.emit_signal("stats_changed")
-	_skill_1_cd = SKILL_1_CD
-	combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
-
-	_attack_target_yaw = _yaw
-	hero_rig.play_action("Skill_Fire", 0.08, 1.30)
-	_attack_lock_timer = 0.48
-	_attack_lunge_vel = Vector3.ZERO
-	_pending_hit_2_timer = -1.0
-	_pending_attack_2 = {}
-	if am != null:
-		am.call("play_sfx", "fire_cast", -2.5)
-	add_camera_shake(0.08)
-
-	_pending_hit_timer = 0.24
-	_pending_attack = {
-		"mode": "projectile",
-		"proj_kind": "fireball",
-		"damage": int(gm.call("get_attack_damage", 2.35 * _get_spell_power_mult())),
-	}
-
-
-func _try_skill_2() -> void:
-	# [T] Stormcall Lightning + Electric Shield Aura!
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "skill_2"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if gm == null:
-		return
-	if _skill_2_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	var mana_now: float = float(gm.get("mana"))
-	if mana_now < SKILL_2_MANA:
-		gm.call("notify", "Not enough Mana for Stormcall (%d MP)!" % int(SKILL_2_MANA))
-		if am != null:
-			am.call("play_ui", "error", -6.0)
-		return
-
-	gm.set("mana", maxf(0.0, mana_now - SKILL_2_MANA))
-	gm.emit_signal("stats_changed")
-	_skill_2_cd = SKILL_2_CD
-	_electric_shield_timer = 4.5
-	combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
-
-	_attack_target_yaw = _yaw
-	hero_rig.play_action("Skill_Storm", 0.08, 1.15)
-	_attack_lock_timer = 0.50
-	_attack_lunge_vel = Vector3.ZERO
-	_pending_hit_2_timer = -1.0
-	_pending_attack_2 = {}
-	if am != null:
-		am.call("play_sfx", "electric_cast", -2.5)
-		am.call("play_sfx", "buff_aura", -6.0)
-
-	# Wrap hero in glowing animated Electric Shield!
-	var shield_vfx: BillboardVFX = BillboardVFX.spawn(self, "electric_shield", global_position + Vector3(0.0, 1.15, 0.0), 1.05, 4.5)
-	if shield_vfx != null:
-		shield_vfx.position = Vector3(0.0, 1.15, 0.0)
-
-	_pending_hit_timer = 0.24
-	_pending_attack = {
-		"mode": "lightning",
-		"damage": int(gm.call("get_attack_damage", 2.55 * _get_spell_power_mult())),
-	}
-
-
-# ==============================================================================
-# GRIMOIRE OFF-HAND BONUS SPELLS ([1] Mend, [2] Windstep Haste, [3] Void Vortex)
-# ==============================================================================
 
 func _ensure_book_for_spell() -> bool:
 	var gm: Node = _gm()
@@ -1453,7 +1554,8 @@ func _ensure_book_for_spell() -> bool:
 	if gm == null:
 		return false
 	if not bool(gm.call("has_book_equipped")):
-		gm.call("notify", "Equip a Spellbook off-hand [C] to cast Grimoire Spells!")
+		var swap_hint: String = "[D-Pad Left]" if _using_gamepad else "[C]"
+		gm.call("notify", "Equip a Spellbook off-hand %s to cast Grimoire Spells!" % swap_hint)
 		if am != null:
 			am.call("play_ui", "error", -8.0)
 		return false
@@ -1462,195 +1564,9 @@ func _ensure_book_for_spell() -> bool:
 	if hero_rig.is_torch_enabled():
 		hero_rig.toggle_torch()
 		torch_state_changed.emit(false)
-	_emit_grimoire_state()
+	_emit_attuned_skills_state()
 	return hero_rig.has_book_equipped()
 
-
-func _try_grimoire_spell_1() -> void:
-	# [1] Arcane Mend — Restores +40% Max HP with golden sanctuary runes!
-	if not _ensure_book_for_spell():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "grim_1"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if _grim_1_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	var cur_hp: float = float(gm.get("hp"))
-	var max_h: float = float(gm.get("max_hp"))
-	if cur_hp >= max_h - 0.5:
-		gm.call("notify", "Health is already full!")
-		return
-	var mana_now: float = float(gm.get("mana"))
-	if mana_now < GRIM_1_MANA:
-		gm.call("notify", "Not enough Mana for Arcane Mend (%d MP)!" % int(GRIM_1_MANA))
-		if am != null:
-			am.call("play_ui", "error", -6.0)
-		return
-
-	gm.set("mana", maxf(0.0, mana_now - GRIM_1_MANA))
-	var heal_amt: float = round(max_h * 0.40 * _get_spell_power_mult())
-	var next_hp: float = minf(max_h, cur_hp + heal_amt)
-	var gained: int = int(round(next_hp - cur_hp))
-	gm.set("hp", next_hp)
-	gm.emit_signal("stats_changed")
-
-	_grim_1_cd = GRIM_1_CD
-	_emit_grimoire_state()
-	hero_rig.play_action("Spell_Channel", 0.08, 1.25)
-	_attack_lock_timer = 0.44
-	_attack_lunge_vel = Vector3.ZERO
-	if am != null:
-		am.call("play_sfx", "heal", -2.0)
-		am.call("play_sfx", "buff_aura", -5.5)
-	BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.35)
-	BillboardVFX.spawn(get_parent(), "spell_mend", global_position + Vector3(0.0, 1.15, 0.0), 1.3)
-	DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "+%d HP" % gained, "heal")
-	gm.call("notify", "Arcane Mend restored +%d HP!" % gained)
-
-
-func _try_grimoire_spell_2() -> void:
-	# [2] Windstep Haste — 7s of +35% Move Speed, +20% Cast Speed, and 2x Stamina Regen!
-	if not _ensure_book_for_spell():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "grim_2"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if _grim_2_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	var mana_now: float = float(gm.get("mana"))
-	if mana_now < GRIM_2_MANA:
-		gm.call("notify", "Not enough Mana for Windstep Haste (%d MP)!" % int(GRIM_2_MANA))
-		if am != null:
-			am.call("play_ui", "error", -6.0)
-		return
-
-	gm.set("mana", maxf(0.0, mana_now - GRIM_2_MANA))
-	gm.emit_signal("stats_changed")
-	_grim_2_cd = GRIM_2_CD
-	_haste_timer = 7.0
-	_emit_grimoire_state()
-
-	hero_rig.play_action("Spell_Channel", 0.07, 1.35)
-	_attack_lock_timer = 0.36
-	_attack_lunge_vel = Vector3.ZERO
-	if am != null:
-		am.call("play_sfx", "buff_aura", -2.5)
-		am.call("play_sfx", "jump", -6.0)
-	var aura: BillboardVFX = BillboardVFX.spawn(self, "haste_aura", global_position + Vector3(0.0, 1.05, 0.0), 1.05, 7.0)
-	if aura != null:
-		aura.position = Vector3(0.0, 1.05, 0.0)
-	DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "HASTE!", "nature")
-	gm.call("notify", "Windstep Haste active (7s): +35% Speed & 2x Stamina Regen!")
-
-
-func _try_grimoire_spell_3() -> void:
-	# [3] Void Singularity — Massive 5.5m Arcane Vortex blast + Mana Siphon!
-	if not _ensure_book_for_spell():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "grim_3"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if _grim_3_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	var mana_now: float = float(gm.get("mana"))
-	if mana_now < GRIM_3_MANA:
-		gm.call("notify", "Not enough Mana for Void Singularity (%d MP)!" % int(GRIM_3_MANA))
-		if am != null:
-			am.call("play_ui", "error", -6.0)
-		return
-
-	gm.set("mana", maxf(0.0, mana_now - GRIM_3_MANA))
-	gm.emit_signal("stats_changed")
-	_grim_3_cd = GRIM_3_CD
-	_emit_grimoire_state()
-
-	_attack_target_yaw = _yaw
-	hero_rig.play_action("Spell_Channel", 0.08, 1.12)
-	_attack_lock_timer = 0.56
-	_attack_lunge_vel = Vector3.ZERO
-	_pending_hit_2_timer = -1.0
-	_pending_attack_2 = {}
-	if am != null:
-		am.call("play_sfx", "spell_cast", -2.0)
-		am.call("play_sfx", "buff_aura", -5.0)
-	_pending_hit_timer = 0.26
-	_pending_attack = {
-		"mode": "void_vortex",
-		"damage": int(gm.call("get_attack_damage", 2.85 * _get_spell_power_mult())),
-	}
-
-
-func _try_grimoire_spell_4() -> void:
-	# [4] Aegis Blessing — 10s CD, 20s Duration:
-	# Shield Buff (30% DR + Arcane Barrier) + Continuous Health Regen + +35% Attack Bonus + Increased Parry Window!
-	if not _ensure_book_for_spell():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "grim_4"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if _grim_4_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	var mana_now: float = float(gm.get("mana"))
-	if mana_now < GRIM_4_MANA:
-		gm.call("notify", "Not enough Mana for Aegis Blessing (%d MP)!" % int(GRIM_4_MANA))
-		if am != null:
-			am.call("play_ui", "error", -6.0)
-		return
-
-	gm.set("mana", maxf(0.0, mana_now - GRIM_4_MANA))
-	gm.emit_signal("stats_changed")
-	_grim_4_cd = GRIM_4_CD
-	_aegis_timer = AEGIS_DURATION
-	_aegis_shield_hp = round(60.0 * _get_spell_power_mult())
-	_aegis_regen_accum = 0.0
-	_aegis_regen_tick = 0.0
-	_emit_grimoire_state()
-	_emit_buff_state()
-
-	hero_rig.play_action("Spell_Channel", 0.07, 1.30)
-	_attack_lock_timer = 0.38
-	_attack_lunge_vel = Vector3.ZERO
-	if am != null:
-		am.call("play_sfx", "buff_aura", -1.5)
-		am.call("play_sfx", "heal", -4.5)
-	BillboardVFX.spawn(get_parent(), "spell_defense_up", global_position + Vector3(0.0, 1.25, 0.0), 1.35)
-	BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.45)
-	if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
-		_aegis_aura_vfx.queue_free()
-	_aegis_aura_vfx = BillboardVFX.spawn(self, "aegis_aura", global_position + Vector3(0.0, 1.10, 0.0), 1.0, AEGIS_DURATION)
-	if _aegis_aura_vfx != null:
-		_aegis_aura_vfx.position = Vector3(0.0, 1.10, 0.0)
-	DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.10, 0.0), "AEGIS BLESSING!", "parry")
-	gm.call("notify", "Aegis Blessing (20s): Shield, HP Regen, +35% ATK & Wide Parry!")
-
-
-# ==============================================================================
-# MELEE MARTIAL SKILLS ([Z] Cyclone Slash, [Y] Phantom Lunge, [H] Guardbreaker)
-# ==============================================================================
 
 func _ensure_melee_for_skill() -> bool:
 	var gm: Node = _gm()
@@ -1658,7 +1574,8 @@ func _ensure_melee_for_skill() -> bool:
 	if gm == null:
 		return false
 	if not has_melee_weapon_equipped():
-		gm.call("notify", "Equip a Melee weapon [Tab] to use Martial Skills!")
+		var swap_hint: String = "[D-Pad Right]" if _using_gamepad else "[Tab]"
+		gm.call("notify", "Equip a Melee weapon %s to use Martial Skills!" % swap_hint)
 		if am != null:
 			am.call("play_ui", "error", -8.0)
 		return false
@@ -1667,165 +1584,214 @@ func _ensure_melee_for_skill() -> bool:
 	return true
 
 
-func _try_melee_skill_1() -> void:
-	# [Z] Cyclone Slash — 360-degree twin whirlwind cleave clearing packs around the hero!
-	if not _ensure_melee_for_skill():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "melee_1"
-			_buffered_timer = 0.28
-		return
+func _cast_skill_by_id(sid: String) -> void:
 	var gm: Node = _gm()
 	var am: Node = _am()
-	if _melee_1_cd > 0.0:
+	if gm == null:
+		return
+	var sdata: Dictionary = gm.call("get_skill_data", sid) as Dictionary
+	if sdata.is_empty():
+		return
+
+	if bool(sdata.get("requires_book", false)) and not _ensure_book_for_spell():
+		return
+	if bool(sdata.get("requires_melee", false)) and not _ensure_melee_for_skill():
+		return
+
+	if float(_skill_cds.get(sid, 0.0)) > 0.05:
 		if am != null:
 			am.call("play_ui", "error", -8.0)
 		return
-	if not _spend_stamina(MELEE_1_STAM):
-		return
+
+	var sname: String = str(sdata.get("name", sid))
+	var cost_type: String = str(sdata.get("cost_type", "mana"))
+	var cost_val: float = float(sdata.get("cost", 30.0))
+	var cd_val: float = float(sdata.get("cooldown", 6.0))
+
+	if sid == "arcane_mend":
+		var cur_h: float = float(gm.get("hp"))
+		var max_h: float = float(gm.get("max_hp"))
+		if cur_h >= max_h - 0.5:
+			gm.call("notify", "Health is already full!")
+			return
+
+	if cost_type == "stamina":
+		if not _spend_stamina(cost_val):
+			if am != null:
+				am.call("play_ui", "error", -7.0)
+			return
+	else:
+		var mana_now: float = float(gm.get("mana"))
+		if mana_now < cost_val:
+			gm.call("notify", "Not enough Mana for %s (%d MP)!" % [sname, int(cost_val)])
+			if am != null:
+				am.call("play_ui", "error", -6.0)
+			return
+		gm.set("mana", maxf(0.0, mana_now - cost_val))
+		gm.emit_signal("stats_changed")
 
 	_is_blocking = false
-	_melee_1_cd = MELEE_1_CD
-	_emit_melee_skills_state()
+	_skill_cds[sid] = cd_val
 	_attack_target_yaw = _yaw
 	var aim_fwd: Vector3 = _get_flat_aim_forward()
-	hero_rig.play_action("Sword_Spin", 0.07, 1.38)
-	_attack_lock_timer = 0.56
-	_attack_lunge_vel = aim_fwd * 4.5
-	if am != null:
-		am.call("play_sfx", "heavy_swing", -2.0)
-	BillboardVFX.spawn(get_parent(), "wheel_slash", global_position + Vector3(0.0, 1.05, 0.0), 1.35)
-	add_camera_shake(0.11)
-
-	_pending_hit_timer = 0.14
-	_pending_attack = {
-		"mode": "melee",
-		"damage": int(gm.call("get_attack_damage", 1.35)),
-		"range": 4.2,
-		"arc_cos": -1.0,
-		"is_heavy": true,
-		"crit_chance": 0.35,
-		"archetype": "cyclone",
-		"extra_vfx": "wheel_slash",
-	}
-	_pending_hit_2_timer = 0.34
-	_pending_attack_2 = {
-		"mode": "melee",
-		"damage": int(gm.call("get_attack_damage", 1.60)),
-		"range": 4.4,
-		"arc_cos": -1.0,
-		"is_heavy": true,
-		"crit_chance": 0.50,
-		"archetype": "cyclone",
-		"extra_vfx": "wheel_slash",
-	}
-
-
-func _try_melee_skill_2() -> void:
-	# [Y] Phantom Lunge — Blistering gap-closing dash thrust + cross-cut finisher with brief dash i-frames!
-	if not _ensure_melee_for_skill():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "melee_2"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if _melee_2_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	if not _spend_stamina(MELEE_2_STAM):
-		return
-
-	_is_blocking = false
-	_melee_2_cd = MELEE_2_CD
-	_emit_melee_skills_state()
-	_attack_target_yaw = _yaw
-	var aim_fwd: Vector3 = _get_flat_aim_forward()
-	hero_rig.play_action("Sword_Dash", 0.06, 1.48)
-	_attack_lock_timer = 0.50
-	_lunge_iframe_timer = 0.28
-	_attack_lunge_vel = aim_fwd * 15.5
-	if am != null:
-		am.call("play_sfx", "dodge", -4.0)
-		am.call("play_sfx", "sword_swing", -2.0)
-	BillboardVFX.spawn(get_parent(), "dash_flash", global_position + Vector3(0.0, 1.15, 0.0) + aim_fwd * 1.1, 1.25)
-	add_camera_shake(0.12)
-
-	_pending_hit_timer = 0.12
-	_pending_attack = {
-		"mode": "melee",
-		"damage": int(gm.call("get_attack_damage", 1.30)),
-		"range": 3.8,
-		"arc_cos": 0.10,
-		"is_heavy": true,
-		"crit_chance": 0.65,
-		"archetype": "lunge",
-		"extra_vfx": "dash_flash",
-	}
-	_pending_hit_2_timer = 0.30
-	_pending_attack_2 = {
-		"mode": "melee",
-		"damage": int(gm.call("get_attack_damage", 1.90)),
-		"range": 4.0,
-		"arc_cos": -0.15,
-		"is_heavy": true,
-		"crit_chance": 0.80,
-		"archetype": "lunge",
-	}
-
-
-func _try_melee_skill_3() -> void:
-	# [H] Guardbreaker Slam — Crushing shockwave art that shatters enemy Guard/Break bars!
-	if not _ensure_melee_for_skill():
-		return
-	if _is_dodging or _attack_lock_timer > 0.06:
-		if _attack_lock_timer <= 0.34 or _is_dodging:
-			_buffered_action = "melee_3"
-			_buffered_timer = 0.28
-		return
-	var gm: Node = _gm()
-	var am: Node = _am()
-	if _melee_3_cd > 0.0:
-		if am != null:
-			am.call("play_ui", "error", -8.0)
-		return
-	if not _spend_stamina(MELEE_3_STAM):
-		return
-
-	_is_blocking = false
-	_melee_3_cd = MELEE_3_CD
-	_emit_melee_skills_state()
-	_attack_target_yaw = _yaw
-	var aim_fwd: Vector3 = _get_flat_aim_forward()
-	hero_rig.play_action("Heavy_Smash", 0.07, 1.24)
-	_attack_lock_timer = 0.72
-	_attack_lunge_vel = aim_fwd * 6.4
 	_pending_hit_2_timer = -1.0
 	_pending_attack_2 = {}
-	if am != null:
-		am.call("play_sfx", "heavy_swing", -1.5)
 
-	_pending_hit_timer = 0.42
-	_pending_attack = {
-		"mode": "melee",
-		"damage": int(gm.call("get_attack_damage", 2.75)),
-		"range": 5.0,
-		"arc_cos": -1.0,
-		"is_heavy": true,
-		"crit_chance": 0.55,
-		"archetype": "hammer",
-		"ground_slam": true,
-		"dmg_kind": "breaker",
-		"extra_vfx": "breaker_impact",
-	}
+	match sid:
+		"cyclone_slash":
+			hero_rig.play_action("Sword_Spin", 0.07, 1.38)
+			_attack_lock_timer = 0.56
+			_attack_lunge_vel = aim_fwd * 4.5
+			if am != null:
+				am.call("play_sfx", "heavy_swing", -2.0)
+			BillboardVFX.spawn(get_parent(), "wheel_slash", global_position + Vector3(0.0, 1.05, 0.0), 1.35)
+			add_camera_shake(0.11)
+			_pending_hit_timer = 0.14
+			_pending_attack = {
+				"mode": "melee", "damage": int(gm.call("get_attack_damage", 1.35)),
+				"range": 4.2, "arc_cos": -1.0, "is_heavy": true,
+				"crit_chance": 0.35, "archetype": "cyclone", "extra_vfx": "wheel_slash",
+			}
+			_pending_hit_2_timer = 0.34
+			_pending_attack_2 = {
+				"mode": "melee", "damage": int(gm.call("get_attack_damage", 1.60)),
+				"range": 4.4, "arc_cos": -1.0, "is_heavy": true,
+				"crit_chance": 0.50, "archetype": "cyclone", "extra_vfx": "wheel_slash",
+			}
+		"phantom_lunge":
+			hero_rig.play_action("Sword_Dash", 0.06, 1.48)
+			_attack_lock_timer = 0.50
+			_lunge_iframe_timer = 0.28
+			_attack_lunge_vel = aim_fwd * 15.5
+			if am != null:
+				am.call("play_sfx", "dodge", -4.0)
+				am.call("play_sfx", "sword_swing", -2.0)
+			BillboardVFX.spawn(get_parent(), "dash_flash", global_position + Vector3(0.0, 1.15, 0.0) + aim_fwd * 1.1, 1.25)
+			add_camera_shake(0.12)
+			_pending_hit_timer = 0.12
+			_pending_attack = {
+				"mode": "melee", "damage": int(gm.call("get_attack_damage", 1.30)),
+				"range": 3.8, "arc_cos": 0.10, "is_heavy": true,
+				"crit_chance": 0.65, "archetype": "lunge", "extra_vfx": "dash_flash",
+			}
+			_pending_hit_2_timer = 0.30
+			_pending_attack_2 = {
+				"mode": "melee", "damage": int(gm.call("get_attack_damage", 1.90)),
+				"range": 4.0, "arc_cos": -0.15, "is_heavy": true,
+				"crit_chance": 0.80, "archetype": "lunge",
+			}
+		"guardbreaker_slam":
+			hero_rig.play_action("Heavy_Smash", 0.07, 1.24)
+			_attack_lock_timer = 0.72
+			_attack_lunge_vel = aim_fwd * 6.4
+			if am != null:
+				am.call("play_sfx", "heavy_swing", -1.5)
+			_pending_hit_timer = 0.42
+			_pending_attack = {
+				"mode": "melee", "damage": int(gm.call("get_attack_damage", 2.75)),
+				"range": 5.0, "arc_cos": -1.0, "is_heavy": true,
+				"crit_chance": 0.55, "archetype": "hammer", "ground_slam": true,
+				"dmg_kind": "breaker", "extra_vfx": "breaker_impact",
+			}
+		"ignis_fireball":
+			hero_rig.play_action("Skill_Fire", 0.08, 1.30)
+			_attack_lock_timer = 0.48
+			_attack_lunge_vel = Vector3.ZERO
+			if am != null:
+				am.call("play_sfx", "fire_cast", -2.5)
+			add_camera_shake(0.08)
+			_pending_hit_timer = 0.24
+			_pending_attack = {
+				"mode": "projectile", "proj_kind": "fireball",
+				"damage": int(gm.call("get_attack_damage", 2.35 * _get_spell_power_mult())),
+			}
+		"stormcall":
+			_electric_shield_timer = 4.5
+			hero_rig.play_action("Skill_Storm", 0.08, 1.15)
+			_attack_lock_timer = 0.50
+			_attack_lunge_vel = Vector3.ZERO
+			if am != null:
+				am.call("play_sfx", "electric_cast", -2.5)
+				am.call("play_sfx", "buff_aura", -6.0)
+			var shield_vfx: BillboardVFX = BillboardVFX.spawn(self, "electric_shield", global_position + Vector3(0.0, 1.15, 0.0), 1.05, 4.5)
+			if shield_vfx != null:
+				shield_vfx.position = Vector3(0.0, 1.15, 0.0)
+			_pending_hit_timer = 0.24
+			_pending_attack = {
+				"mode": "lightning",
+				"damage": int(gm.call("get_attack_damage", 2.55 * _get_spell_power_mult())),
+			}
+		"arcane_mend":
+			var cur_hp: float = float(gm.get("hp"))
+			var max_h: float = float(gm.get("max_hp"))
+			var heal_amt: float = round(max_h * 0.40 * _get_spell_power_mult())
+			var next_hp: float = minf(max_h, cur_hp + heal_amt)
+			var gained: int = int(round(next_hp - cur_hp))
+			gm.set("hp", next_hp)
+			gm.emit_signal("stats_changed")
+			hero_rig.play_action("Spell_Channel", 0.08, 1.25)
+			_attack_lock_timer = 0.44
+			_attack_lunge_vel = Vector3.ZERO
+			if am != null:
+				am.call("play_sfx", "heal", -2.0)
+				am.call("play_sfx", "buff_aura", -5.5)
+			BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.35)
+			BillboardVFX.spawn(get_parent(), "spell_mend", global_position + Vector3(0.0, 1.15, 0.0), 1.3)
+			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "+%d HP" % gained, "heal")
+			gm.call("notify", "Arcane Mend restored +%d HP!" % gained)
+		"windstep_haste":
+			_haste_timer = 7.0
+			_emit_buff_state()
+			hero_rig.play_action("Spell_Channel", 0.07, 1.35)
+			_attack_lock_timer = 0.36
+			_attack_lunge_vel = Vector3.ZERO
+			if am != null:
+				am.call("play_sfx", "buff_aura", -2.5)
+				am.call("play_sfx", "jump", -6.0)
+			var aura: BillboardVFX = BillboardVFX.spawn(self, "haste_aura", global_position + Vector3(0.0, 1.05, 0.0), 1.05, 7.0)
+			if aura != null:
+				aura.position = Vector3(0.0, 1.05, 0.0)
+			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "HASTE!", "nature")
+			gm.call("notify", "Windstep Haste active (7s): +35% Speed & 2x Stamina Regen!")
+		"void_singularity":
+			hero_rig.play_action("Spell_Channel", 0.08, 1.12)
+			_attack_lock_timer = 0.56
+			_attack_lunge_vel = Vector3.ZERO
+			if am != null:
+				am.call("play_sfx", "spell_cast", -2.0)
+				am.call("play_sfx", "buff_aura", -5.0)
+			_pending_hit_timer = 0.26
+			_pending_attack = {
+				"mode": "void_vortex",
+				"damage": int(gm.call("get_attack_damage", 2.85 * _get_spell_power_mult())),
+			}
+		"aegis_blessing":
+			_aegis_timer = AEGIS_DURATION
+			_aegis_shield_hp = round(60.0 * _get_spell_power_mult())
+			_aegis_regen_accum = 0.0
+			_aegis_regen_tick = 0.0
+			_emit_buff_state()
+			hero_rig.play_action("Spell_Channel", 0.07, 1.30)
+			_attack_lock_timer = 0.38
+			_attack_lunge_vel = Vector3.ZERO
+			if am != null:
+				am.call("play_sfx", "buff_aura", -1.5)
+				am.call("play_sfx", "heal", -4.5)
+			BillboardVFX.spawn(get_parent(), "spell_defense_up", global_position + Vector3(0.0, 1.25, 0.0), 1.35)
+			BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.45)
+			if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
+				_aegis_aura_vfx.queue_free()
+			_aegis_aura_vfx = BillboardVFX.spawn(self, "aegis_aura", global_position + Vector3(0.0, 1.10, 0.0), 1.0, AEGIS_DURATION)
+			if _aegis_aura_vfx != null:
+				_aegis_aura_vfx.position = Vector3(0.0, 1.10, 0.0)
+			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.10, 0.0), "AEGIS BLESSING!", "parry")
+			gm.call("notify", "Aegis Blessing (20s): Shield, HP Regen, +35% ATK & Wide Parry!")
+
+	_emit_attuned_skills_state()
 
 
 func _try_use_potion() -> void:
-	if _is_dodging or _attack_lock_timer > 0.1:
+	if _is_dodging or _attack_lock_timer > 0.08:
 		return
 	var gm: Node = _gm()
 	var am: Node = _am()
@@ -1834,8 +1800,11 @@ func _try_use_potion() -> void:
 	var prev_hp: float = float(gm.get("hp"))
 	if bool(gm.call("use_health_potion")):
 		var gained: int = int(round(float(gm.get("hp")) - prev_hp))
-		hero_rig.play_action("Consume", 0.08, 1.25)
-		_attack_lock_timer = 0.45
+		# Souls-like Estus commitment: deliberate 0.68s swig window!
+		_is_blocking = false
+		_attack_lunge_vel = Vector3.ZERO
+		hero_rig.play_action("Consume", 0.08, 0.96)
+		_attack_lock_timer = 0.68
 		if am != null:
 			am.call("play_sfx", "heal", -3.0)
 		BillboardVFX.spawn(get_parent(), "heal_aura", global_position + Vector3(0.0, 1.1, 0.0), 1.25)
@@ -2043,6 +2012,15 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		arc_cos
 	)
 	if hit_count > 0:
+		# Souls combat resource loop: melee strikes actively siphon Mana back (+6 light / +10 heavy)!
+		var gm_mp: Node = _gm()
+		if gm_mp != null:
+			var mp_gain: float = 10.0 if (is_heavy or is_crit) else 6.0
+			var mn_cur: float = float(gm_mp.get("mana"))
+			var mn_max: float = float(gm_mp.get("max_mana"))
+			if mn_cur < mn_max:
+				gm_mp.set("mana", minf(mn_max, mn_cur + mp_gain))
+				gm_mp.emit_signal("stats_changed")
 		if is_riposte:
 			_riposte_timer = 0.0
 			parry_state_updated.emit(_parry_cd_timer, _parry_window_timer > 0.0, false)
@@ -2237,7 +2215,7 @@ func _spend_stamina(cost: float) -> bool:
 	var next_st: float = maxf(0.0, st - cost)
 	gm.set("stamina", next_st)
 	gm.emit_signal("stats_changed")
-	_stamina_regen_delay = 0.55
+	_stamina_regen_delay = 0.82
 	if next_st <= 0.1:
 		_set_stamina_exhausted(true)
 	return true
@@ -2259,7 +2237,11 @@ func _scan_nearby_interactables() -> void:
 	_nearby_interactable = best
 	var next_prompt: String = ""
 	if best != null and best.has_method("get_interact_prompt"):
-		next_prompt = str(best.call("get_interact_prompt"))
+		var raw_p: String = str(best.call("get_interact_prompt"))
+		# Strip legacy "[E] " prefix if present and apply adaptive [Y] (Xbox) or [E] (KB) glyph!
+		if raw_p.begins_with("[E] "):
+			raw_p = raw_p.substr(4)
+		next_prompt = ("[Y] " if _using_gamepad else "[E] ") + raw_p
 	if next_prompt != _last_interact_prompt:
 		_last_interact_prompt = next_prompt
 		var gm: Node = _gm()
@@ -2287,7 +2269,17 @@ func _set_stamina_exhausted(val: bool) -> void:
 
 func _get_move_direction() -> Vector3:
 	var iv: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_backward")
-	if iv.length() < 0.06:
+	var pads: Array[int] = Input.get_connected_joypads()
+	if not pads.is_empty():
+		var stick := Vector2(Input.get_joy_axis(pads[0], JOY_AXIS_LEFT_X), Input.get_joy_axis(pads[0], JOY_AXIS_LEFT_Y))
+		if stick.length() > 0.16:
+			_set_using_gamepad(true)
+			var norm_l: float = clampf((stick.length() - 0.16) / 0.84, 0.0, 1.0)
+			if norm_l > iv.length():
+				iv = stick.normalized() * norm_l
+	var mag: float = clampf(iv.length(), 0.0, 1.0)
+	_move_analog_mag = mag
+	if mag < 0.06:
 		return Vector3.ZERO
 	var cam_basis := Basis(Vector3.UP, _yaw)
 	return (cam_basis * Vector3(iv.x, 0.0, iv.y)).normalized()
@@ -2309,7 +2301,7 @@ func _start_dodge() -> void:
 
 
 func _on_footstep_planted(is_left: bool, intensity: float) -> void:
-	if _is_paused or _is_map_open or not is_on_floor():
+	if _is_paused or _is_map_open or _is_loadout_open or not is_on_floor():
 		return
 	var am: Node = _am()
 	if am == null:

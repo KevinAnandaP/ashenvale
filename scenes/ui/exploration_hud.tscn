@@ -281,176 +281,106 @@ theme_override_font_sizes/font_size = 11
 text = "AEGIS 20s  |  SHIELD  +35% ATK  REGEN  +PARRY"
 horizontal_alignment = 1
 
-[node name="ExtraSlots" type="HBoxContainer" parent="Root/Margin/BottomCenter/BarStack"]
+[node name="AttunedSlots" type="HBoxContainer" parent="Root/Margin/BottomCenter/BarStack"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 alignment = 1
 
-[node name="SlotMelee1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-custom_minimum_size = Vector2(56, 42)
+[node name="SlotAttuned0" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots"]
+custom_minimum_size = Vector2(76, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned0"]
 layout_mode = 2
 theme_override_constants/separation = 0
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned0/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1.0, 0.72, 0.36, 1)
 theme_override_font_sizes/font_size = 10
-text = "[Z] 45S"
+text = "[1] 65S"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee1/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned0/Box"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "Cyclone"
 horizontal_alignment = 1
 
-[node name="SlotMelee2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-custom_minimum_size = Vector2(56, 42)
+[node name="SlotAttuned1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots"]
+custom_minimum_size = Vector2(76, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned1"]
 layout_mode = 2
 theme_override_constants/separation = 0
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned1/Box"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.94, 1.0, 1)
+theme_override_colors/font_color = Color(1.0, 0.56, 0.26, 1)
 theme_override_font_sizes/font_size = 10
-text = "[Y] 50S"
+text = "[2] 85S"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee2/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned1/Box"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Lunge"
-horizontal_alignment = 1
-
-[node name="SlotMelee3" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-custom_minimum_size = Vector2(56, 42)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3"]
-layout_mode = 2
-theme_override_constants/separation = 0
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1.0, 0.50, 0.28, 1)
-theme_override_font_sizes/font_size = 10
-text = "[H] 60S"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotMelee3/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "Breaker"
 horizontal_alignment = 1
 
-[node name="SlotGrim1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-visible = false
-custom_minimum_size = Vector2(54, 42)
+[node name="SlotAttuned2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots"]
+custom_minimum_size = Vector2(76, 44)
 layout_mode = 2
 
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1"]
-layout_mode = 2
-theme_override_constants/separation = 0
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.62, 0.98, 0.66, 1)
-theme_override_font_sizes/font_size = 10
-text = "[1] 25M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim1/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Mend"
-horizontal_alignment = 1
-
-[node name="SlotGrim2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-visible = false
-custom_minimum_size = Vector2(54, 42)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2"]
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned2"]
 layout_mode = 2
 theme_override_constants/separation = 0
 alignment = 1
 
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.48, 0.96, 0.84, 1)
-theme_override_font_sizes/font_size = 10
-text = "[2] 22M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim2/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Haste"
-horizontal_alignment = 1
-
-[node name="SlotGrim3" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-visible = false
-custom_minimum_size = Vector2(54, 42)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3"]
-layout_mode = 2
-theme_override_constants/separation = 0
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.60, 1.0, 1)
-theme_override_font_sizes/font_size = 10
-text = "[3] 38M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim3/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Vortex"
-horizontal_alignment = 1
-
-[node name="SlotGrim4" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots"]
-visible = false
-custom_minimum_size = Vector2(54, 42)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4"]
-layout_mode = 2
-theme_override_constants/separation = 0
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4/Box"]
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned2/Box"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1.0, 0.88, 0.42, 1)
 theme_override_font_sizes/font_size = 10
-text = "[4] 35M"
+text = "[3] 65M"
 horizontal_alignment = 1
 
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/ExtraSlots/SlotGrim4/Box"]
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned2/Box"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 text = "Aegis"
+horizontal_alignment = 1
+
+[node name="SlotAttuned3" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots"]
+custom_minimum_size = Vector2(76, 44)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned3"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned3/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.98, 0.66, 1)
+theme_override_font_sizes/font_size = 10
+text = "[4] 42M"
+horizontal_alignment = 1
+
+[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/AttunedSlots/SlotAttuned3/Box"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Mend"
 horizontal_alignment = 1
 
 [node name="Slots" type="HBoxContainer" parent="Root/Margin/BottomCenter/BarStack"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 alignment = 1
 
 [node name="SlotLMB" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(54, 44)
+custom_minimum_size = Vector2(60, 44)
 layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotLMB"]
@@ -472,7 +402,7 @@ text = "Slash"
 horizontal_alignment = 1
 
 [node name="SlotRMB" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(54, 44)
+custom_minimum_size = Vector2(60, 44)
 layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotRMB"]
@@ -494,7 +424,7 @@ text = "Heavy"
 horizontal_alignment = 1
 
 [node name="SlotBlock" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(54, 44)
+custom_minimum_size = Vector2(60, 44)
 layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotBlock"]
@@ -516,7 +446,7 @@ text = "Guard"
 horizontal_alignment = 1
 
 [node name="SlotParry" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(56, 44)
+custom_minimum_size = Vector2(62, 44)
 layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotParry"]
@@ -537,52 +467,8 @@ theme_override_font_sizes/font_size = 12
 text = "Parry"
 horizontal_alignment = 1
 
-[node name="SlotSkill1" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(58, 44)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1"]
-layout_mode = 2
-theme_override_constants/separation = 1
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(1.0, 0.56, 0.22, 1)
-theme_override_font_sizes/font_size = 11
-text = "[R] 20M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill1/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Ignis"
-horizontal_alignment = 1
-
-[node name="SlotSkill2" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(58, 44)
-layout_mode = 2
-
-[node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2"]
-layout_mode = 2
-theme_override_constants/separation = 1
-alignment = 1
-
-[node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2/Box"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.48, 0.90, 1.0, 1)
-theme_override_font_sizes/font_size = 11
-text = "[T] 28M"
-horizontal_alignment = 1
-
-[node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotSkill2/Box"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Storm"
-horizontal_alignment = 1
-
 [node name="SlotPotion" type="PanelContainer" parent="Root/Margin/BottomCenter/BarStack/Slots"]
-custom_minimum_size = Vector2(54, 44)
+custom_minimum_size = Vector2(66, 44)
 layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotPotion"]
@@ -592,7 +478,7 @@ alignment = 1
 
 [node name="Key" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotPotion/Box"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.46, 0.96, 0.56, 1)
+theme_override_colors/font_color = Color(0.98, 0.42, 0.36, 1)
 theme_override_font_sizes/font_size = 11
 text = "[F]"
 horizontal_alignment = 1
@@ -600,7 +486,7 @@ horizontal_alignment = 1
 [node name="Name" type="Label" parent="Root/Margin/BottomCenter/BarStack/Slots/SlotPotion/Box"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "Pot x3"
+text = "Flask 5/5"
 horizontal_alignment = 1
 
 [node name="ControlsHint" type="PanelContainer" parent="Root/Margin"]
@@ -612,8 +498,8 @@ size_flags_vertical = 8
 [node name="Label" type="Label" parent="Root/Margin/ControlsHint"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-text = "WASD: Move | Shift: Sprint | Q: Roll | G/MMB: Lock | E: Use
-V: Block | B: Parry | Z/Y/H: Melee | 1-4: Tome | R/T: Skills"
+text = "WASD: Move | Q: Roll | G/MMB: Lock | E: Use | K: Loadout
+LMB/RMB: Atk | V: Guard | B: Parry | 1-4: Skills | F: Flask"
 horizontal_alignment = 2
 
 [node name="BiomeBanner" type="VBoxContainer" parent="Root"]
@@ -675,10 +561,10 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -165.0
-offset_top = -126.0
-offset_right = 165.0
-offset_bottom = -92.0
+offset_left = -185.0
+offset_top = -148.0
+offset_right = 185.0
+offset_bottom = -114.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -698,10 +584,10 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -260.0
-offset_top = -158.0
-offset_right = 260.0
-offset_bottom = -130.0
+offset_left = -280.0
+offset_top = -182.0
+offset_right = 280.0
+offset_bottom = -152.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.9, 0.5, 1)
@@ -743,9 +629,14 @@ text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="ResumeBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 text = "Resume Adventure"
+
+[node name="LoadoutBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Skill Loadout [K]"
 
 [node name="SettingsBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
 custom_minimum_size = Vector2(0, 46)
@@ -1327,3 +1218,132 @@ custom_minimum_size = Vector2(260, 44)
 layout_mode = 2
 size_flags_horizontal = 4
 text = "Respawn at Outpost"
+
+[node name="LoadoutOverlay" type="ColorRect" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.06, 0.72)
+
+[node name="Center" type="CenterContainer" parent="Root/LoadoutOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="LoadoutPanel" type="PanelContainer" parent="Root/LoadoutOverlay/Center"]
+custom_minimum_size = Vector2(760, 500)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TopRow" type="HBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleBox" type="VBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/TopRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/TopRow/TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 24
+text = "SKILL ATTUNEMENT LOADOUT"
+
+[node name="Sub" type="Label" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/TopRow/TitleBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.82, 0.76, 0.92)
+theme_override_font_sizes/font_size = 12
+text = "Equip max 2 Combat Skills & max 2 Grimoire Spells (Out of Combat Only) — Select a slot, then pick a skill"
+
+[node name="CloseLoadoutBtn" type="Button" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/TopRow"]
+custom_minimum_size = Vector2(110, 38)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Close [K]"
+
+[node name="SlotRow" type="HBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PickSlot0" type="Button" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/SlotRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[1] Combat 1"
+
+[node name="PickSlot1" type="Button" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/SlotRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[2] Combat 2"
+
+[node name="PickSlot2" type="Button" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/SlotRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[3] Spell 1"
+
+[node name="PickSlot3" type="Button" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/SlotRow"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[4] Spell 2"
+
+[node name="Columns" type="HBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="CombatCol" type="VBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Hdr" type="Label" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/Columns/CombatCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.72, 0.36, 1)
+theme_override_font_sizes/font_size = 15
+text = "COMBAT SKILLS (Slots 1 & 2)"
+
+[node name="CombatList" type="VBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/Columns/CombatCol"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="SpellCol" type="VBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="Hdr" type="Label" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/Columns/SpellCol"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.64, 1.0, 1)
+theme_override_font_sizes/font_size = 15
+text = "GRIMOIRE SPELLS (Slots 3 & 4 — Spellbook)"
+
+[node name="SpellList" type="VBoxContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/Columns/SpellCol"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="DescPanel" type="PanelContainer" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box"]
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+
+[node name="SkillDescLbl" type="Label" parent="Root/LoadoutOverlay/Center/LoadoutPanel/Box/DescPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.84, 0.96)
+theme_override_font_sizes/font_size = 13
+text = "Select a skill to inspect its cost, cooldown, and combat effect."
+autowrap_mode = 3

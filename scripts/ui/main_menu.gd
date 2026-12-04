@@ -64,11 +64,17 @@ func _ready() -> void:
 	close_settings_btn.pressed.connect(_on_close_settings)
 
 	UIThemeFactory.bind_button_sfx(self)
+	if not continue_btn.disabled:
+		continue_btn.grab_focus()
+	else:
+		new_game_btn.grab_focus()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if settings_overlay.visible and event.is_action_pressed("pause"):
-		_on_close_settings()
+	if settings_overlay.visible:
+		var back_pad: bool = event is InputEventJoypadButton and (event as InputEventJoypadButton).pressed and (event as InputEventJoypadButton).button_index == JOY_BUTTON_B
+		if event.is_action_pressed("pause") or back_pad:
+			_on_close_settings()
 
 
 func _refresh_continue_state() -> void:

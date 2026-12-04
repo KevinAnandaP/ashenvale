@@ -8,6 +8,7 @@ extends CharacterBody3D
 signal pause_toggled(is_paused: bool)
 signal torch_state_changed(enabled: bool)
 
+@export var walk_speed: float = 2.8
 @export var jog_speed: float = 6.4
 @export var sprint_speed: float = 10.2
 @export var jump_velocity: float = 6.8
@@ -31,6 +32,7 @@ var _dodge_timer: float = 0.0
 var _dodge_dir: Vector3 = Vector3.FORWARD
 var _coyote_timer: float = 0.0
 var _step_timer: float = 0.0
+var _walk_slow_mode: bool = false
 var _is_paused: bool = false
 
 var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * 2.0
@@ -113,6 +115,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if key.pressed and not key.echo:
 			if key.keycode == KEY_L:
 				toggle_torch()
+			elif key.keycode == KEY_ALT:
+				_walk_slow_mode = not _walk_slow_mode
+				var gm: Node = _gm()
+				if gm != null:
+					gm.call("notify", "Movement: Slow Walk" if _walk_slow_mode else "Movement: Normal Jog")
 			elif key.keycode == KEY_X:
 				var next_sheath: bool = not hero_rig.is_weapons_sheathed()
 				hero_rig.set_weapons_sheathed(next_sheath)
@@ -171,7 +178,7 @@ func _physics_process(delta: float) -> void:
 			gm.set("stamina", maxf(0.0, stam_now - 14.0 * delta))
 			gm.emit_signal("stats_changed")
 
-		var target_speed: float = sprint_speed if is_sprinting else jog_speed
+		var target_speed: float = sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed)
 		if moving:
 			velocity.x = move_toward(velocity.x, move_dir.x * target_speed, 34.0 * delta)
 			velocity.z = move_toward(velocity.z, move_dir.z * target_speed, 34.0 * delta)
@@ -189,12 +196,13 @@ func _physics_process(delta: float) -> void:
 			if am != null:
 				am.call("play_sfx", "jump", -9.0)
 
-		# Locomotion animation + footsteps
+		# Locomotion animation + footsteps (3 speeds: Slow Walk 0.35, Jog 0.65, Sprint 1.0)
 		if not is_on_floor():
 			hero_rig.travel("Jump", 0.12)
 		elif moving:
-			hero_rig.set_locomotion_speed(1.0 if is_sprinting else 0.65)
-			_update_footsteps(delta, is_sprinting)
+			var loco_val: float = 1.0 if is_sprinting else (0.35 if _walk_slow_mode else 0.65)
+			hero_rig.set_locomotion_speed(loco_val)
+			_update_footsteps(delta, is_sprinting, _walk_slow_mode and not is_sprinting)
 		else:
 			hero_rig.set_locomotion_speed(0.0)
 			_step_timer = 0.1
@@ -253,11 +261,11 @@ func _start_dodge() -> void:
 		am.call("play_sfx", "dodge", -5.0)
 
 
-func _update_footsteps(delta: float, sprinting: bool) -> void:
+func _update_footsteps(delta: float, sprinting: bool, walking_slow: bool = false) -> void:
 	_step_timer -= delta
 	if _step_timer > 0.0:
 		return
-	_step_timer = 0.29 if sprinting else 0.41
+	_step_timer = 0.29 if sprinting else (0.58 if walking_slow else 0.41)
 	var on_stone: bool = false
 	if global_position.length() < 11.0:
 		on_stone = true
@@ -265,4 +273,5 @@ func _update_footsteps(delta: float, sprinting: bool) -> void:
 		on_stone = true
 	var am: Node = _am()
 	if am != null:
-		am.call("play_sfx", "step_stone" if on_stone else "step_grass", -13.0, 0.12)
+		var vol: float = -16.5 if walking_slow else -13.0
+		am.call("play_sfx", "step_stone" if on_stone else "step_grass", vol, 0.12)

@@ -117,7 +117,7 @@ size_flags_vertical = 8
 [node name="Label" type="Label" parent="Root/Margin/ControlsHint"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "WASD: Move | Shift: Sprint | Space: Jump | Q: Roll
+text = "WASD: Move | Alt: Slow Walk | Shift: Sprint | Space: Jump | Q: Roll
 L: Torch | X: Sheath | N: Time | Scroll: Zoom | Esc: Pause"
 horizontal_alignment = 2
 

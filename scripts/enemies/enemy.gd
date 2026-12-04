@@ -31,7 +31,7 @@ var _attack_timer: float = 0.0
 var _attack_hit_done: bool = false
 var _hurt_timer: float = 0.0
 var _is_dead: bool = false
-var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8) * 1.9
+var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * 1.9
 
 
 func _ready() -> void:
@@ -189,22 +189,18 @@ func _die() -> void:
 	VfxBillboard.spawn_vfx_free(get_tree().current_scene, global_position + Vector3(0, 1.0, 0), "Effect_PuffAndStars_1_120x109.png", 120, 109, 1.4, Color(1.0, 0.75, 0.4))
 
 	# Spawn coin pickup (and potion chance)
-	var pickup_script := load("res://scripts/world/pickup.gd")
-	if pickup_script != null:
-		var coin := Area3D.new()
-		coin.set_script(pickup_script)
-		coin.set("pickup_type", "gold")
-		coin.set("amount", gold_reward)
-		get_tree().current_scene.add_child(coin)
-		coin.global_position = global_position + Vector3(0, 0.5, 0)
+	var coin := WorldPickup.new()
+	coin.pickup_type = "gold"
+	coin.amount = gold_reward
+	get_tree().current_scene.add_child(coin)
+	coin.global_position = global_position + Vector3(0.0, 0.5, 0.0)
 
-		if is_boss or randf() < 0.32:
-			var pot := Area3D.new()
-			pot.set_script(pickup_script)
-			pot.set("pickup_type", "potion")
-			pot.set("amount", 1)
-			get_tree().current_scene.add_child(pot)
-			pot.global_position = global_position + Vector3(0.7, 0.5, 0.4)
+	if is_boss or randf() < 0.32:
+		var pot := WorldPickup.new()
+		pot.pickup_type = "potion"
+		pot.amount = 1
+		get_tree().current_scene.add_child(pot)
+		pot.global_position = global_position + Vector3(0.7, 0.5, 0.4)
 
 	await get_tree().create_timer(2.2).timeout
 	visible = false

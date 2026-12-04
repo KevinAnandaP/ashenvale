@@ -46,7 +46,7 @@ var _lunge_velocity: Vector3 = Vector3.ZERO
 var _spawn_position: Vector3 = Vector3.ZERO
 
 var _nearby_interactable: Node = null
-var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8) * 1.9
+var _gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)) * 1.9
 
 
 func _ready() -> void:
@@ -105,17 +105,17 @@ func _equip_weapon_model(weapon_data: Dictionary) -> void:
 		_weapon_instance.queue_free()
 		_weapon_instance = null
 
-	var path: String = weapon_data.get("model", "")
+	var path: String = str(weapon_data.get("model", ""))
 	if path.is_empty() or not ResourceLoader.exists(path):
 		return
-	var packed := load(path) as PackedScene
+	var packed: PackedScene = load(path) as PackedScene
 	if packed == null:
 		return
 	_weapon_instance = packed.instantiate() as Node3D
 	_weapon_anchor.add_child(_weapon_instance)
 	_weapon_instance.position = Vector3(0.0, 0.08, 0.02)
 	_weapon_instance.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	_weapon_instance.scale = weapon_data.get("scale", Vector3.ONE)
+	_weapon_instance.scale = weapon_data.get("scale", Vector3.ONE) as Vector3
 
 
 func _on_weapon_changed(weapon_data: Dictionary) -> void:
@@ -340,11 +340,12 @@ func _execute_attack_hit() -> void:
 	for target in get_tree().get_nodes_in_group("damageable"):
 		if not (target is Node3D) or target == self:
 			continue
-		var dist := center.distance_to(target.global_position + Vector3(0, 1.0, 0))
-		var radius := hit_range if _attack_is_aoe else (hit_range * 0.75)
-		if dist <= radius and target.has_method("take_damage"):
-			var knock := (target.global_position - global_position).normalized() * (8.5 if is_crit else 4.5)
-			target.take_damage(dmg, knock, is_crit)
+		var target_3d: Node3D = target as Node3D
+		var dist: float = center.distance_to(target_3d.global_position + Vector3(0.0, 1.0, 0.0))
+		var radius: float = hit_range if _attack_is_aoe else (hit_range * 0.75)
+		if dist <= radius and target_3d.has_method("take_damage"):
+			var knock: Vector3 = (target_3d.global_position - global_position).normalized() * (8.5 if is_crit else 4.5)
+			target_3d.call("take_damage", dmg, knock, is_crit)
 			hit_any = true
 
 	if hit_any:
@@ -419,19 +420,20 @@ func add_camera_shake(amount: float) -> void:
 
 func _update_interactable() -> void:
 	var best: Node = null
-	var best_dist := 999.0
+	var best_dist: float = 999.0
 	for area in interact_area.get_overlapping_areas():
-		var owner_node := area.get_parent()
-		if owner_node != null and owner_node.has_method("get_prompt"):
-			var d := global_position.distance_to(owner_node.global_position)
+		var owner_node: Node = area.get_parent()
+		if owner_node is Node3D and owner_node.has_method("get_prompt"):
+			var owner_3d: Node3D = owner_node as Node3D
+			var d: float = global_position.distance_to(owner_3d.global_position)
 			if d < best_dist:
 				best_dist = d
-				best = owner_node
+				best = owner_3d
 	if best != _nearby_interactable:
 		_nearby_interactable = best
 		if best != null:
-			GameState.set_interact_prompt(best.get_prompt())
+			GameState.set_interact_prompt(str(best.call("get_prompt")))
 		else:
 			GameState.set_interact_prompt("")
 	elif best != null:
-		GameState.set_interact_prompt(best.get_prompt())
+		GameState.set_interact_prompt(str(best.call("get_prompt")))

@@ -159,12 +159,12 @@ func _physics_process(delta: float) -> void:
 	# Dodge Roll
 	if Input.is_action_just_pressed("dodge") and not _is_dodging and _coyote_timer > 0.0 and not _stamina_exhausted:
 		var cur_stam: float = float(gm.get("stamina")) if gm != null else 100.0
-		if cur_stam >= 20.0:
+		if cur_stam >= 16.0:
 			if gm != null:
-				gm.set("stamina", maxf(0.0, cur_stam - 20.0))
+				gm.set("stamina", maxf(0.0, cur_stam - 16.0))
 				gm.emit_signal("stats_changed")
-			_stamina_regen_delay = 0.65
-			if cur_stam - 20.0 <= 0.1:
+			_stamina_regen_delay = 0.55
+			if cur_stam - 16.0 <= 0.1:
 				_set_stamina_exhausted(true)
 			_start_dodge()
 
@@ -181,10 +181,10 @@ func _physics_process(delta: float) -> void:
 		var stam_now: float = float(gm.get("stamina")) if gm != null else 100.0
 		is_sprinting = moving and Input.is_action_pressed("sprint") and not _stamina_exhausted and stam_now > 0.1
 		if is_sprinting and gm != null:
-			var next_stam: float = maxf(0.0, stam_now - 18.0 * delta)
+			var next_stam: float = maxf(0.0, stam_now - 7.5 * delta)
 			gm.set("stamina", next_stam)
 			gm.emit_signal("stats_changed")
-			_stamina_regen_delay = 0.65
+			_stamina_regen_delay = 0.55
 			if next_stam <= 0.05:
 				is_sprinting = false
 				_set_stamina_exhausted(true)
@@ -244,7 +244,7 @@ func _physics_process(delta: float) -> void:
 		var mn: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
 		if not is_sprinting and not _is_dodging and _stamina_regen_delay <= 0.0 and st < max_st:
-			var regen_rate: float = 18.0 if _stamina_exhausted else 24.0
+			var regen_rate: float = 20.0 if _stamina_exhausted else 26.0
 			var next_st: float = minf(max_st, st + regen_rate * delta)
 			gm.set("stamina", next_st)
 			changed = true

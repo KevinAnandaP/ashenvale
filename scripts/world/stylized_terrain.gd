@@ -18,6 +18,7 @@ const FOLIAGE_SHADER_PATH := "res://assets/shaders/terrain/stylized_foliage.gdsh
 
 var _chunks_root: Node3D = null
 var _shared_material: ShaderMaterial = null
+var _horizon_material: ShaderMaterial = null
 var _foliage_shader: Shader = null
 var _mesh_cache: Dictionary = {} # key: gltf_path + tint_hex -> Mesh
 
@@ -213,16 +214,29 @@ func build_region_mesh(
 	return mi
 
 
-## Builds a lightweight low-res full-map horizon terrain skirt sitting slightly below active chunks
-## so distant mountains and valleys are ALWAYS visible across the entire 1,280m open world!
+## Builds a lightweight low-res full-map horizon terrain skirt whose pixels inside the
+## active high-res streamed chunks are discarded cleanly in the shader (ZERO valley poke-through!).
 func build_horizon_backdrop(subdivisions: int = 64) -> MeshInstance3D:
 	var half_x: float = terrain_size.x * 0.5
 	var half_z: float = terrain_size.y * 0.5
-	var mi: MeshInstance3D = build_region_mesh(-half_x, -half_z, terrain_size.x, terrain_size.y, subdivisions, false, -0.55)
+	var mi: MeshInstance3D = build_region_mesh(-half_x, -half_z, terrain_size.x, terrain_size.y, subdivisions, false, -0.35)
 	mi.name = "DistantHorizonBackdrop"
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if ResourceLoader.exists(TERRAIN_SHADER_PATH):
+		_horizon_material = ShaderMaterial.new()
+		_horizon_material.shader = load(TERRAIN_SHADER_PATH) as Shader
+		_horizon_material.set_shader_parameter("is_horizon_backdrop", true)
+		_horizon_material.set_shader_parameter("active_bounds", Vector4(-80.0, -80.0, 80.0, 80.0))
+		mi.material_override = _horizon_material
 	add_child(mi)
 	return mi
+
+
+## Updates the horizon shader cutout rectangle to match the currently loaded high-res chunk ring.
+func set_horizon_cutout(min_x: float, min_z: float, max_x: float, max_z: float) -> void:
+	if _horizon_material != null:
+		# Slight 1.5m inset ensures zero tiny pinhole crack at the outer seam!
+		_horizon_material.set_shader_parameter("active_bounds", Vector4(min_x + 1.5, min_z + 1.5, max_x - 1.5, max_z - 1.5))
 
 
 func _push_vert(st: SurfaceTool, v: Vector3, n: Vector3, c: Color, uv: Vector2) -> void:

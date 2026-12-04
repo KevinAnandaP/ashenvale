@@ -91,6 +91,7 @@ func _ready() -> void:
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			_build_chunk_at(Vector2i(dx, dz))
+	_update_horizon_cutout()
 
 	_build_ranger_outpost()
 	_spawn_outpost_npcs()
@@ -133,6 +134,7 @@ func _process(delta: float) -> void:
 		var next_coord: Vector2i = _chunk_queue.pop_front() as Vector2i
 		if not _streamed_chunks.has(next_coord):
 			_build_chunk_at(next_coord)
+			_update_horizon_cutout()
 
 	# Detect player moving into a new 80m x 80m chunk
 	if player != null:
@@ -141,6 +143,7 @@ func _process(delta: float) -> void:
 			_last_player_chunk = pc
 			_queue_surrounding_chunks(pc)
 			_unload_distant_chunks(pc)
+			_update_horizon_cutout()
 
 		if _ambient_motes != null:
 			_ambient_motes.global_position = player.global_position + Vector3(0.0, 2.5, 0.0)
@@ -203,6 +206,37 @@ func _unload_distant_chunks(center: Vector2i) -> void:
 		_streamed_chunks.erase(c)
 
 
+## Computes the largest solid axis-aligned rectangle currently covered by loaded high-res chunks
+## so the low-res horizon backdrop discards inside it and NEVER pokes through valleys!
+func _update_horizon_cutout() -> void:
+	if terrain == null or _streamed_chunks.is_empty():
+		return
+	var pc: Vector2i = _last_player_chunk if _last_player_chunk.x != 9999 else Vector2i(0, 0)
+	var r: int = 0
+	for test_r in range(1, STREAM_RADIUS + 1):
+		var ring_complete: bool = true
+		for dz in range(-test_r, test_r + 1):
+			for dx in range(-test_r, test_r + 1):
+				var c := Vector2i(pc.x + dx, pc.y + dz)
+				var min_c: int = -int(HALF_WORLD / CHUNK_SIZE)
+				var max_c: int = int(HALF_WORLD / CHUNK_SIZE) - 1
+				if c.x >= min_c and c.x <= max_c and c.y >= min_c and c.y <= max_c:
+					if not _streamed_chunks.has(c):
+						ring_complete = false
+						break
+			if not ring_complete:
+				break
+		if ring_complete:
+			r = test_r
+		else:
+			break
+	var min_x: float = float(pc.x - r) * CHUNK_SIZE
+	var min_z: float = float(pc.y - r) * CHUNK_SIZE
+	var max_x: float = float(pc.x + r + 1) * CHUNK_SIZE
+	var max_z: float = float(pc.y + r + 1) * CHUNK_SIZE
+	terrain.set_horizon_cutout(min_x, min_z, max_x, max_z)
+
+
 ## Generates one complete, lush 80m x 80m open-world chunk deterministically from (cx, cz).
 func _build_chunk_at(coord: Vector2i) -> void:
 	var chunk_node := Node3D.new()
@@ -213,8 +247,8 @@ func _build_chunk_at(coord: Vector2i) -> void:
 	var ox: float = float(coord.x) * CHUNK_SIZE
 	var oz: float = float(coord.y) * CHUNK_SIZE
 
-	# 1. Seamless high-res terrain mesh + trimesh collision
-	var mesh_node: MeshInstance3D = terrain.build_region_mesh(ox, oz, CHUNK_SIZE, CHUNK_SIZE, 24, true, 0.0)
+	# 1. Crisp HD terrain mesh (40x40 = 2.0m vertices!) + matching trimesh collision
+	var mesh_node: MeshInstance3D = terrain.build_region_mesh(ox, oz, CHUNK_SIZE, CHUNK_SIZE, 40, true, 0.0)
 	chunk_node.add_child(mesh_node)
 
 	# Deterministic chunk RNG
@@ -716,18 +750,33 @@ func _setup_ambient_world_particles() -> void:
 	_ambient_motes.process_material = proc
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.11, 0.11)
+	quad.size = Vector2(0.16, 0.16)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.94, 0.56, 0.85)
+	mat.albedo_texture = _make_soft_circle_tex()
+	mat.albedo_color = Color(1.0, 0.94, 0.56, 0.92)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.88, 0.42)
-	mat.emission_energy_multiplier = 2.2
+	mat.emission_energy_multiplier = 2.4
 	quad.material = mat
 	_ambient_motes.draw_pass_1 = quad
 	add_child(_ambient_motes)
+
+
+func _make_soft_circle_tex() -> GradientTexture2D:
+	var g := Gradient.new()
+	g.colors = PackedColorArray([Color(1.0, 1.0, 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.0)])
+	g.offsets = PackedFloat32Array([0.0, 1.0])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	gt.width = 32
+	gt.height = 32
+	return gt
 
 
 func _make_smoke_particles() -> GPUParticles3D:
@@ -747,12 +796,13 @@ func _make_smoke_particles() -> GPUParticles3D:
 	p.process_material = proc
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.55, 0.55)
+	quad.size = Vector2(0.75, 0.75)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.86, 0.86, 0.88, 0.32)
+	mat.albedo_texture = _make_soft_circle_tex()
+	mat.albedo_color = Color(0.88, 0.88, 0.90, 0.36)
 	quad.material = mat
 	p.draw_pass_1 = quad
 	return p

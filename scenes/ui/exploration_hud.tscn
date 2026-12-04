@@ -254,7 +254,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.06, 0.72)
+color = Color(0.03, 0.04, 0.06, 0.65)
 
 [node name="Center" type="CenterContainer" parent="Root/PauseOverlay"]
 layout_mode = 1
@@ -270,7 +270,7 @@ layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="Root/PauseOverlay/Center/PausePanel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 11
 
 [node name="Header" type="Label" parent="Root/PauseOverlay/Center/PausePanel/Box"]
 layout_mode = 2
@@ -280,26 +280,254 @@ text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="ResumeBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Resume Adventure"
 
+[node name="SettingsBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Settings"
+
 [node name="SaveBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Save Progress"
 
 [node name="TorchBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Light Torch [L]"
 
 [node name="TimeBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Advance Time [N]"
 
 [node name="MenuBtn" type="Button" parent="Root/PauseOverlay/Center/PausePanel/Box"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 text = "Return to Main Menu"
+
+[node name="SettingsMargin" type="MarginContainer" parent="Root/PauseOverlay"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 36
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 36
+theme_override_constants/margin_bottom = 24
+
+[node name="SettingsPanel" type="PanelContainer" parent="Root/PauseOverlay/SettingsMargin"]
+custom_minimum_size = Vector2(490, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+
+[node name="Box" type="VBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 13
+
+[node name="Header" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 30
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="LiveHint" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.72, 0.92)
+theme_override_font_sizes/font_size = 15
+text = "Adjust Bloom & Fog to preview live in the world"
+horizontal_alignment = 1
+
+[node name="BloomRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Bloom"
+
+[node name="Slider" type="HSlider" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 35.0
+
+[node name="Value" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "35%"
+horizontal_alignment = 2
+
+[node name="FogRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/FogRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Fog Density"
+
+[node name="Slider" type="HSlider" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/FogRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 35.0
+
+[node name="Value" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/FogRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "35%"
+horizontal_alignment = 2
+
+[node name="MasterRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/MasterRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Master Volume"
+
+[node name="Slider" type="HSlider" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/MasterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 90.0
+
+[node name="Value" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/MasterRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "90%"
+horizontal_alignment = 2
+
+[node name="SfxRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SfxRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Combat SFX"
+
+[node name="Slider" type="HSlider" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SfxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 90.0
+
+[node name="Value" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SfxRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "90%"
+horizontal_alignment = 2
+
+[node name="UiRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/UiRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "UI Audio"
+
+[node name="Slider" type="HSlider" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/UiRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 85.0
+
+[node name="Value" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/UiRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "85%"
+horizontal_alignment = 2
+
+[node name="SensRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SensRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Camera Sens"
+
+[node name="Slider" type="HSlider" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SensRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 1.0
+max_value = 6.0
+step = 0.2
+value = 2.8
+
+[node name="Value" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SensRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "2.8"
+horizontal_alignment = 2
+
+[node name="DisplayModeRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/DisplayModeRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Display Mode"
+
+[node name="ModeBtn" type="Button" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/DisplayModeRow"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "Windowed"
+
+[node name="ResolutionRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Label" type="Label" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/ResolutionRow"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+text = "Resolution"
+
+[node name="ResBtn" type="Button" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/ResolutionRow"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "1280 x 720"
+
+[node name="BtnRow" type="HBoxContainer" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="ResetBtn" type="Button" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BtnRow"]
+custom_minimum_size = Vector2(170, 44)
+layout_mode = 2
+text = "Reset Defaults"
+
+[node name="BackBtn" type="Button" parent="Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BtnRow"]
+custom_minimum_size = Vector2(170, 44)
+layout_mode = 2
+text = "Save & Back"

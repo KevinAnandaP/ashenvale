@@ -137,7 +137,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.04, 0.06, 0.72)
+color = Color(0.03, 0.04, 0.06, 0.34)
 
 [node name="Center" type="CenterContainer" parent="SettingsOverlay"]
 layout_mode = 1
@@ -153,7 +153,7 @@ layout_mode = 2
 
 [node name="Box" type="VBoxContainer" parent="SettingsOverlay/Center/SettingsPanel"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 
 [node name="Header" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box"]
 layout_mode = 2
@@ -161,6 +161,52 @@ theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
 theme_override_font_sizes/font_size = 32
 text = "SETTINGS"
 horizontal_alignment = 1
+
+[node name="BloomRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/BloomRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Bloom"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/BloomRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 35.0
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/BloomRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "35%"
+horizontal_alignment = 2
+
+[node name="FogRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/FogRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Fog Density"
+
+[node name="Slider" type="HSlider" parent="SettingsOverlay/Center/SettingsPanel/Box/FogRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 100.0
+step = 5.0
+value = 35.0
+
+[node name="Value" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/FogRow"]
+custom_minimum_size = Vector2(54, 0)
+layout_mode = 2
+text = "35%"
+horizontal_alignment = 2
 
 [node name="MasterRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
 layout_mode = 2

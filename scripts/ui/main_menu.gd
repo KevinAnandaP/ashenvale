@@ -15,6 +15,10 @@ const GAME_WORLD_SCENE := "res://scenes/world/open_world.tscn"
 
 @onready var settings_overlay: ColorRect = $SettingsOverlay
 @onready var settings_panel: PanelContainer = $SettingsOverlay/Center/SettingsPanel
+@onready var bloom_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/BloomRow/Slider
+@onready var bloom_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/BloomRow/Value
+@onready var fog_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/FogRow/Slider
+@onready var fog_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/FogRow/Value
 @onready var master_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/MasterRow/Slider
 @onready var master_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/MasterRow/Value
 @onready var sfx_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/SfxRow/Slider
@@ -45,6 +49,8 @@ func _ready() -> void:
 	settings_btn.pressed.connect(_on_open_settings)
 	quit_btn.pressed.connect(_on_quit)
 
+	bloom_slider.value_changed.connect(_on_bloom_changed)
+	fog_slider.value_changed.connect(_on_fog_changed)
 	master_slider.value_changed.connect(_on_master_changed)
 	sfx_slider.value_changed.connect(_on_sfx_changed)
 	ui_slider.value_changed.connect(_on_ui_changed)
@@ -69,10 +75,12 @@ func _refresh_continue_state() -> void:
 
 
 func _sync_settings_ui() -> void:
-	master_slider.value = float(SaveManager.settings.get("master_volume", 0.9)) * 100.0
-	sfx_slider.value = float(SaveManager.settings.get("sfx_volume", 0.9)) * 100.0
-	ui_slider.value = float(SaveManager.settings.get("ui_volume", 0.85)) * 100.0
-	sens_slider.value = float(SaveManager.settings.get("mouse_sensitivity", 0.0028)) * 1000.0
+	bloom_slider.set_value_no_signal(float(SaveManager.settings.get("bloom_strength", 0.35)) * 100.0)
+	fog_slider.set_value_no_signal(float(SaveManager.settings.get("fog_strength", 0.35)) * 100.0)
+	master_slider.set_value_no_signal(float(SaveManager.settings.get("master_volume", 0.9)) * 100.0)
+	sfx_slider.set_value_no_signal(float(SaveManager.settings.get("sfx_volume", 0.9)) * 100.0)
+	ui_slider.set_value_no_signal(float(SaveManager.settings.get("ui_volume", 0.85)) * 100.0)
+	sens_slider.set_value_no_signal(float(SaveManager.settings.get("mouse_sensitivity", 0.0028)) * 1000.0)
 	_update_slider_labels()
 	_update_display_buttons()
 
@@ -110,6 +118,10 @@ func _on_cycle_resolution() -> void:
 
 
 func _update_slider_labels() -> void:
+	var b_pct: int = int(round(bloom_slider.value))
+	var f_pct: int = int(round(fog_slider.value))
+	bloom_val.text = "Off" if b_pct <= 0 else ("%d%%" % b_pct)
+	fog_val.text = "Off" if f_pct <= 0 else ("%d%%" % f_pct)
 	master_val.text = "%d%%" % int(round(master_slider.value))
 	sfx_val.text = "%d%%" % int(round(sfx_slider.value))
 	ui_val.text = "%d%%" % int(round(ui_slider.value))
@@ -139,6 +151,18 @@ func _on_close_settings() -> void:
 
 func _on_test_audio() -> void:
 	AudioManager.play_sfx("sword_swing", -4.0)
+
+
+func _on_bloom_changed(val: float) -> void:
+	SaveManager.settings["bloom_strength"] = val / 100.0
+	SaveManager.notify_settings_changed()
+	_update_slider_labels()
+
+
+func _on_fog_changed(val: float) -> void:
+	SaveManager.settings["fog_strength"] = val / 100.0
+	SaveManager.notify_settings_changed()
+	_update_slider_labels()
 
 
 func _on_master_changed(val: float) -> void:

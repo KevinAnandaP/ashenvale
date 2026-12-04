@@ -30,12 +30,33 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var toast_lbl: Label = $Root/ToastLabel
 
 @onready var pause_overlay: ColorRect = $Root/PauseOverlay
+@onready var pause_center: CenterContainer = $Root/PauseOverlay/Center
 @onready var pause_panel: PanelContainer = $Root/PauseOverlay/Center/PausePanel
 @onready var resume_btn: Button = $Root/PauseOverlay/Center/PausePanel/Box/ResumeBtn
+@onready var settings_btn: Button = $Root/PauseOverlay/Center/PausePanel/Box/SettingsBtn
 @onready var save_btn: Button = $Root/PauseOverlay/Center/PausePanel/Box/SaveBtn
 @onready var torch_btn: Button = $Root/PauseOverlay/Center/PausePanel/Box/TorchBtn
 @onready var time_btn: Button = $Root/PauseOverlay/Center/PausePanel/Box/TimeBtn
 @onready var menu_btn: Button = $Root/PauseOverlay/Center/PausePanel/Box/MenuBtn
+
+@onready var settings_margin: MarginContainer = $Root/PauseOverlay/SettingsMargin
+@onready var settings_panel: PanelContainer = $Root/PauseOverlay/SettingsMargin/SettingsPanel
+@onready var bloom_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow/Slider
+@onready var bloom_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BloomRow/Value
+@onready var fog_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/FogRow/Slider
+@onready var fog_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/FogRow/Value
+@onready var master_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/MasterRow/Slider
+@onready var master_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/MasterRow/Value
+@onready var sfx_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SfxRow/Slider
+@onready var sfx_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SfxRow/Value
+@onready var ui_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/UiRow/Slider
+@onready var ui_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/UiRow/Value
+@onready var sens_slider: HSlider = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SensRow/Slider
+@onready var sens_val: Label = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/SensRow/Value
+@onready var display_mode_btn: Button = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/DisplayModeRow/ModeBtn
+@onready var resolution_btn: Button = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/ResolutionRow/ResBtn
+@onready var reset_settings_btn: Button = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BtnRow/ResetBtn
+@onready var back_settings_btn: Button = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BtnRow/BackBtn
 
 var _world: Node = null
 var _player: PlayerController = null
@@ -50,6 +71,7 @@ func _ready() -> void:
 	vitals_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	compass_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	pause_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+	settings_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 
 	# Pixel UI Pack 3 icons & 9-sliced beveled fantasy status bars!
 	star_icon.texture = UIThemeFactory.make_pixel_star()
@@ -74,6 +96,7 @@ func _ready() -> void:
 	xp_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("xp"))
 
 	pause_overlay.visible = false
+	settings_margin.visible = false
 	biome_banner.modulate.a = 0.0
 	toast_lbl.visible = false
 
@@ -81,12 +104,25 @@ func _ready() -> void:
 	GameManager.notification_requested.connect(_show_toast)
 
 	resume_btn.pressed.connect(_on_resume)
+	settings_btn.pressed.connect(_on_open_settings)
 	save_btn.pressed.connect(_on_save)
 	torch_btn.pressed.connect(_on_toggle_torch)
 	time_btn.pressed.connect(_on_advance_time)
 	menu_btn.pressed.connect(_on_return_menu)
 
+	bloom_slider.value_changed.connect(_on_bloom_changed)
+	fog_slider.value_changed.connect(_on_fog_changed)
+	master_slider.value_changed.connect(_on_master_changed)
+	sfx_slider.value_changed.connect(_on_sfx_changed)
+	ui_slider.value_changed.connect(_on_ui_changed)
+	sens_slider.value_changed.connect(_on_sens_changed)
+	display_mode_btn.pressed.connect(_on_cycle_display_mode)
+	resolution_btn.pressed.connect(_on_cycle_resolution)
+	reset_settings_btn.pressed.connect(_on_reset_settings)
+	back_settings_btn.pressed.connect(_on_close_settings)
+
 	UIThemeFactory.bind_button_sfx(root_control)
+	_sync_settings_ui()
 	_refresh_hero_header()
 	_refresh_bars()
 
@@ -179,8 +215,127 @@ func _show_toast(text: String) -> void:
 
 
 func _on_pause_toggled(paused: bool) -> void:
+	if not paused and settings_margin.visible:
+		SaveManager.save_settings()
 	pause_overlay.visible = paused
+	pause_center.visible = paused
+	settings_margin.visible = false
+	pause_overlay.color = Color(0.03, 0.04, 0.06, 0.65)
 	AudioManager.play_ui("popup_open" if paused else "popup_close", -6.0)
+
+
+func _on_open_settings() -> void:
+	_sync_settings_ui()
+	pause_center.visible = false
+	settings_margin.visible = true
+	# Keep overlay super light while in Settings so you see live Bloom & Fog changes in the world!
+	pause_overlay.color = Color(0.03, 0.04, 0.06, 0.14)
+	AudioManager.play_ui("popup_open", -6.0)
+
+
+func _on_close_settings() -> void:
+	SaveManager.save_settings()
+	settings_margin.visible = false
+	pause_center.visible = true
+	pause_overlay.color = Color(0.03, 0.04, 0.06, 0.65)
+	AudioManager.play_ui("popup_close", -6.0)
+
+
+func _sync_settings_ui() -> void:
+	bloom_slider.set_value_no_signal(float(SaveManager.settings.get("bloom_strength", 0.35)) * 100.0)
+	fog_slider.set_value_no_signal(float(SaveManager.settings.get("fog_strength", 0.35)) * 100.0)
+	master_slider.set_value_no_signal(float(SaveManager.settings.get("master_volume", 0.9)) * 100.0)
+	sfx_slider.set_value_no_signal(float(SaveManager.settings.get("sfx_volume", 0.9)) * 100.0)
+	ui_slider.set_value_no_signal(float(SaveManager.settings.get("ui_volume", 0.85)) * 100.0)
+	sens_slider.set_value_no_signal(float(SaveManager.settings.get("mouse_sensitivity", 0.0028)) * 1000.0)
+	_update_settings_labels()
+	_update_display_buttons()
+
+
+func _update_settings_labels() -> void:
+	var b_pct: int = int(round(bloom_slider.value))
+	var f_pct: int = int(round(fog_slider.value))
+	bloom_val.text = "Off" if b_pct <= 0 else ("%d%%" % b_pct)
+	fog_val.text = "Off" if f_pct <= 0 else ("%d%%" % f_pct)
+	master_val.text = "%d%%" % int(round(master_slider.value))
+	sfx_val.text = "%d%%" % int(round(sfx_slider.value))
+	ui_val.text = "%d%%" % int(round(ui_slider.value))
+	sens_val.text = "%.1f" % sens_slider.value
+
+
+func _update_display_buttons() -> void:
+	var mode: String = str(SaveManager.settings.get("display_mode", "windowed"))
+	match mode:
+		"fullscreen":
+			display_mode_btn.text = "Fullscreen"
+		"borderless":
+			display_mode_btn.text = "Borderless"
+		_:
+			display_mode_btn.text = "Windowed"
+	var res_idx: int = clampi(int(SaveManager.settings.get("resolution_index", 0)), 0, SaveManager.RESOLUTIONS.size() - 1)
+	var res: Vector2i = SaveManager.RESOLUTIONS[res_idx]
+	resolution_btn.text = "%d x %d" % [res.x, res.y]
+	resolution_btn.disabled = (mode != "windowed")
+
+
+func _on_bloom_changed(val: float) -> void:
+	SaveManager.settings["bloom_strength"] = val / 100.0
+	SaveManager.notify_settings_changed()
+	_update_settings_labels()
+
+
+func _on_fog_changed(val: float) -> void:
+	SaveManager.settings["fog_strength"] = val / 100.0
+	SaveManager.notify_settings_changed()
+	_update_settings_labels()
+
+
+func _on_master_changed(val: float) -> void:
+	SaveManager.settings["master_volume"] = val / 100.0
+	_update_settings_labels()
+
+
+func _on_sfx_changed(val: float) -> void:
+	SaveManager.settings["sfx_volume"] = val / 100.0
+	_update_settings_labels()
+
+
+func _on_ui_changed(val: float) -> void:
+	SaveManager.settings["ui_volume"] = val / 100.0
+	_update_settings_labels()
+
+
+func _on_sens_changed(val: float) -> void:
+	SaveManager.settings["mouse_sensitivity"] = val / 1000.0
+	_update_settings_labels()
+
+
+func _on_cycle_display_mode() -> void:
+	var cur: String = str(SaveManager.settings.get("display_mode", "windowed"))
+	var idx: int = SaveManager.DISPLAY_MODES.find(cur)
+	var next_idx: int = (idx + 1) % SaveManager.DISPLAY_MODES.size()
+	SaveManager.settings["display_mode"] = SaveManager.DISPLAY_MODES[next_idx]
+	SaveManager.apply_display_settings()
+	_update_display_buttons()
+
+
+func _on_cycle_resolution() -> void:
+	var cur: int = int(SaveManager.settings.get("resolution_index", 0))
+	SaveManager.settings["resolution_index"] = (cur + 1) % SaveManager.RESOLUTIONS.size()
+	SaveManager.apply_display_settings()
+	_update_display_buttons()
+
+
+func _on_reset_settings() -> void:
+	SaveManager.settings["bloom_strength"] = 0.35
+	SaveManager.settings["fog_strength"] = 0.35
+	SaveManager.settings["master_volume"] = 0.9
+	SaveManager.settings["sfx_volume"] = 0.9
+	SaveManager.settings["ui_volume"] = 0.85
+	SaveManager.settings["mouse_sensitivity"] = 0.0028
+	SaveManager.notify_settings_changed()
+	_sync_settings_ui()
+	_show_toast("Settings reset to defaults")
 
 
 func _on_resume() -> void:

@@ -110,8 +110,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
-		if key.pressed and not key.echo and key.keycode == KEY_L:
-			toggle_torch()
+		if key.pressed and not key.echo:
+			if key.keycode == KEY_L:
+				toggle_torch()
+			elif key.keycode == KEY_X:
+				var next_sheath: bool = not hero_rig.is_weapons_sheathed()
+				hero_rig.set_weapons_sheathed(next_sheath)
+				var am: Node = _am()
+				if am != null:
+					am.call("play_sfx", "dodge", -9.0)
+				var gm: Node = _gm()
+				if gm != null:
+					gm.call("notify", "Weapons sheathed on back." if next_sheath else "Weapons drawn!")
 
 
 func _physics_process(delta: float) -> void:
@@ -193,6 +203,16 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= _gravity * delta
 
 	move_and_slide()
+
+	# Keep player safely inside the 1,280m mountain rim boundary + safety net if terrain height changes
+	if terrain_ref != null and terrain_ref.open_world_mode:
+		var bound: float = terrain_ref.terrain_size.x * 0.465
+		global_position.x = clampf(global_position.x, -bound, bound)
+		global_position.z = clampf(global_position.z, -bound, bound)
+		var min_y: float = terrain_ref.get_height(global_position.x, global_position.z) - 2.0
+		if global_position.y < min_y:
+			global_position.y = min_y + 2.5
+			velocity.y = 0.0
 
 	# Stamina & Mana regeneration
 	if gm != null and not is_sprinting and not _is_dodging:

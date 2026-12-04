@@ -61,11 +61,13 @@ var _anim_player: AnimationPlayer = null
 
 var _right_hand_socket: BoneAttachment3D = null
 var _left_hand_socket: BoneAttachment3D = null
+var _back_socket: BoneAttachment3D = null
 var _right_weapon_node: Node3D = null
 var _left_weapon_node: Node3D = null
 var _torch_node: Node3D = null
 var _torch_light: OmniLight3D = null
 var _torch_enabled: bool = false
+var _weapons_sheathed: bool = false
 
 var _current_profile: Dictionary = {}
 var _current_weapon_id: String = ""
@@ -96,11 +98,13 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_anim_player = null
 	_right_hand_socket = null
 	_left_hand_socket = null
+	_back_socket = null
 	_right_weapon_node = null
 	_left_weapon_node = null
 	_torch_node = null
 	_torch_light = null
 	_torch_enabled = false
+	_weapons_sheathed = false
 
 	var is_female: bool = str(profile.get("body_type", "male")) == "female"
 	var skin_tone: String = str(profile.get("skin_tone", "light"))
@@ -151,7 +155,7 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	if has_beard and not is_female:
 		_attach_hair_mesh(HAIR_DIR + "Hair_Beard.gltf", hair_color)
 
-	# 4. Create Hand Weapon/Shield Sockets
+	# 4. Create Hand & Back Weapon/Shield Sockets
 	_right_hand_socket = BoneAttachment3D.new()
 	_right_hand_socket.name = "RightHandSocket"
 	_right_hand_socket.bone_name = "hand_r"
@@ -161,6 +165,11 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_left_hand_socket.name = "LeftHandSocket"
 	_left_hand_socket.bone_name = "hand_l"
 	_skeleton.add_child(_left_hand_socket)
+
+	_back_socket = BoneAttachment3D.new()
+	_back_socket.name = "BackSocket"
+	_back_socket.bone_name = "spine_03"
+	_skeleton.add_child(_back_socket)
 
 	equip_weapons(weapon_id, offhand_id)
 
@@ -185,7 +194,7 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 	var weapon_catalog: Dictionary = gm.get("WEAPON_CATALOG") as Dictionary if gm != null else {}
 	var shield_catalog: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary if gm != null else {}
 
-	# Main weapon
+	# Main weapon (mounted either in hand with edge-aligned slashing grip OR diagonally across the back!)
 	if not weapon_id.is_empty() and weapon_catalog.has(weapon_id):
 		var wdata: Dictionary = weapon_catalog[weapon_id] as Dictionary
 		var wpath: String = str(wdata.get("model", ""))
@@ -194,8 +203,22 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 			var packed: PackedScene = load(wpath) as PackedScene
 			if packed != null:
 				var inst: Node3D = packed.instantiate() as Node3D
-				if archetype == "ranged":
-					# Bows held vertically in left hand with curved wood arc forward and string toward archer
+				if _weapons_sheathed and _back_socket != null:
+					_back_socket.add_child(inst)
+					if archetype == "ranged":
+						# Bow slung diagonally across upper back
+						inst.position = Vector3(0.0, 0.05, -0.17)
+						inst.rotation_degrees = Vector3(0.0, 180.0, 38.0)
+						inst.scale = Vector3(0.56, 0.56, 0.56)
+					else:
+						# Sword / Axe / Hammer / Staff sheathed diagonally across upper back
+						var bsc: float = 0.54 if archetype == "heavy" else 0.58
+						inst.position = Vector3(0.04, 0.04, -0.18)
+						inst.rotation_degrees = Vector3(0.0, 0.0, -36.0)
+						inst.scale = Vector3(bsc, bsc, bsc)
+					_right_weapon_node = inst
+				elif archetype == "ranged":
+					# Bows held vertically in left hand
 					_left_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.08, 0.02)
 					inst.rotation_degrees = Vector3(90.0, 0.0, 90.0)
@@ -203,45 +226,68 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					_left_weapon_node = inst
 				elif archetype == "magic":
 					_right_hand_socket.add_child(inst)
-					inst.position = Vector3(0.0, 0.09, 0.02)
-					inst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+					inst.position = Vector3(0.0, 0.08, 0.02)
+					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(82.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
 					inst.scale = Vector3(0.60, 0.60, 0.60)
 					_right_weapon_node = inst
 				else:
+					# Swords, axes, hammers, daggers: rotated 90° around blade axis so sharp edge SLICES cleanly!
 					var sc: float = 0.54 if archetype == "heavy" else 0.58
 					_right_hand_socket.add_child(inst)
-					inst.position = Vector3(0.0, 0.08, 0.02)
-					inst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+					inst.position = Vector3(0.0, 0.07, 0.02)
+					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
 					inst.scale = Vector3(sc, sc, sc)
 					_right_weapon_node = inst
 
-	# Offhand shield / grimoire / dual-wield dagger (when not holding a bow or torch)
-	if _left_weapon_node == null and not _torch_enabled and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
+	# Offhand shield / grimoire / dual-wield dagger
+	if _left_weapon_node == null and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
 		var sdata: Dictionary = shield_catalog[offhand_id] as Dictionary
 		var spath: String = str(sdata.get("model", ""))
 		var skind: String = str(sdata.get("kind", "shield"))
 		if ResourceLoader.exists(spath):
 			var spacked: PackedScene = load(spath) as PackedScene
 			if spacked != null:
-				var sinst: Node3D = spacked.instantiate() as Node3D
-				_left_hand_socket.add_child(sinst)
-				if skind == "book":
-					sinst.position = Vector3(0.0, 0.08, 0.04)
-					sinst.rotation_degrees = Vector3(0.0, 90.0, 90.0)
-					sinst.scale = Vector3(0.85, 0.85, 0.85)
-				elif skind == "weapon":
-					sinst.position = Vector3(0.0, 0.08, 0.02)
-					sinst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-					sinst.scale = Vector3(0.55, 0.55, 0.55)
-				else:
-					sinst.position = Vector3(0.0, 0.06, -0.02)
-					sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
-					sinst.scale = Vector3(0.60, 0.60, 0.60)
-					sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
-				_left_weapon_node = sinst
+				if _weapons_sheathed and _back_socket != null:
+					if skind == "shield":
+						# Shield strapped flat on the back over the weapon!
+						var sback: Node3D = spacked.instantiate() as Node3D
+						_back_socket.add_child(sback)
+						sback.position = Vector3(0.0, 0.05, -0.24)
+						sback.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+						sback.scale = Vector3(0.58, 0.58, 0.58)
+						_left_weapon_node = sback
+				elif not _torch_enabled:
+					var sinst: Node3D = spacked.instantiate() as Node3D
+					_left_hand_socket.add_child(sinst)
+					if skind == "book":
+						sinst.position = Vector3(0.0, 0.08, 0.04)
+						sinst.rotation_degrees = Vector3(0.0, 90.0, 90.0)
+						sinst.scale = Vector3(0.85, 0.85, 0.85)
+					elif skind == "weapon":
+						sinst.position = Vector3(0.0, 0.07, 0.02)
+						sinst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
+						sinst.scale = Vector3(0.55, 0.55, 0.55)
+					else:
+						sinst.position = Vector3(0.0, 0.06, -0.02)
+						sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
+						sinst.scale = Vector3(0.60, 0.60, 0.60)
+						sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
+					_left_weapon_node = sinst
 
 
-## Toggles an illuminated exploration Torch in the left hand (great for dusk/night & Twisted Grove!).
+## Moves weapons cleanly between hands and the BackSocket (spine_03).
+func set_weapons_sheathed(sheathed: bool) -> void:
+	if _weapons_sheathed == sheathed:
+		return
+	_weapons_sheathed = sheathed
+	equip_weapons(_current_weapon_id, _current_offhand_id)
+
+
+func is_weapons_sheathed() -> bool:
+	return _weapons_sheathed
+
+
+## Toggles an illuminated exploration Torch upright in the left hand with glowing ember particles.
 func toggle_torch() -> bool:
 	_torch_enabled = not _torch_enabled
 	if _torch_node != null:
@@ -249,7 +295,7 @@ func toggle_torch() -> bool:
 		_torch_node = null
 		_torch_light = null
 	if _torch_enabled and _left_hand_socket != null:
-		if _left_weapon_node != null:
+		if _left_weapon_node != null and not _weapons_sheathed:
 			_left_weapon_node.visible = false
 		var tpath: String = "res://assets/models/props/Torch_Metal.gltf"
 		if ResourceLoader.exists(tpath):
@@ -257,19 +303,36 @@ func toggle_torch() -> bool:
 			if tp != null:
 				_torch_node = tp.instantiate() as Node3D
 				_left_hand_socket.add_child(_torch_node)
-				_torch_node.position = Vector3(0.0, 0.08, 0.02)
-				_torch_node.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-				_torch_node.scale = Vector3(0.72, 0.72, 0.72)
+				# Torch_Metal is angled +Z/+Y from wall sconce at Z=0 -> tilt so handle sits in fist and cup points UP!
+				_torch_node.position = Vector3(0.0, 0.09, -0.10)
+				_torch_node.rotation_degrees = Vector3(58.0, 0.0, 0.0)
+				_torch_node.scale = Vector3(0.95, 0.95, 0.95)
 
 				_torch_light = OmniLight3D.new()
-				_torch_light.position = Vector3(0.0, 0.65, 0.0)
+				_torch_light.position = Vector3(0.0, 0.42, 0.34)
 				_torch_light.light_color = Color(1.0, 0.68, 0.28)
-				_torch_light.light_energy = 2.4
-				_torch_light.omni_range = 12.0
+				_torch_light.light_energy = 2.5
+				_torch_light.omni_range = 13.0
 				_torch_light.shadow_enabled = false
 				_torch_node.add_child(_torch_light)
+
+				# Small warm flame glow sphere inside the torch cup
+				var flame := MeshInstance3D.new()
+				var sp := SphereMesh.new()
+				sp.radius = 0.085
+				sp.height = 0.20
+				var fm := StandardMaterial3D.new()
+				fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				fm.albedo_color = Color(1.0, 0.78, 0.25)
+				fm.emission_enabled = true
+				fm.emission = Color(1.0, 0.55, 0.12)
+				fm.emission_energy_multiplier = 4.5
+				sp.material = fm
+				flame.mesh = sp
+				flame.position = Vector3(0.0, 0.37, 0.32)
+				_torch_node.add_child(flame)
 	else:
-		if _left_weapon_node != null:
+		if _left_weapon_node != null and not _weapons_sheathed:
 			_left_weapon_node.visible = true
 	return _torch_enabled
 

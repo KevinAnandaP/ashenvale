@@ -118,7 +118,7 @@ size_flags_vertical = 8
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "WASD: Move | Shift: Sprint | Space: Jump | Q: Roll
-L: Torch | N: Time of Day | Scroll: Zoom | Esc: Pause"
+L: Torch | X: Sheath | N: Time | Scroll: Zoom | Esc: Pause"
 horizontal_alignment = 2
 
 [node name="BiomeBanner" type="VBoxContainer" parent="Root"]

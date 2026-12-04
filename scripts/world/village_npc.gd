@@ -11,6 +11,7 @@ var npc_role: String = "Outpost Resident"
 var profile: Dictionary = {}
 var weapon_id: String = ""
 var offhand_id: String = ""
+var sheathed_on_back: bool = true
 var hold_torch: bool = false
 var idle_state: String = "NPC_FoldArms"
 
@@ -21,6 +22,8 @@ func _ready() -> void:
 	_rig = RIG_SCENE.instantiate() as ModularCharacterRig
 	add_child(_rig)
 	_rig.apply_profile(profile, weapon_id, offhand_id)
+	if sheathed_on_back:
+		_rig.set_weapons_sheathed(true)
 	if hold_torch:
 		_rig.toggle_torch()
 	_rig.travel(idle_state, 0.0)

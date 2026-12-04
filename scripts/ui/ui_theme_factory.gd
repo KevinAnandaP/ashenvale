@@ -1,0 +1,158 @@
+class_name UIThemeFactory
+extends RefCounted
+## Builds and caches the cohesive Ashenvale medieval pixel UI Theme
+## using Alagard font (alagard.ttf) and 9-sliced sprites from Pixel UI Pack 3 (00.png & 01.png).
+
+const FONT_PATH := "res://assets/fonts/alagard.ttf"
+const UI_SHEET_00 := "res://assets/ui/pixel_ui/00.png"
+const UI_SHEET_01 := "res://assets/ui/pixel_ui/01.png"
+
+static var _cached_theme: Theme = null
+
+
+static func get_theme() -> Theme:
+	if _cached_theme != null:
+		return _cached_theme
+
+	var theme := Theme.new()
+	var font: FontFile = load(FONT_PATH) as FontFile
+	if font != null:
+		theme.default_font = font
+		theme.default_font_size = 20
+
+	var tex_00: Texture2D = load(UI_SHEET_00) as Texture2D
+
+	# --- Labels ---
+	theme.set_color("font_color", "Label", Color(0.95, 0.91, 0.82, 1.0))
+	theme.set_color("font_outline_color", "Label", Color(0.06, 0.05, 0.07, 0.95))
+	theme.set_constant("outline_size", "Label", 4)
+	theme.set_color("font_shadow_color", "Label", Color(0.03, 0.02, 0.04, 0.75))
+	theme.set_constant("shadow_offset_x", "Label", 2)
+	theme.set_constant("shadow_offset_y", "Label", 2)
+
+	# --- Buttons (9-sliced Pixel UI Pack 3: Steel normal, Bronze hover, Slate pressed) ---
+	if tex_00 != null:
+		var btn_normal: StyleBoxTexture = _make_9slice(tex_00, Rect2(0, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
+		var btn_hover: StyleBoxTexture = _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
+		var btn_pressed: StyleBoxTexture = _make_9slice(tex_00, Rect2(64, 85, 48, 22), 8, 8, 8, 8, 22, 13, 22, 11)
+		var btn_disabled: StyleBoxTexture = _make_9slice(tex_00, Rect2(64, 85, 48, 22), 8, 8, 8, 8, 22, 12, 22, 12)
+		btn_disabled.modulate_color = Color(0.55, 0.55, 0.58, 0.75)
+
+		theme.set_stylebox("normal", "Button", btn_normal)
+		theme.set_stylebox("hover", "Button", btn_hover)
+		theme.set_stylebox("focus", "Button", btn_hover)
+		theme.set_stylebox("pressed", "Button", btn_pressed)
+		theme.set_stylebox("disabled", "Button", btn_disabled)
+
+		# --- PanelContainer (Dark slate/bronze medieval frame) ---
+		var panel_bg: StyleBoxTexture = _make_9slice(tex_00, Rect2(64, 85, 48, 22), 8, 8, 8, 8, 20, 18, 20, 18)
+		panel_bg.modulate_color = Color(0.92, 0.90, 0.96, 0.95)
+		theme.set_stylebox("panel", "PanelContainer", panel_bg)
+
+		# --- HSlider (Pixel UI track, bronze fill, pixel grabber) ---
+		var slider_bg: StyleBoxTexture = _make_9slice(tex_00, Rect2(68, 68, 38, 8), 4, 2, 4, 2, 0, 5, 0, 5)
+		var slider_fill: StyleBoxTexture = _make_9slice(tex_00, Rect2(132, 68, 38, 8), 4, 2, 4, 2, 0, 5, 0, 5)
+		theme.set_stylebox("slider", "HSlider", slider_bg)
+		theme.set_stylebox("grabber_area", "HSlider", slider_fill)
+		theme.set_stylebox("grabber_area_highlight", "HSlider", slider_fill)
+
+		var grabber_tex: AtlasTexture = make_atlas(UI_SHEET_00, Rect2(51, 51, 10, 10))
+		var grabber_hl: AtlasTexture = make_atlas(UI_SHEET_00, Rect2(179, 51, 10, 10))
+		theme.set_icon("grabber", "HSlider", grabber_tex)
+		theme.set_icon("grabber_highlight", "HSlider", grabber_hl)
+
+	theme.set_color("font_color", "Button", Color(0.95, 0.91, 0.80, 1.0))
+	theme.set_color("font_hover_color", "Button", Color(1.0, 0.94, 0.62, 1.0))
+	theme.set_color("font_focus_color", "Button", Color(1.0, 0.94, 0.62, 1.0))
+	theme.set_color("font_pressed_color", "Button", Color(0.88, 0.78, 0.56, 1.0))
+	theme.set_color("font_disabled_color", "Button", Color(0.55, 0.54, 0.56, 0.75))
+	theme.set_color("font_outline_color", "Button", Color(0.05, 0.04, 0.06, 0.95))
+	theme.set_constant("outline_size", "Button", 4)
+	theme.set_font_size("font_size", "Button", 22)
+
+	# --- LineEdit (for Character Creator Hero Name in Milestone 2) ---
+	var le_normal := StyleBoxFlat.new()
+	le_normal.bg_color = Color(0.09, 0.09, 0.13, 0.92)
+	le_normal.border_width_left = 2
+	le_normal.border_width_top = 2
+	le_normal.border_width_right = 2
+	le_normal.border_width_bottom = 2
+	le_normal.border_color = Color(0.62, 0.49, 0.28, 0.95)
+	le_normal.content_margin_left = 12.0
+	le_normal.content_margin_right = 12.0
+	le_normal.content_margin_top = 8.0
+	le_normal.content_margin_bottom = 8.0
+	theme.set_stylebox("normal", "LineEdit", le_normal)
+	theme.set_stylebox("focus", "LineEdit", le_normal)
+	theme.set_color("font_color", "LineEdit", Color(0.98, 0.94, 0.82, 1.0))
+
+	_cached_theme = theme
+	return _cached_theme
+
+
+static func make_bronze_panel_style() -> StyleBoxTexture:
+	var tex_00: Texture2D = load(UI_SHEET_00) as Texture2D
+	if tex_00 == null:
+		return StyleBoxTexture.new()
+	return _make_9slice(tex_00, Rect2(128, 85, 48, 22), 8, 8, 8, 8, 24, 20, 24, 20)
+
+
+static func make_atlas(sheet_path: String, region: Rect2) -> AtlasTexture:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = load(sheet_path) as Texture2D
+	atlas.region = region
+	return atlas
+
+
+static func make_winged_crest_gold() -> AtlasTexture:
+	return make_atlas(UI_SHEET_01, Rect2(78, 100, 82, 40))
+
+
+static func _make_9slice(
+	tex: Texture2D,
+	region: Rect2,
+	m_left: float,
+	m_top: float,
+	m_right: float,
+	m_bottom: float,
+	c_left: float,
+	c_top: float,
+	c_right: float,
+	c_bottom: float
+) -> StyleBoxTexture:
+	var sb := StyleBoxTexture.new()
+	sb.texture = tex
+	sb.region_rect = region
+	sb.texture_margin_left = m_left
+	sb.texture_margin_top = m_top
+	sb.texture_margin_right = m_right
+	sb.texture_margin_bottom = m_bottom
+	sb.content_margin_left = c_left
+	sb.content_margin_top = c_top
+	sb.content_margin_right = c_right
+	sb.content_margin_bottom = c_bottom
+	sb.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	sb.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH
+	return sb
+
+
+## Connects JDSherbert cursor hover & select click SFX to every BaseButton inside root.
+static func bind_button_sfx(root: Node) -> void:
+	if root is BaseButton:
+		var btn: BaseButton = root as BaseButton
+		if not btn.mouse_entered.is_connected(_on_btn_hover):
+			btn.mouse_entered.connect(_on_btn_hover.bind(btn))
+		if not btn.pressed.is_connected(_on_btn_press):
+			btn.pressed.connect(_on_btn_press.bind(btn))
+	for child in root.get_children():
+		bind_button_sfx(child)
+
+
+static func _on_btn_hover(btn: BaseButton) -> void:
+	if not btn.disabled:
+		AudioManager.play_ui("cursor", -9.0, 1.05)
+
+
+static func _on_btn_press(btn: BaseButton) -> void:
+	if not btn.disabled:
+		AudioManager.play_ui("select", -6.0, 1.0)

@@ -66,6 +66,8 @@ var _sky_mat: ShaderMaterial = null
 var _foliage_shader: Shader = null
 var _desert_rock_tex: Texture2D = null
 var _packed_cache: Dictionary = {}
+var _convex_shape_cache: Dictionary = {} # path -> Array of {shape: Shape3D, xform: Transform3D}
+var _trunk_shape_cache: Dictionary = {}  # path -> Dictionary {radius: float, height: float, center_xz: Vector2}
 
 var _streamed_chunks: Dictionary = {} # Vector2i -> Node3D
 var _chunk_queue: Array[Vector2i] = []
@@ -287,7 +289,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 		var r_sc: float = rng.randf_range(3.0, 7.6)
 		var r_h: float = rng.randf_range(0.95, 1.7)
 		var ry: float = terrain.get_height(rx, rz) - r_sc * 0.28
-		var rock: Node3D = _place_in(chunk_node, ROCK_MODELS[(r_i + absi(coord.x)) % ROCK_MODELS.size()], Vector3(rx, ry, rz), rng.randf_range(0.0, 360.0), Vector3(r_sc, r_sc * r_h, r_sc), true, Vector3(1.5, 1.4, 1.5))
+		var rock: Node3D = _place_in(chunk_node, ROCK_MODELS[(r_i + absi(coord.x)) % ROCK_MODELS.size()], Vector3(rx, ry, rz), rng.randf_range(0.0, 360.0), Vector3(r_sc, r_sc * r_h, r_sc), true, Vector3.ZERO, "convex")
 		var rw: Color = terrain.get_biome_weights(rx, rz)
 		if rw.b > 0.40 and _desert_rock_tex != null:
 			_override_albedo_texture(rock, _desert_rock_tex)
@@ -315,23 +317,23 @@ func _build_chunk_at(coord: Vector2i) -> void:
 			if tz < -125.0 and absf(tx) < 190.0:
 				# Shadowed Twisted Grove (North)
 				var pt: String = TWISTED_TREES[tree_i % TWISTED_TREES.size()] if rng.randf() < 0.72 else DEAD_TREES[tree_i % DEAD_TREES.size()]
-				tnode = _place_in(chunk_node, pt, Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3(0.85, 3.2, 0.85))
+				tnode = _place_in(chunk_node, pt, Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3.ZERO, "trunk")
 				_apply_tree_foliage(tnode, Color(0.26, 0.56, 0.44))
 			elif w.b > 0.45:
 				# Sunbleached Badlands (West — arid DeadTree silhouettes)
 				if rng.randf() < 0.65:
 					continue
-				_place_in(chunk_node, DEAD_TREES[tree_i % DEAD_TREES.size()], Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3(0.75, 3.0, 0.75))
+				_place_in(chunk_node, DEAD_TREES[tree_i % DEAD_TREES.size()], Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3.ZERO, "trunk")
 			elif w.g > 0.45:
 				# Amber Autumn Ridge (East — vibrant orange/gold autumn groves)
 				var pa: String = COMMON_TREES[tree_i % COMMON_TREES.size()] if rng.randf() < 0.8 else TWISTED_TREES[tree_i % TWISTED_TREES.size()]
-				tnode = _place_in(chunk_node, pa, Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3(0.85, 3.2, 0.85))
+				tnode = _place_in(chunk_node, pa, Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3.ZERO, "trunk")
 				var aut_col: Color = Color(1.0, 0.46, 0.12) if tree_i % 2 == 0 else Color(0.98, 0.74, 0.16)
 				_apply_tree_foliage(tnode, aut_col)
 			else:
 				# Emerald Pine Glade (Center & South)
 				var pg: String = PINE_TREES[tree_i % PINE_TREES.size()] if rng.randf() < 0.55 else COMMON_TREES[tree_i % COMMON_TREES.size()]
-				tnode = _place_in(chunk_node, pg, Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3(0.85, 3.2, 0.85))
+				tnode = _place_in(chunk_node, pg, Vector3(tx, ty, tz), rng.randf_range(0.0, 360.0), Vector3(sc, sc, sc), true, Vector3.ZERO, "trunk")
 				_apply_tree_foliage(tnode, Color(0.62, 0.94, 0.26))
 				if tree_i % 6 == 0:
 					_place_in(chunk_node, "res://assets/models/nature/Mushroom_Laetiporus.gltf", Vector3(tx + 0.35, ty + 0.95, tz), rng.randf_range(0.0, 360.0), Vector3(0.9, 0.9, 0.9), false)
@@ -664,7 +666,7 @@ func _build_major_world_landmarks() -> void:
 		var ang: float = float(k) * TAU / 6.0
 		var bx: float = boss_x + cos(ang) * 16.0
 		var bz: float = -440.0 + sin(ang) * 16.0
-		_place_grounded("res://assets/models/nature/Rock_Medium_2.gltf", bx, bz, rad_to_deg(ang), Vector3(3.4, 4.6, 3.4), true, Vector3(1.6, 2.0, 1.6))
+		_place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_2.gltf", Vector3(bx, terrain.get_height(bx, bz) - 0.5, bz), rad_to_deg(ang), Vector3(3.4, 4.6, 3.4), true, Vector3.ZERO, "convex")
 		_place_torch_post(landmarks_root, boss_x + cos(ang) * 11.5, -440.0 + sin(ang) * 11.5, rad_to_deg(ang) + 180.0)
 	_place_grounded("res://assets/models/props/Chest_Wood.gltf", boss_x, -448.0, 0.0, Vector3(1.45, 1.45, 1.45), true)
 
@@ -890,11 +892,16 @@ func _place_grounded(
 	yaw_deg: float,
 	sc: Vector3,
 	add_collider: bool = false,
-	collider_size: Vector3 = Vector3(1.1, 1.4, 1.1)
+	collider_size: Vector3 = Vector3.ZERO,
+	collider_mode: String = "auto"
 ) -> Node3D:
-	return _place_in(landmarks_root, path, Vector3(x, terrain.get_height(x, z), z), yaw_deg, sc, add_collider, collider_size)
+	return _place_in(landmarks_root, path, Vector3(x, terrain.get_height(x, z), z), yaw_deg, sc, add_collider, collider_size, collider_mode)
 
 
+## Places a glTF with accurate physics collision:
+## - "convex": exact cached ConvexPolygonShape3D generated directly from the mesh (for rocks/cliffs/ruins)
+## - "trunk": exact cached CylinderShape3D measured from the lower trunk vertices (y < 2.4m) of the tree
+## - "auto": uses collider_size if non-zero, otherwise auto-fits exact mesh AABB!
 func _place_in(
 	parent: Node3D,
 	path: String,
@@ -902,7 +909,8 @@ func _place_in(
 	yaw_deg: float,
 	sc: Vector3,
 	add_collider: bool = false,
-	collider_size: Vector3 = Vector3(1.1, 1.4, 1.1)
+	collider_size: Vector3 = Vector3.ZERO,
+	collider_mode: String = "auto"
 ) -> Node3D:
 	var packed: PackedScene = _get_packed(path)
 	if packed == null:
@@ -917,12 +925,122 @@ func _place_in(
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 0
-		var col := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = collider_size
-		col.shape = box
-		col.position = Vector3(0.0, collider_size.y * 0.5, 0.0)
-		body.add_child(col)
+		if collider_mode == "convex":
+			var shapes: Array = _get_cached_convex_shapes(path, inst)
+			for entry in shapes:
+				var d: Dictionary = entry as Dictionary
+				var col := CollisionShape3D.new()
+				col.shape = d["shape"] as Shape3D
+				col.transform = d["xform"] as Transform3D
+				body.add_child(col)
+		elif collider_mode == "trunk":
+			var tinfo: Dictionary = _get_cached_trunk_info(path, inst)
+			var col := CollisionShape3D.new()
+			var cyl := CylinderShape3D.new()
+			cyl.radius = float(tinfo["radius"])
+			cyl.height = float(tinfo["height"])
+			col.shape = cyl
+			var cxz: Vector2 = tinfo["center_xz"] as Vector2
+			col.position = Vector3(cxz.x, cyl.height * 0.5, cxz.y)
+			body.add_child(col)
+		else:
+			var col := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			if collider_size != Vector3.ZERO:
+				box.size = collider_size
+				col.position = Vector3(0.0, collider_size.y * 0.5, 0.0)
+			else:
+				var aabb: AABB = _compute_local_aabb(inst)
+				box.size = Vector3(maxf(0.4, aabb.size.x), maxf(0.5, aabb.size.y), maxf(0.4, aabb.size.z))
+				col.position = aabb.get_center()
+			col.shape = box
+			body.add_child(col)
 		inst.add_child(body)
 
 	return inst
+
+
+func _get_cached_convex_shapes(path: String, sample_inst: Node3D) -> Array:
+	if _convex_shape_cache.has(path):
+		return _convex_shape_cache[path] as Array
+	var out: Array = []
+	_collect_convex_shapes(sample_inst, Transform3D.IDENTITY, out)
+	_convex_shape_cache[path] = out
+	return out
+
+
+func _collect_convex_shapes(node: Node, acc_xf: Transform3D, out: Array) -> void:
+	for child in node.get_children():
+		if child is Node3D:
+			var n3: Node3D = child as Node3D
+			var next_xf: Transform3D = acc_xf * n3.transform
+			if n3 is MeshInstance3D:
+				var mi: MeshInstance3D = n3 as MeshInstance3D
+				if mi.mesh != null:
+					var shape: Shape3D = mi.mesh.create_convex_shape(true, true)
+					if shape != null:
+						out.append({"shape": shape, "xform": next_xf})
+			_collect_convex_shapes(n3, next_xf, out)
+
+
+func _get_cached_trunk_info(path: String, sample_inst: Node3D) -> Dictionary:
+	if _trunk_shape_cache.has(path):
+		return _trunk_shape_cache[path] as Dictionary
+	var min_x: float = 999.0
+	var max_x: float = -999.0
+	var min_z: float = 999.0
+	var max_z: float = -999.0
+	var found_any: bool = false
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(sample_inst, meshes)
+	for mi in meshes:
+		if mi.mesh == null:
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat: Material = mi.mesh.surface_get_material(s)
+			if mat != null and mat.resource_name.to_lower().contains("leaf"):
+				continue
+			if mat != null and mat.resource_name.to_lower().contains("leaves"):
+				continue
+			var arrays: Array = mi.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			for v in verts:
+				# Measure lower trunk radius (y between 0.05m and 2.3m) so branches don't inflate collider
+				if v.y >= 0.05 and v.y <= 2.3:
+					found_any = true
+					min_x = minf(min_x, v.x)
+					max_x = maxf(max_x, v.x)
+					min_z = minf(min_z, v.z)
+					max_z = maxf(max_z, v.z)
+	var radius: float = 0.42
+	var center_xz := Vector2.ZERO
+	if found_any:
+		var rx: float = (max_x - min_x) * 0.5
+		var rz: float = (max_z - min_z) * 0.5
+		radius = clampf(maxf(rx, rz) * 0.88, 0.28, 1.35)
+		center_xz = Vector2((min_x + max_x) * 0.5, (min_z + max_z) * 0.5)
+	var info: Dictionary = {"radius": radius, "height": 3.4, "center_xz": center_xz}
+	_trunk_shape_cache[path] = info
+	return info
+
+
+func _compute_local_aabb(root: Node3D) -> AABB:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances(root, meshes)
+	var combined := AABB()
+	var first: bool = true
+	for mi in meshes:
+		var b: AABB = mi.get_aabb()
+		if first:
+			combined = b
+			first = false
+		else:
+			combined = combined.merge(b)
+	return combined
+
+
+func _collect_mesh_instances(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_mesh_instances(child, out)

@@ -253,7 +253,8 @@ func scatter_multimesh(
 	gltf_path: String,
 	transforms: Array[Transform3D],
 	tint: Color = Color.WHITE,
-	target_parent: Node = null
+	target_parent: Node = null,
+	cast_shadows: bool = true
 ) -> MultiMeshInstance3D:
 	if transforms.is_empty():
 		return null
@@ -270,7 +271,10 @@ func scatter_multimesh(
 
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Fade ultra-distant tiny grass tufts gracefully beyond 135m to keep shadows sharp & FPS silky
+	mmi.visibility_range_end = 145.0
+	mmi.visibility_range_end_margin = 20.0
 	var parent_node: Node = target_parent if target_parent != null else self
 	parent_node.add_child(mmi)
 	return mmi

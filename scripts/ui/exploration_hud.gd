@@ -22,6 +22,25 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var compass_lbl: Label = $Root/Margin/TopCenter/CompassPanel/CompassLabel
 @onready var time_lbl: Label = $Root/Margin/TopCenter/TimeLabel
 
+@onready var minimap_panel: PanelContainer = $Root/Margin/TopRight/MinimapPanel
+@onready var minimap_canvas: WorldMapCanvas = $Root/Margin/TopRight/MinimapPanel/MinimapCanvas
+@onready var minimap_footer: Label = $Root/Margin/TopRight/MinimapFooter
+
+@onready var map_overlay: ColorRect = $Root/MapOverlay
+@onready var map_panel: PanelContainer = $Root/MapOverlay/Margin/MapPanel
+@onready var close_map_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/TopBar/CloseMapBtn
+@onready var full_map_canvas: WorldMapCanvas = $Root/MapOverlay/Margin/MapPanel/VBox/Body/MapFrame/FullMapCanvas
+@onready var hero_loc_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/HeroLocLbl
+@onready var hover_name_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/HoverNameLbl
+@onready var hover_detail_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/HoverDetailLbl
+@onready var hover_dist_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/HoverDistLbl
+@onready var zoom_out_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ZoomRow/ZoomOutBtn
+@onready var zoom_lbl: Label = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ZoomRow/ZoomLbl
+@onready var zoom_in_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ZoomRow/ZoomInBtn
+@onready var center_hero_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/CenterHeroBtn
+@onready var clear_wp_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ClearWpBtn
+@onready var reset_view_btn: Button = $Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ResetViewBtn
+
 @onready var biome_banner: VBoxContainer = $Root/BiomeBanner
 @onready var biome_crest: TextureRect = $Root/BiomeBanner/BiomeCrest
 @onready var biome_title: Label = $Root/BiomeBanner/BiomeTitle
@@ -64,14 +83,19 @@ var _toast_timer: float = 0.0
 var _banner_tween: Tween = null
 var _stam_fill_normal: StyleBoxTexture = null
 var _stam_fill_exhausted: StyleBoxTexture = null
+var _current_biome_name: String = "Ashenvale Outpost"
+var _has_waypoint: bool = false
+var _waypoint_pos := Vector2.ZERO
 
 
 func _ready() -> void:
 	root_control.theme = UIThemeFactory.get_theme()
 	vitals_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	compass_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+	minimap_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	pause_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	settings_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+	map_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 
 	# Pixel UI Pack 3 icons & 9-sliced beveled fantasy status bars!
 	star_icon.texture = UIThemeFactory.make_pixel_star()
@@ -97,6 +121,7 @@ func _ready() -> void:
 
 	pause_overlay.visible = false
 	settings_margin.visible = false
+	map_overlay.visible = false
 	biome_banner.modulate.a = 0.0
 	toast_lbl.visible = false
 
@@ -121,6 +146,17 @@ func _ready() -> void:
 	reset_settings_btn.pressed.connect(_on_reset_settings)
 	back_settings_btn.pressed.connect(_on_close_settings)
 
+	minimap_canvas.minimap_clicked.connect(_on_minimap_clicked)
+	full_map_canvas.waypoint_changed.connect(_on_waypoint_changed)
+	full_map_canvas.hover_info_changed.connect(_on_map_hover_info)
+	close_map_btn.pressed.connect(_on_close_map_btn)
+	zoom_in_btn.pressed.connect(_on_zoom_in)
+	zoom_out_btn.pressed.connect(_on_zoom_out)
+	center_hero_btn.pressed.connect(_on_center_hero)
+	clear_wp_btn.pressed.connect(_on_clear_waypoint)
+	reset_view_btn.pressed.connect(_on_reset_map_view)
+	clear_wp_btn.disabled = true
+
 	UIThemeFactory.bind_button_sfx(root_control)
 	_sync_settings_ui()
 	_refresh_hero_header()
@@ -136,8 +172,22 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_world.connect("time_of_day_updated", _on_time_updated)
 	if _player != null:
 		_player.pause_toggled.connect(_on_pause_toggled)
+		_player.map_toggled.connect(_on_map_toggled)
 		_player.torch_state_changed.connect(_on_torch_changed)
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
+
+	# Wire baked terrain relief texture & world landmarks into BOTH Minimap & Full Map!
+	if _world != null and _world.has_method("get_map_texture"):
+		var map_tex: Texture2D = _world.call("get_map_texture") as Texture2D
+		var markers: Array[Dictionary] = []
+		var raw_markers: Variant = _world.call("get_map_markers")
+		if raw_markers is Array:
+			for m in (raw_markers as Array):
+				if m is Dictionary:
+					markers.append(m as Dictionary)
+		var wsize: float = float(_world.call("get_world_size"))
+		minimap_canvas.setup_map(map_tex, wsize, markers)
+		full_map_canvas.setup_map(map_tex, wsize, markers)
 
 
 func _process(delta: float) -> void:
@@ -145,7 +195,22 @@ func _process(delta: float) -> void:
 		var deg: float = fposmod(rad_to_deg(-_player.get_camera_yaw()), 360.0)
 		var dir_str: String = _heading_to_cardinal(deg)
 		var pos: Vector3 = _player.global_position
-		compass_lbl.text = "%s   |   %d, %d" % [dir_str, int(round(pos.x)), int(round(pos.z))]
+		var cam_yaw: float = _player.get_camera_yaw()
+		var face_yaw: float = _player.get_facing_yaw()
+
+		if _has_waypoint:
+			var wp_dist: int = int(round(Vector2(pos.x, pos.z).distance_to(_waypoint_pos)))
+			compass_lbl.text = "%s  |  %d, %d  |  WP %dm" % [dir_str, int(round(pos.x)), int(round(pos.z)), wp_dist]
+			minimap_footer.text = "Waypoint: %dm  |  [M] Map" % wp_dist
+		else:
+			compass_lbl.text = "%s   |   %d, %d" % [dir_str, int(round(pos.x)), int(round(pos.z))]
+			minimap_footer.text = "[M] Open World Map"
+
+		minimap_canvas.update_player(pos, face_yaw, cam_yaw)
+		if map_overlay.visible:
+			full_map_canvas.update_player(pos, face_yaw, cam_yaw)
+			hero_loc_lbl.text = "%s\nCoords: %d, %d" % [_current_biome_name, int(round(pos.x)), int(round(pos.z))]
+			zoom_lbl.text = "%d%%" % int(round(full_map_canvas.get_zoom() * 100.0))
 
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
@@ -189,6 +254,7 @@ func _on_stamina_exhausted_changed(exhausted: bool) -> void:
 
 
 func _on_biome_changed(b_name: String, b_sub: String) -> void:
+	_current_biome_name = b_name
 	biome_title.text = b_name.to_upper()
 	biome_sub.text = b_sub
 	if _banner_tween != null and _banner_tween.is_valid():
@@ -362,3 +428,72 @@ func _on_return_menu() -> void:
 	SaveManager.save_game()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	SceneTransition.change_scene(MAIN_MENU_SCENE, 0.5)
+
+
+func _on_map_toggled(is_open: bool) -> void:
+	map_overlay.visible = is_open
+	AudioManager.play_ui("popup_open" if is_open else "popup_close", -6.0)
+	if is_open and _player != null:
+		full_map_canvas.update_player(_player.global_position, _player.get_facing_yaw(), _player.get_camera_yaw())
+		hero_loc_lbl.text = "%s\nCoords: %d, %d" % [
+			_current_biome_name,
+			int(round(_player.global_position.x)),
+			int(round(_player.global_position.z)),
+		]
+		zoom_lbl.text = "%d%%" % int(round(full_map_canvas.get_zoom() * 100.0))
+
+
+func _on_minimap_clicked() -> void:
+	if _player != null:
+		_player.set_map_open(true)
+
+
+func _on_close_map_btn() -> void:
+	if _player != null:
+		_player.set_map_open(false)
+
+
+func _on_waypoint_changed(active: bool, wpos: Vector2) -> void:
+	_has_waypoint = active
+	_waypoint_pos = wpos
+	minimap_canvas.set_waypoint(active, wpos)
+	full_map_canvas.set_waypoint(active, wpos)
+	clear_wp_btn.disabled = not active
+	AudioManager.play_ui("select" if active else "cancel", -7.0)
+	if active:
+		_show_toast("Waypoint placed at (%d, %d)" % [int(round(wpos.x)), int(round(wpos.y))])
+	else:
+		_show_toast("Waypoint cleared.")
+
+
+func _on_map_hover_info(title: String, detail: String, wpos: Vector2, dist_m: float) -> void:
+	hover_name_lbl.text = title
+	hover_detail_lbl.text = "%s\nCoords: %d, %d" % [detail, int(round(wpos.x)), int(round(wpos.y))]
+	hover_dist_lbl.text = "Distance: %dm" % int(round(dist_m))
+
+
+func _on_zoom_in() -> void:
+	full_map_canvas.adjust_zoom(0.40)
+	zoom_lbl.text = "%d%%" % int(round(full_map_canvas.get_zoom() * 100.0))
+
+
+func _on_zoom_out() -> void:
+	full_map_canvas.adjust_zoom(-0.40)
+	zoom_lbl.text = "%d%%" % int(round(full_map_canvas.get_zoom() * 100.0))
+
+
+func _on_center_hero() -> void:
+	if full_map_canvas.get_zoom() < 1.6:
+		full_map_canvas.adjust_zoom(1.8 - full_map_canvas.get_zoom())
+	full_map_canvas.center_on_player()
+	zoom_lbl.text = "%d%%" % int(round(full_map_canvas.get_zoom() * 100.0))
+
+
+func _on_clear_waypoint() -> void:
+	if _has_waypoint:
+		_on_waypoint_changed(false, Vector2.ZERO)
+
+
+func _on_reset_map_view() -> void:
+	full_map_canvas.reset_full_view()
+	zoom_lbl.text = "100%"

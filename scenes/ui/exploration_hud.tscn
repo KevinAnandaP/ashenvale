@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/exploration_hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://scripts/ui/world_map_canvas.gd" id="2_map"]
 
 [node name="ExplorationHUD" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -181,6 +182,30 @@ theme_override_font_sizes/font_size = 15
 text = "Morning  [N: Advance Time]"
 horizontal_alignment = 1
 
+[node name="TopRight" type="VBoxContainer" parent="Root/Margin"]
+layout_mode = 2
+size_flags_horizontal = 8
+size_flags_vertical = 0
+theme_override_constants/separation = 5
+
+[node name="MinimapPanel" type="PanelContainer" parent="Root/Margin/TopRight"]
+custom_minimum_size = Vector2(204, 204)
+layout_mode = 2
+
+[node name="MinimapCanvas" type="Control" parent="Root/Margin/TopRight/MinimapPanel"]
+custom_minimum_size = Vector2(180, 180)
+layout_mode = 2
+script = ExtResource("2_map")
+is_minimap = true
+minimap_world_span = 250.0
+
+[node name="MinimapFooter" type="Label" parent="Root/Margin/TopRight"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.89, 0.58, 0.95)
+theme_override_font_sizes/font_size = 14
+text = "[M] Open World Map"
+horizontal_alignment = 1
+
 [node name="ControlsHint" type="PanelContainer" parent="Root/Margin"]
 layout_mode = 2
 size_flags_horizontal = 8
@@ -190,7 +215,7 @@ size_flags_vertical = 8
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "WASD: Move | Alt: Slow Walk | Shift: Sprint | Space: Jump | Q: Roll
-L: Torch | X: Sheath | N: Time | Scroll: Zoom | Esc: Pause"
+M: Map | L: Torch | X: Sheath | N: Time | Scroll: Zoom | Esc: Pause"
 horizontal_alignment = 2
 
 [node name="BiomeBanner" type="VBoxContainer" parent="Root"]
@@ -531,3 +556,181 @@ text = "Reset Defaults"
 custom_minimum_size = Vector2(170, 44)
 layout_mode = 2
 text = "Save & Back"
+
+[node name="MapOverlay" type="ColorRect" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.03, 0.05, 0.80)
+
+[node name="Margin" type="MarginContainer" parent="Root/MapOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 30
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 30
+
+[node name="MapPanel" type="PanelContainer" parent="Root/MapOverlay/Margin"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Root/MapOverlay/Margin/MapPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TopBar" type="HBoxContainer" parent="Root/MapOverlay/Margin/MapPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.99, 0.88, 0.52, 1)
+theme_override_font_sizes/font_size = 28
+text = "WORLD MAP OF ASHENVALE"
+
+[node name="HintLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/TopBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.82, 0.84, 0.78, 0.9)
+theme_override_font_sizes/font_size = 15
+text = "Drag: Pan  |  Scroll: Zoom  |  Left-Click: Waypoint  |  Right-Click: Clear"
+vertical_alignment = 1
+
+[node name="CloseMapBtn" type="Button" parent="Root/MapOverlay/Margin/MapPanel/VBox/TopBar"]
+custom_minimum_size = Vector2(130, 38)
+layout_mode = 2
+text = "Close [M]"
+
+[node name="Body" type="HBoxContainer" parent="Root/MapOverlay/Margin/MapPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="MapFrame" type="PanelContainer" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="FullMapCanvas" type="Control" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/MapFrame"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("2_map")
+is_minimap = false
+
+[node name="Sidebar" type="VBoxContainer" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body"]
+custom_minimum_size = Vector2(252, 0)
+layout_mode = 2
+theme_override_constants/separation = 9
+
+[node name="PosHeader" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 18
+text = "HERO LOCATION"
+
+[node name="HeroLocLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Ashenvale Outpost
+Coords: 0, 6"
+autowrap_mode = 2
+
+[node name="Sep1" type="HSeparator" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+
+[node name="InfoHeader" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 18
+text = "SELECTED / CURSOR"
+
+[node name="HoverNameLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.96, 0.86, 1)
+theme_override_font_sizes/font_size = 17
+text = "Ashenvale Outpost"
+autowrap_mode = 2
+
+[node name="HoverDetailLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.82, 0.76, 0.92)
+theme_override_font_sizes/font_size = 14
+text = "Hover landmarks or click to place a waypoint."
+autowrap_mode = 2
+
+[node name="HoverDistLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.86, 0.44, 1)
+theme_override_font_sizes/font_size = 15
+text = "Distance: 0m"
+
+[node name="Sep2" type="HSeparator" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+
+[node name="LegendHeader" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.87, 0.52, 1)
+theme_override_font_sizes/font_size = 18
+text = "MAP LEGEND"
+
+[node name="LegendText" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.88, 0.88, 0.84, 0.94)
+theme_override_font_sizes/font_size = 14
+text = "Yellow Arrow : Your Hero
+Gold Diamond : Ashenvale Outpost
+Amber Square : Watchpost / Cabin
+Silver Triangle : Ancient Ruins
+Crimson Star : Boss Sanctuary
+Teal Dot : Friendly Villagers
+Gold Beacon : Custom Waypoint"
+
+[node name="Spacer" type="Control" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ZoomRow" type="HBoxContainer" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ZoomOutBtn" type="Button" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ZoomRow"]
+custom_minimum_size = Vector2(46, 38)
+layout_mode = 2
+text = "-"
+
+[node name="ZoomLbl" type="Label" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ZoomRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "100%"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ZoomInBtn" type="Button" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar/ZoomRow"]
+custom_minimum_size = Vector2(46, 38)
+layout_mode = 2
+text = "+"
+
+[node name="CenterHeroBtn" type="Button" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Center on Hero"
+
+[node name="ClearWpBtn" type="Button" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Clear Waypoint"
+
+[node name="ResetViewBtn" type="Button" parent="Root/MapOverlay/Margin/MapPanel/VBox/Body/Sidebar"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Show Full World"

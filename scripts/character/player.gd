@@ -14,11 +14,19 @@ signal map_toggled(is_open: bool)
 signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
 signal combat_state_updated(s1_cd: float, s1_max: float, s2_cd: float, s2_max: float, is_blocking: bool)
+signal grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_active: bool, has_book: bool)
 
 const SKILL_1_CD := 5.0
 const SKILL_1_MANA := 20.0
 const SKILL_2_CD := 8.0
 const SKILL_2_MANA := 28.0
+
+const GRIM_1_CD := 8.0
+const GRIM_1_MANA := 25.0
+const GRIM_2_CD := 10.0
+const GRIM_2_MANA := 22.0
+const GRIM_3_CD := 11.0
+const GRIM_3_MANA := 38.0
 
 @export var walk_speed: float = 1.55
 @export var jog_speed: float = 5.6
@@ -67,9 +75,13 @@ var _buffered_timer: float = 0.0
 var _is_blocking: bool = false
 var _parry_window_timer: float = 0.0
 var _electric_shield_timer: float = 0.0
+var _haste_timer: float = 0.0
 
 var _skill_1_cd: float = 0.0
 var _skill_2_cd: float = 0.0
+var _grim_1_cd: float = 0.0
+var _grim_2_cd: float = 0.0
+var _grim_3_cd: float = 0.0
 
 # Hitstop & camera shake
 var _hitstop_timer: float = 0.0
@@ -126,6 +138,24 @@ func _on_offhand_changed(_off_id: String) -> void:
 	var gm: Node = _gm()
 	if gm != null and hero_rig != null:
 		hero_rig.equip_weapons(str(gm.get("equipped_weapon_id")), str(gm.get("equipped_offhand_id")))
+	_emit_grimoire_state()
+
+
+func _has_active_book() -> bool:
+	return hero_rig != null and hero_rig.has_book_equipped()
+
+
+func _get_spell_power_mult() -> float:
+	if not _has_active_book():
+		return 1.0
+	var gm: Node = _gm()
+	if gm != null and gm.has_method("get_spell_power_mult"):
+		return float(gm.call("get_spell_power_mult"))
+	return 1.15
+
+
+func _emit_grimoire_state() -> void:
+	grimoire_state_updated.emit(_grim_1_cd, _grim_2_cd, _grim_3_cd, _haste_timer > 0.0, _has_active_book())
 
 
 func set_paused(paused: bool) -> void:
@@ -176,6 +206,7 @@ func restore_saved_orientation(cam_yaw: float, face_yaw: float, torch_on: bool, 
 
 func toggle_torch() -> void:
 	var on: bool = hero_rig.toggle_torch()
+	_emit_grimoire_state()
 	var am: Node = _am()
 	if am != null:
 		am.call("play_sfx", "fire_cast" if on else "dodge", -8.0)
@@ -307,6 +338,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key: InputEventKey = event as InputEventKey
 		if key.pressed and not key.echo:
+			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				if key.keycode == KEY_1:
+					_try_grimoire_spell_1()
+					return
+				elif key.keycode == KEY_2:
+					_try_grimoire_spell_2()
+					return
+				elif key.keycode == KEY_3:
+					_try_grimoire_spell_3()
+					return
 			if key.keycode == KEY_L:
 				toggle_torch()
 			elif key.keycode == KEY_C:
@@ -319,6 +360,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif key.keycode == KEY_X:
 				var next_sheath: bool = not hero_rig.is_weapons_sheathed()
 				hero_rig.set_weapons_sheathed(next_sheath)
+				_emit_grimoire_state()
 				var am: Node = _am()
 				if am != null:
 					am.call("play_sfx", "dodge", -9.0)
@@ -356,12 +398,25 @@ func _physics_process(delta: float) -> void:
 
 	# Tick combat & skill cooldowns
 	var cd_dirty: bool = false
+	var grim_dirty: bool = false
 	if _skill_1_cd > 0.0:
 		_skill_1_cd = maxf(0.0, _skill_1_cd - delta)
 		cd_dirty = true
 	if _skill_2_cd > 0.0:
 		_skill_2_cd = maxf(0.0, _skill_2_cd - delta)
 		cd_dirty = true
+	if _grim_1_cd > 0.0:
+		_grim_1_cd = maxf(0.0, _grim_1_cd - delta)
+		grim_dirty = true
+	if _grim_2_cd > 0.0:
+		_grim_2_cd = maxf(0.0, _grim_2_cd - delta)
+		grim_dirty = true
+	if _grim_3_cd > 0.0:
+		_grim_3_cd = maxf(0.0, _grim_3_cd - delta)
+		grim_dirty = true
+	if _haste_timer > 0.0:
+		_haste_timer = maxf(0.0, _haste_timer - delta)
+		grim_dirty = true
 	if _electric_shield_timer > 0.0:
 		_electric_shield_timer = maxf(0.0, _electric_shield_timer - delta)
 	if _attack_lock_timer > 0.0:
@@ -372,6 +427,8 @@ func _physics_process(delta: float) -> void:
 			_combo_step = 0
 	if _parry_window_timer > 0.0:
 		_parry_window_timer = maxf(0.0, _parry_window_timer - delta)
+	if grim_dirty:
+		_emit_grimoire_state()
 
 	# Trigger pending attack hit frames cleanly mid-swing (supports single & multi-hit spin finishers!)
 	if _pending_hit_timer >= 0.0:
@@ -404,6 +461,12 @@ func _physics_process(delta: float) -> void:
 			_try_skill_1()
 		elif next_act == "skill_2":
 			_try_skill_2()
+		elif next_act == "grim_1":
+			_try_grimoire_spell_1()
+		elif next_act == "grim_2":
+			_try_grimoire_spell_2()
+		elif next_act == "grim_3":
+			_try_grimoire_spell_3()
 
 	# Block / Parry stance [V]
 	var want_block: bool = Input.is_action_pressed("block_parry") and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
@@ -476,7 +539,8 @@ func _physics_process(delta: float) -> void:
 				is_sprinting = false
 				_set_stamina_exhausted(true)
 
-		var target_speed: float = block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed))
+		var haste_move: float = 1.35 if _haste_timer > 0.0 else 1.0
+		var target_speed: float = (block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if _walk_slow_mode else jog_speed))) * haste_move
 		if moving:
 			velocity.x = move_toward(velocity.x, move_dir.x * target_speed, 34.0 * delta)
 			velocity.z = move_toward(velocity.z, move_dir.z * target_speed, 34.0 * delta)
@@ -549,14 +613,16 @@ func _physics_process(delta: float) -> void:
 		var mn: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
 		if not is_sprinting and not _is_dodging and _attack_lock_timer <= 0.0 and _stamina_regen_delay <= 0.0 and st < max_st:
-			var regen_rate: float = 48.0 if _stamina_exhausted else 65.0
+			var regen_rate: float = (48.0 if _stamina_exhausted else 65.0) * (2.0 if _haste_timer > 0.0 else 1.0)
 			var next_st: float = minf(max_st, st + regen_rate * delta)
 			gm.set("stamina", next_st)
 			changed = true
 			if _stamina_exhausted and next_st >= max_st * 0.28:
 				_set_stamina_exhausted(false)
 		if mn < max_mn:
-			gm.set("mana", minf(max_mn, mn + 24.0 * delta))
+			# Holding an off-hand Spellbook / Grimoire boosts passive Mana Regeneration by +50%!
+			var mana_regen: float = 36.0 if _has_active_book() else 24.0
+			gm.set("mana", minf(max_mn, mn + mana_regen * delta))
 			changed = true
 		if changed:
 			gm.emit_signal("stats_changed")
@@ -609,25 +675,63 @@ func _try_light_attack() -> void:
 		}
 		return
 
-	if style == "staff" or style == "wand" or arch == "magic":
-		var is_wand: bool = style == "wand"
-		var mana_cost: float = 5.0 if is_wand else 7.0
+	if arch == "magic" or style.begins_with("staff") or style.begins_with("wand"):
+		var sp_mult: float = _get_spell_power_mult()
+		var haste_spd: float = 1.20 if _haste_timer > 0.0 else 1.0
+		var mana_cost: float = 4.0 if style == "wand_ember" else (7.0 if style == "staff_star" else 5.0)
 		var mana_now: float = float(gm.get("mana"))
-		var dmg_mult: float = 1.0 if mana_now >= mana_cost else 0.55
+		var dmg_mult: float = (1.0 if mana_now >= mana_cost else 0.55) * sp_mult
 		if mana_now >= mana_cost:
 			gm.set("mana", maxf(0.0, mana_now - mana_cost))
 			gm.emit_signal("stats_changed")
-		hero_rig.play_action("Spell_Light", 0.07, 1.38 if is_wand else 1.22)
-		_attack_lock_timer = 0.34 if is_wand else 0.42
 		_attack_lunge_vel = Vector3.ZERO
-		if am != null:
-			am.call("play_sfx", "spell_cast", -6.0)
-		_pending_hit_timer = 0.11 if is_wand else 0.13
-		_pending_attack = {
-			"mode": "projectile",
-			"proj_kind": "arcane_bolt",
-			"damage": int(gm.call("get_attack_damage", dmg_mult)),
-		}
+
+		if style == "staff_nature":
+			# Elderwood Staff LMB: Emerald Briar Thorn Bolt!
+			hero_rig.play_action("Spell_Light", 0.07, 1.24 * haste_spd)
+			_attack_lock_timer = 0.38 / haste_spd
+			if am != null:
+				am.call("play_sfx", "spell_cast", -6.0)
+			_pending_hit_timer = 0.12 / haste_spd
+			_pending_attack = {
+				"mode": "projectile",
+				"proj_kind": "nature_bolt",
+				"damage": int(gm.call("get_attack_damage", dmg_mult * 1.05)),
+			}
+		elif style == "staff_star":
+			# Starlight Staff LMB: Twin Cosmic Starlight Lances!
+			hero_rig.play_action("Spell_Light", 0.07, 1.20 * haste_spd)
+			_attack_lock_timer = 0.40 / haste_spd
+			if am != null:
+				am.call("play_sfx", "electric_cast", -7.5)
+			_pending_hit_timer = 0.12 / haste_spd
+			_pending_attack = {
+				"mode": "star_twin",
+				"damage": int(gm.call("get_attack_damage", dmg_mult * 0.68)),
+			}
+		elif style == "wand_ember":
+			# Ember Wand LMB: Rapid-Fire Blazing Ember Darts!
+			hero_rig.play_action("Spell_Light", 0.06, 1.48 * haste_spd)
+			_attack_lock_timer = 0.26 / haste_spd
+			if am != null:
+				am.call("play_sfx", "fire_cast", -7.0)
+			_pending_hit_timer = 0.09 / haste_spd
+			_pending_attack = {
+				"mode": "projectile",
+				"proj_kind": "ember_bolt",
+				"damage": int(gm.call("get_attack_damage", dmg_mult * 0.92)),
+			}
+		else:
+			hero_rig.play_action("Spell_Light", 0.07, 1.24 * haste_spd)
+			_attack_lock_timer = 0.38 / haste_spd
+			if am != null:
+				am.call("play_sfx", "spell_cast", -6.0)
+			_pending_hit_timer = 0.12 / haste_spd
+			_pending_attack = {
+				"mode": "projectile",
+				"proj_kind": "arcane_bolt",
+				"damage": int(gm.call("get_attack_damage", dmg_mult)),
+			}
 		return
 
 	# Melee / Katana / Greatsword / Dagger / Fist / Claw / Axe / Hammer / Spear / Halberd combos!
@@ -829,26 +933,66 @@ func _try_heavy_attack() -> void:
 		}
 		return
 
-	if style == "staff" or style == "wand" or arch == "magic":
+	if arch == "magic" or style.begins_with("staff") or style.begins_with("wand"):
+		var sp_mult: float = _get_spell_power_mult()
+		var haste_spd: float = 1.20 if _haste_timer > 0.0 else 1.0
+		var req_mp: float = 22.0 if style == "staff_star" else (15.0 if style == "wand_ember" else 16.0)
 		var mana_now: float = float(gm.get("mana"))
-		if mana_now < 16.0:
-			gm.call("notify", "Not enough Mana (16 MP needed)!")
+		if mana_now < req_mp:
+			gm.call("notify", "Not enough Mana (%d MP needed)!" % int(req_mp))
 			if am != null:
 				am.call("play_ui", "error", -6.0)
 			return
-		gm.set("mana", maxf(0.0, mana_now - 16.0))
+		gm.set("mana", maxf(0.0, mana_now - req_mp))
 		gm.emit_signal("stats_changed")
-		hero_rig.play_action("Spell_Heavy", 0.09, 1.24)
-		_attack_lock_timer = 0.56
 		_attack_lunge_vel = Vector3.ZERO
-		if am != null:
-			am.call("play_sfx", "spell_cast", -3.0)
-		_pending_hit_timer = 0.24
-		_pending_attack = {
-			"mode": "projectile",
-			"proj_kind": "arcane_heavy",
-			"damage": int(gm.call("get_attack_damage", 1.85)),
-		}
+
+		if style == "staff_nature":
+			# Elderwood Staff RMB: Wildwood Briar Eruption (AoE Nature Tendrils + Lifedrain Heal!)
+			hero_rig.play_action("Spell_Channel", 0.08, 1.20 * haste_spd)
+			_attack_lock_timer = 0.54 / haste_spd
+			if am != null:
+				am.call("play_sfx", "spell_cast", -3.0)
+				am.call("play_sfx", "buff_aura", -7.0)
+			_pending_hit_timer = 0.22 / haste_spd
+			_pending_attack = {
+				"mode": "briar_eruption",
+				"damage": int(gm.call("get_attack_damage", 1.85 * sp_mult)),
+			}
+		elif style == "staff_star":
+			# Starlight Staff RMB: Celestial Starfall (3 Sky-to-Ground Cosmic Meteors!)
+			hero_rig.play_action("Spell_Channel", 0.08, 1.15 * haste_spd)
+			_attack_lock_timer = 0.62 / haste_spd
+			if am != null:
+				am.call("play_sfx", "electric_cast", -2.5)
+				am.call("play_sfx", "buff_aura", -6.5)
+			_pending_hit_timer = 0.24 / haste_spd
+			_pending_attack = {
+				"mode": "starfall",
+				"damage": int(gm.call("get_attack_damage", 1.15 * sp_mult)),
+			}
+		elif style == "wand_ember":
+			# Ember Wand RMB: 3-Spread Molten Magma Wave!
+			hero_rig.play_action("Spell_Heavy", 0.08, 1.32 * haste_spd)
+			_attack_lock_timer = 0.50 / haste_spd
+			if am != null:
+				am.call("play_sfx", "fire_cast", -2.5)
+			_pending_hit_timer = 0.22 / haste_spd
+			_pending_attack = {
+				"mode": "magma_wave",
+				"damage": int(gm.call("get_attack_damage", 1.10 * sp_mult)),
+			}
+		else:
+			hero_rig.play_action("Spell_Heavy", 0.09, 1.24 * haste_spd)
+			_attack_lock_timer = 0.56 / haste_spd
+			if am != null:
+				am.call("play_sfx", "spell_cast", -3.0)
+			_pending_hit_timer = 0.24 / haste_spd
+			_pending_attack = {
+				"mode": "projectile",
+				"proj_kind": "arcane_heavy",
+				"damage": int(gm.call("get_attack_damage", 1.85 * sp_mult)),
+			}
 		return
 
 	if not _spend_stamina(18.0):
@@ -957,7 +1101,7 @@ func _try_skill_1() -> void:
 	_pending_attack = {
 		"mode": "projectile",
 		"proj_kind": "fireball",
-		"damage": int(gm.call("get_attack_damage", 2.35)),
+		"damage": int(gm.call("get_attack_damage", 2.35 * _get_spell_power_mult())),
 	}
 
 
@@ -1007,7 +1151,162 @@ func _try_skill_2() -> void:
 	_pending_hit_timer = 0.24
 	_pending_attack = {
 		"mode": "lightning",
-		"damage": int(gm.call("get_attack_damage", 2.55)),
+		"damage": int(gm.call("get_attack_damage", 2.55 * _get_spell_power_mult())),
+	}
+
+
+# ==============================================================================
+# GRIMOIRE OFF-HAND BONUS SPELLS ([1] Mend, [2] Windstep Haste, [3] Void Vortex)
+# ==============================================================================
+
+func _ensure_book_for_spell() -> bool:
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if gm == null:
+		return false
+	if not bool(gm.call("has_book_equipped")):
+		gm.call("notify", "Equip a Spellbook off-hand [C] to cast Grimoire Spells!")
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return false
+	if hero_rig.is_weapons_sheathed():
+		hero_rig.set_weapons_sheathed(false)
+	if hero_rig.is_torch_enabled():
+		hero_rig.toggle_torch()
+		torch_state_changed.emit(false)
+	_emit_grimoire_state()
+	return hero_rig.has_book_equipped()
+
+
+func _try_grimoire_spell_1() -> void:
+	# [1] Arcane Mend — Restores +40% Max HP with golden sanctuary runes!
+	if not _ensure_book_for_spell():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "grim_1"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _grim_1_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	var cur_hp: float = float(gm.get("hp"))
+	var max_h: float = float(gm.get("max_hp"))
+	if cur_hp >= max_h - 0.5:
+		gm.call("notify", "Health is already full!")
+		return
+	var mana_now: float = float(gm.get("mana"))
+	if mana_now < GRIM_1_MANA:
+		gm.call("notify", "Not enough Mana for Arcane Mend (%d MP)!" % int(GRIM_1_MANA))
+		if am != null:
+			am.call("play_ui", "error", -6.0)
+		return
+
+	gm.set("mana", maxf(0.0, mana_now - GRIM_1_MANA))
+	var heal_amt: float = round(max_h * 0.40 * _get_spell_power_mult())
+	var next_hp: float = minf(max_h, cur_hp + heal_amt)
+	var gained: int = int(round(next_hp - cur_hp))
+	gm.set("hp", next_hp)
+	gm.emit_signal("stats_changed")
+
+	_grim_1_cd = GRIM_1_CD
+	_emit_grimoire_state()
+	hero_rig.play_action("Spell_Channel", 0.08, 1.25)
+	_attack_lock_timer = 0.44
+	_attack_lunge_vel = Vector3.ZERO
+	if am != null:
+		am.call("play_sfx", "heal", -2.0)
+		am.call("play_sfx", "buff_aura", -5.5)
+	BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.35)
+	BillboardVFX.spawn(get_parent(), "spell_mend", global_position + Vector3(0.0, 1.15, 0.0), 1.3)
+	DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "+%d HP" % gained, "heal")
+	gm.call("notify", "Arcane Mend restored +%d HP!" % gained)
+
+
+func _try_grimoire_spell_2() -> void:
+	# [2] Windstep Haste — 7s of +35% Move Speed, +20% Cast Speed, and 2x Stamina Regen!
+	if not _ensure_book_for_spell():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "grim_2"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _grim_2_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	var mana_now: float = float(gm.get("mana"))
+	if mana_now < GRIM_2_MANA:
+		gm.call("notify", "Not enough Mana for Windstep Haste (%d MP)!" % int(GRIM_2_MANA))
+		if am != null:
+			am.call("play_ui", "error", -6.0)
+		return
+
+	gm.set("mana", maxf(0.0, mana_now - GRIM_2_MANA))
+	gm.emit_signal("stats_changed")
+	_grim_2_cd = GRIM_2_CD
+	_haste_timer = 7.0
+	_emit_grimoire_state()
+
+	hero_rig.play_action("Spell_Channel", 0.07, 1.35)
+	_attack_lock_timer = 0.36
+	_attack_lunge_vel = Vector3.ZERO
+	if am != null:
+		am.call("play_sfx", "buff_aura", -2.5)
+		am.call("play_sfx", "jump", -6.0)
+	var aura: BillboardVFX = BillboardVFX.spawn(self, "haste_aura", global_position + Vector3(0.0, 1.05, 0.0), 1.05, 7.0)
+	if aura != null:
+		aura.position = Vector3(0.0, 1.05, 0.0)
+	DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.05, 0.0), "HASTE!", "nature")
+	gm.call("notify", "Windstep Haste active (7s): +35% Speed & 2x Stamina Regen!")
+
+
+func _try_grimoire_spell_3() -> void:
+	# [3] Void Singularity — Massive 5.5m Arcane Vortex blast + Mana Siphon!
+	if not _ensure_book_for_spell():
+		return
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "grim_3"
+			_buffered_timer = 0.28
+		return
+	var gm: Node = _gm()
+	var am: Node = _am()
+	if _grim_3_cd > 0.0:
+		if am != null:
+			am.call("play_ui", "error", -8.0)
+		return
+	var mana_now: float = float(gm.get("mana"))
+	if mana_now < GRIM_3_MANA:
+		gm.call("notify", "Not enough Mana for Void Singularity (%d MP)!" % int(GRIM_3_MANA))
+		if am != null:
+			am.call("play_ui", "error", -6.0)
+		return
+
+	gm.set("mana", maxf(0.0, mana_now - GRIM_3_MANA))
+	gm.emit_signal("stats_changed")
+	_grim_3_cd = GRIM_3_CD
+	_emit_grimoire_state()
+
+	_attack_target_yaw = _yaw
+	hero_rig.play_action("Spell_Channel", 0.08, 1.12)
+	_attack_lock_timer = 0.56
+	_attack_lunge_vel = Vector3.ZERO
+	_pending_hit_2_timer = -1.0
+	_pending_attack_2 = {}
+	if am != null:
+		am.call("play_sfx", "spell_cast", -2.0)
+		am.call("play_sfx", "buff_aura", -5.0)
+	_pending_hit_timer = 0.26
+	_pending_attack = {
+		"mode": "void_vortex",
+		"damage": int(gm.call("get_attack_damage", 2.85 * _get_spell_power_mult())),
 	}
 
 
@@ -1091,6 +1390,86 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		origin += _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
 		var dir: Vector3 = _get_3d_aim_direction(origin)
 		CombatProjectile.launch(world_node, pkind, origin, dir, dmg, self)
+		return
+
+	if mode == "star_twin":
+		var origin: Vector3 = hero_rig.get_right_hand_world_pos() + _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.14, 0.0)
+		var base_dir: Vector3 = _get_3d_aim_direction(origin)
+		for ang_deg in [-2.4, 2.4]:
+			var sdir: Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
+			CombatProjectile.launch(world_node, "star_bolt", origin, sdir, dmg, self)
+		add_camera_shake(0.05)
+		return
+
+	if mode == "magma_wave":
+		var origin: Vector3 = hero_rig.get_right_hand_world_pos() + _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.14, 0.0)
+		var base_dir: Vector3 = _get_3d_aim_direction(origin)
+		base_dir = (base_dir + Vector3(0.0, 0.14, 0.0)).normalized()
+		for ang_deg in [-11.0, 0.0, 11.0]:
+			var sdir: Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
+			CombatProjectile.launch(world_node, "magma_orb", origin, sdir, dmg, self)
+		add_camera_shake(0.12)
+		return
+
+	if mode == "briar_eruption":
+		var target_pos: Vector3 = _find_spell_target_pos(16.0, 8.0)
+		BillboardVFX.spawn(world_node, "nature_tentacles", target_pos + Vector3(0.0, 0.85, 0.0), 1.45)
+		BillboardVFX.spawn(world_node, "nature_burst", target_pos + Vector3(0.0, 0.55, 0.0), 1.55)
+		var am_n: Node = _am()
+		if am_n != null:
+			am_n.call("play_ground_slam", "fist")
+			am_n.call("play_sfx", "heal", -6.0)
+		add_camera_shake(0.16)
+		_damage_targets_in_sphere(target_pos + Vector3(0.0, 0.9, 0.0), 4.4, dmg, "nature", true, -1.0)
+		# Wildwood Lifedrain restores +14 HP to the caster!
+		var gm_n: Node = _gm()
+		if gm_n != null:
+			var cur_hp: float = float(gm_n.get("hp"))
+			var max_h: float = float(gm_n.get("max_hp"))
+			if cur_hp < max_h - 0.5:
+				var healed: float = minf(14.0, max_h - cur_hp)
+				gm_n.set("hp", cur_hp + healed)
+				gm_n.emit_signal("stats_changed")
+				BillboardVFX.spawn(world_node, "heal_aura", global_position + Vector3(0.0, 1.0, 0.0), 0.9)
+				DamageNumber.spawn(world_node, global_position + Vector3(0.0, 2.0, 0.0), "+%d HP" % int(round(healed)), "heal")
+		return
+
+	if mode == "starfall":
+		var target_pos: Vector3 = _find_spell_target_pos(18.0, 9.0)
+		BillboardVFX.spawn(world_node, "star_constellation", target_pos + Vector3(0.0, 2.2, 0.0), 1.4)
+		var offsets: Array[Vector3] = [
+			Vector3(-1.5, 0.0, -0.8),
+			Vector3(0.0, 0.0, 0.2),
+			Vector3(1.5, 0.0, -0.6),
+		]
+		for k in offsets.size():
+			var land_pt: Vector3 = target_pos + offsets[k]
+			var sky_pt: Vector3 = land_pt + Vector3(float(k - 1) * 1.4, 11.5 + float(k) * 2.2, -2.5)
+			var fall_dir: Vector3 = (land_pt - sky_pt).normalized()
+			CombatProjectile.launch(world_node, "star_meteor", sky_pt, fall_dir, dmg, self)
+		add_camera_shake(0.15)
+		return
+
+	if mode == "void_vortex":
+		var target_pos: Vector3 = _find_spell_target_pos(16.0, 8.0)
+		BillboardVFX.spawn(world_node, "void_absorb", target_pos + Vector3(0.0, 1.0, 0.0), 1.65)
+		BillboardVFX.spawn(world_node, "arcane_burst", target_pos + Vector3(0.0, 0.9, 0.0), 1.75)
+		BillboardVFX.spawn(world_node, "anima_surge", target_pos + Vector3(0.0, 1.2, 0.0), 1.35)
+		var am_v: Node = _am()
+		if am_v != null:
+			am_v.call("play_sfx", "spell_cast", -1.5)
+			am_v.call("play_ground_slam", "hammer")
+		add_camera_shake(0.24)
+		var v_hits: int = _damage_targets_in_sphere(target_pos + Vector3(0.0, 0.9, 0.0), 5.5, dmg, "arcane", true, -1.0)
+		# Siphon Mana back into the Grimoire (+25 MP if enemies struck, +10 MP ambient resonance)!
+		var gm_v: Node = _gm()
+		if gm_v != null:
+			var gain_mp: float = 25.0 if v_hits > 0 else 10.0
+			var cur_mn: float = float(gm_v.get("mana"))
+			var max_mn: float = float(gm_v.get("max_mana"))
+			gm_v.set("mana", minf(max_mn, cur_mn + gain_mp))
+			gm_v.emit_signal("stats_changed")
+			DamageNumber.spawn(world_node, global_position + Vector3(0.0, 2.05, 0.0), "+%d MP" % int(gain_mp), "mana")
 		return
 
 	if mode == "volley":
@@ -1185,18 +1564,33 @@ func _damage_targets_in_sphere(
 			push = (tp - global_position).normalized()
 			hit_vfx_pos = tp + Vector3(0.0, 1.15, 0.0)
 		tgt.call("take_damage", damage, push, dmg_kind, is_heavy)
-		if dmg_kind != "lightning":
+		if dmg_kind == "normal" or dmg_kind == "crit":
 			BillboardVFX.spawn(get_parent(), "heavy_hit" if is_heavy else "slash_hit", hit_vfx_pos, 1.15 if is_heavy else 0.9)
 	return damaged.size()
 
 
 func _find_lightning_target_pos() -> Vector3:
-	# Lock onto nearest enemy/dummy in front within 16m, or fall back to 7m ahead along camera aim!
+	return _find_spell_target_pos(16.0, 7.0)
+
+
+func _find_spell_target_pos(max_lock_dist: float = 16.0, fallback_dist: float = 8.0) -> Vector3:
+	# Lock onto nearest enemy/dummy in front within max_lock_dist, or raycast ground along camera aim!
 	var fwd: Vector3 = _get_flat_aim_forward()
-	var best_pos: Vector3 = global_position + fwd * 7.0
+	var best_pos: Vector3 = global_position + fwd * fallback_dist
+	if camera != null:
+		var cam_pos: Vector3 = camera.global_position
+		var cam_fwd: Vector3 = -camera.global_transform.basis.z
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(cam_pos + cam_fwd * 2.5, cam_pos + cam_fwd * max_lock_dist)
+		q.collision_mask = 1 | 4
+		q.exclude = [get_rid()]
+		var hit: Dictionary = space.intersect_ray(q)
+		if not hit.is_empty():
+			best_pos = hit.get("position", best_pos) as Vector3
 	if terrain_ref != null:
-		best_pos.y = terrain_ref.get_height(best_pos.x, best_pos.z)
-	var best_dist: float = 16.0
+		best_pos.y = maxf(best_pos.y, terrain_ref.get_height(best_pos.x, best_pos.z))
+
+	var best_dist: float = max_lock_dist
 	for n in get_tree().get_nodes_in_group("damageable"):
 		if n is Node3D and is_instance_valid(n):
 			var np: Vector3 = (n as Node3D).global_position

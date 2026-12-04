@@ -42,6 +42,12 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var slot_s2_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotSkill2/Box/Name
 @onready var slot_pot: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotPotion
 @onready var slot_pot_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotPotion/Box/Name
+@onready var slot_g1: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotGrim1
+@onready var slot_g1_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotGrim1/Box/Name
+@onready var slot_g2: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotGrim2
+@onready var slot_g2_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotGrim2/Box/Name
+@onready var slot_g3: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotGrim3
+@onready var slot_g3_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotGrim3/Box/Name
 @onready var controls_panel: PanelContainer = $Root/Margin/ControlsHint
 @onready var crosshair_dot: ColorRect = $Root/CrosshairDot
 @onready var interact_panel: PanelContainer = $Root/InteractPrompt
@@ -139,6 +145,13 @@ func _ready() -> void:
 	for s_panel in [slot_lmb, slot_rmb, slot_block, slot_s1, slot_s2, slot_pot]:
 		(s_panel as PanelContainer).add_theme_stylebox_override("panel", slot_style)
 
+	# Distinct amethyst-gold arcane frame for the 3 Grimoire Off-Hand Spell slots!
+	var grim_style: StyleBoxFlat = slot_style.duplicate() as StyleBoxFlat
+	grim_style.bg_color = Color(0.11, 0.07, 0.18, 0.92)
+	grim_style.border_color = Color(0.74, 0.50, 0.98, 0.95)
+	for g_panel in [slot_g1, slot_g2, slot_g3]:
+		(g_panel as PanelContainer).add_theme_stylebox_override("panel", grim_style)
+
 	# Pixel UI Pack 3 icons & 9-sliced beveled fantasy status bars!
 	star_icon.texture = UIThemeFactory.make_pixel_star()
 	heart_icon.texture = UIThemeFactory.make_pixel_heart()
@@ -228,7 +241,9 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_player.torch_state_changed.connect(_on_torch_changed)
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
 		_player.combat_state_updated.connect(_on_combat_state_updated)
+		_player.grimoire_state_updated.connect(_on_grimoire_state_updated)
 		_on_torch_changed(_player.is_torch_enabled())
+		_on_grimoire_state_updated(0.0, 0.0, 0.0, false, GameManager.has_book_equipped())
 
 	# Wire baked terrain relief texture & world landmarks into BOTH Minimap & Full Map!
 	if _world != null and _world.has_method("get_map_texture"):
@@ -577,6 +592,18 @@ func _refresh_combat_loadout(w: Dictionary) -> void:
 			slot_lmb_lbl.text = "Shot"
 			slot_rmb_lbl.text = "Volley"
 			crosshair_dot.color = Color(1.0, 0.94, 0.52, 0.95)
+		"staff_nature":
+			slot_lmb_lbl.text = "Briar"
+			slot_rmb_lbl.text = "Bramble"
+			crosshair_dot.color = Color(0.46, 0.98, 0.54, 0.95)
+		"staff_star":
+			slot_lmb_lbl.text = "Starbolt"
+			slot_rmb_lbl.text = "Starfall"
+			crosshair_dot.color = Color(0.68, 0.95, 1.0, 0.98)
+		"wand_ember":
+			slot_lmb_lbl.text = "Ember"
+			slot_rmb_lbl.text = "Magma"
+			crosshair_dot.color = Color(1.0, 0.58, 0.20, 0.98)
 		"staff", "wand":
 			slot_lmb_lbl.text = "Bolt"
 			slot_rmb_lbl.text = "Nova"
@@ -626,13 +653,26 @@ func _refresh_combat_loadout(w: Dictionary) -> void:
 
 
 func _on_offhand_changed(off_id: String) -> void:
+	var has_book: bool = false
 	if off_id.is_empty() or not GameManager.SHIELD_CATALOG.has(off_id):
 		offhand_lbl.text = "Off-Hand: None [C]"
+		offhand_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.94, 0.95))
 		slot_block_lbl.text = "Guard"
 	else:
 		var sdata: Dictionary = GameManager.SHIELD_CATALOG[off_id] as Dictionary
-		offhand_lbl.text = "%s [C]" % str(sdata.get("name", "Shield"))
-		slot_block_lbl.text = "Shield" if str(sdata.get("kind", "shield")) == "shield" else "Guard"
+		var kind: String = str(sdata.get("kind", "shield"))
+		has_book = (kind == "book")
+		if has_book:
+			offhand_lbl.text = "%s [1-3]" % str(sdata.get("name", "Grimoire"))
+			offhand_lbl.add_theme_color_override("font_color", Color(0.86, 0.68, 1.0, 1.0))
+			slot_block_lbl.text = "Guard"
+		else:
+			offhand_lbl.text = "%s [C]" % str(sdata.get("name", "Shield"))
+			offhand_lbl.add_theme_color_override("font_color", Color(0.76, 0.86, 0.94, 0.95))
+			slot_block_lbl.text = "Shield" if kind == "shield" else "Guard"
+	slot_g1.visible = has_book
+	slot_g2.visible = has_book
+	slot_g3.visible = has_book
 
 
 func _on_gold_changed(new_gold: int) -> void:
@@ -670,3 +710,31 @@ func _on_combat_state_updated(s1_cd: float, _s1_max: float, s2_cd: float, _s2_ma
 		slot_s2.modulate = Color.WHITE
 
 	slot_block.modulate = Color(1.18, 1.12, 0.85, 1.0) if is_blocking else Color.WHITE
+
+
+func _on_grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_active: bool, has_book: bool) -> void:
+	var show_tome: bool = has_book or GameManager.has_book_equipped()
+	slot_g1.visible = show_tome
+	slot_g2.visible = show_tome
+	slot_g3.visible = show_tome
+
+	if g1_cd > 0.05:
+		slot_g1_lbl.text = "%.1fs" % g1_cd
+		slot_g1.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_g1_lbl.text = "Mend"
+		slot_g1.modulate = Color.WHITE
+
+	if g2_cd > 0.05:
+		slot_g2_lbl.text = "%.1fs" % g2_cd
+		slot_g2.modulate = Color(0.68, 1.12, 0.88, 1.0) if haste_active else Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_g2_lbl.text = "Haste"
+		slot_g2.modulate = Color(0.75, 1.18, 0.96, 1.0) if haste_active else Color.WHITE
+
+	if g3_cd > 0.05:
+		slot_g3_lbl.text = "%.1fs" % g3_cd
+		slot_g3.modulate = Color(0.58, 0.56, 0.60, 0.78)
+	else:
+		slot_g3_lbl.text = "Vortex"
+		slot_g3.modulate = Color.WHITE

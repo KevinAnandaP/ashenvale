@@ -419,6 +419,18 @@ func has_shield_equipped() -> bool:
 	return str(sdata.get("kind", "shield")) == "shield"
 
 
+## Returns true when the character is actively holding an off-hand Spellbook / Grimoire.
+func has_book_equipped() -> bool:
+	if _weapons_sheathed or _torch_enabled or _current_offhand_id.is_empty():
+		return false
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var shield_catalog: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary if gm != null else {}
+	if not shield_catalog.has(_current_offhand_id):
+		return false
+	var sdata: Dictionary = shield_catalog[_current_offhand_id] as Dictionary
+	return str(sdata.get("kind", "")) == "book"
+
+
 ## Toggles a dedicated, stylized Hand-Held Explorer's Torch in the left hand
 ## (carved wooden shaft, leather grip, iron brazier cup, animated layered flame, embers & warm light).
 func toggle_torch() -> bool:
@@ -693,7 +705,7 @@ func _resolve_clip(state_name: String) -> String:
 	elif state_name == "Attack_A":
 		if style == "bow":
 			effective_state = "Bow_Shoot"
-		elif style == "staff" or style == "wand":
+		elif arch == "magic" or style.begins_with("staff") or style.begins_with("wand"):
 			effective_state = "Spell_Light"
 		elif style == "fist" or style == "claw":
 			effective_state = "Fist_A"
@@ -710,7 +722,7 @@ func _resolve_clip(state_name: String) -> String:
 	elif state_name == "Attack_Heavy":
 		if style == "bow":
 			effective_state = "Bow_Heavy"
-		elif style == "staff" or style == "wand":
+		elif arch == "magic" or style.begins_with("staff") or style.begins_with("wand"):
 			effective_state = "Spell_Heavy"
 		elif style == "claw":
 			effective_state = "Claw_Rip"

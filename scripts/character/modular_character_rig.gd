@@ -1,5 +1,7 @@
 class_name ModularCharacterRig
 extends Node3D
+
+signal footstep_planted(is_left: bool, intensity: float)
 ## Unified 65-bone Quaternius Character Rig supporting:
 ## - Male / Female base head, eyes, eyebrows, and hands (bone-weight filtered so outfits NEVER clip)
 ## - Light / Dark skin textures
@@ -48,6 +50,9 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Block_Shield": ["ual/Idle_Shield", "ual/Idle_Shield_Loop", "ual/Shield_OneShot", "ual/Sword_Block"],
 	"Block_Sword": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
 	"Block": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
+	"Block_Shield_Walk": ["ual/Block_Shield_Walk", "ual/Walk_Loop", "ual/Idle_Shield_Loop"],
+	"Block_Sword_Walk": ["ual/Block_Sword_Walk", "ual/Walk_Loop", "ual/Sword_Block"],
+	"Block_Walk": ["ual/Block_Shield_Walk", "ual/Block_Sword_Walk", "ual/Walk_Loop"],
 	"Jump": ["ual/Jump", "ual/Jump_Loop", "ual/Jump_Start"],
 	"Roll": ["ual/Roll"],
 	# 1H Sword & Katana seamless chain + UAL2 native recovery follow-throughs
@@ -78,7 +83,7 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Heavy_Smash": ["ual/Heavy_Overhead_Smash", "ual/Sword_Heavy_Combo"],
 	"Heavy_Heavy": ["ual/Heavy_Overhead_Smash", "ual/Sword_Heavy_Combo"],
 	"Axe_Chop": ["ual/Axe_Overhead_Chop", "ual/Heavy_Cleave_A"],
-	"Polearm_Sweep": ["ual/Polearm_Sweep", "ual/Heavy_Cleave_A"],
+	"Polearm_Sweep": ["ual/Heavy_Cleave_A", "ual/Sword_Attack"],
 	"Polearm_Thrust": ["ual/Sword_Dash", "ual/Heavy_Cleave_A"],
 	# Ranged Bows & Magic Staves/Wands
 	"Bow_Shoot": ["ual/Pistol_Shoot", "ual/OverhandThrow"],
@@ -113,7 +118,7 @@ const RECOVERY_CHAIN: Dictionary = {
 	"Fist_C": "Hook_Rec",
 }
 
-const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Jump", "NPC_Talk", "NPC_FoldArms", "NPC_Work", "NPC_Torch"]
+const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Block_Walk", "Jump", "NPC_Talk", "NPC_FoldArms", "NPC_Work", "NPC_Torch"]
 
 var _rig_container: Node3D = null
 var _skeleton: Skeleton3D = null
@@ -131,6 +136,8 @@ var _torch_flame: MeshInstance3D = null
 var _torch_enabled: bool = false
 var _weapons_sheathed: bool = false
 var _in_recovery: bool = false
+var _last_foot_clip: String = ""
+var _last_foot_phase: float = -1.0
 
 var _current_profile: Dictionary = {}
 var _current_weapon_id: String = ""
@@ -575,6 +582,46 @@ func _process(_delta: float) -> void:
 		if _torch_flame != null:
 			_torch_flame.scale = Vector3(1.0 + flick * 0.22, 1.0 + flick * 0.45, 1.0 + flick * 0.22)
 
+	# Animation-phase locked footstep detection: fires on the exact frame each boot hits the ground!
+	if _anim_player != null and _anim_player.is_playing():
+		if _current_state == "Walk" or _current_state == "Block_Walk" or _current_state == "Jog" or _current_state == "Sprint":
+			var cur_clip: String = String(_anim_player.current_animation)
+			var dur: float = _anim_player.current_animation_length
+			if dur > 0.05:
+				var phase: float = fposmod(_anim_player.current_animation_position / dur, 1.0)
+				if cur_clip != _last_foot_clip or _last_foot_phase < 0.0:
+					_last_foot_clip = cur_clip
+					_last_foot_phase = phase
+				else:
+					var left_p: float = 0.01
+					var right_p: float = 0.51
+					var intensity: float = 0.48
+					if _current_state == "Jog":
+						left_p = 0.03
+						right_p = 0.54
+						intensity = 0.78
+					elif _current_state == "Sprint":
+						left_p = 0.02
+						right_p = 0.56
+						intensity = 1.0
+					if _phase_crossed(_last_foot_phase, phase, left_p):
+						footstep_planted.emit(true, intensity)
+					if _phase_crossed(_last_foot_phase, phase, right_p):
+						footstep_planted.emit(false, intensity)
+					_last_foot_phase = phase
+		else:
+			_last_foot_clip = ""
+			_last_foot_phase = -1.0
+	else:
+		_last_foot_clip = ""
+		_last_foot_phase = -1.0
+
+
+func _phase_crossed(prev_p: float, cur_p: float, target: float) -> bool:
+	if cur_p >= prev_p:
+		return prev_p < target and cur_p >= target
+	return target > prev_p or target <= cur_p
+
 
 ## Smoothly switches between Idle, Walk, Jog, and Sprint based on 0..1 speed.
 func set_locomotion_speed(normalized_speed: float) -> void:
@@ -641,6 +688,8 @@ func _resolve_clip(state_name: String) -> String:
 			effective_state = "Idle_Sword"
 	elif state_name == "Block":
 		effective_state = "Block_Shield" if has_shield_equipped() else "Block_Sword"
+	elif state_name == "Block_Walk":
+		effective_state = "Block_Shield_Walk" if has_shield_equipped() else "Block_Sword_Walk"
 	elif state_name == "Attack_A":
 		if style == "bow":
 			effective_state = "Bow_Shoot"
@@ -686,16 +735,18 @@ func _resolve_clip(state_name: String) -> String:
 
 
 ## Smoothly crossfades to any named state (no-op if already playing that exact resolved clip).
-func travel(state_name: String, blend: float = 0.16) -> void:
+func travel(state_name: String, blend: float = 0.16, speed: float = 1.0) -> void:
 	var clip: String = _resolve_clip(state_name)
 	if clip.is_empty():
 		push_warning("ModularCharacterRig: Missing animation for state " + state_name)
 		return
 	if _current_state == state_name and _anim_player.is_playing() and _anim_player.current_animation == clip:
+		if not is_equal_approx(_anim_player.speed_scale, speed):
+			_anim_player.speed_scale = speed
 		return
 	_in_recovery = false
 	_current_state = state_name
-	_anim_player.play(clip, blend)
+	_anim_player.play(clip, blend, speed)
 
 
 ## Seamless pose-blended action trigger (combos, roll, cast, block, preview buttons).

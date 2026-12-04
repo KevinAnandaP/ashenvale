@@ -23,7 +23,7 @@ const SKILL_2_MANA := 28.0
 @export var walk_speed: float = 1.55
 @export var jog_speed: float = 5.6
 @export var sprint_speed: float = 9.2
-@export var block_speed: float = 2.2
+@export var block_speed: float = 2.0
 @export var jump_velocity: float = 6.8
 @export var dodge_speed: float = 13.5
 @export var turn_speed: float = 11.5
@@ -44,7 +44,7 @@ var _is_dodging: bool = false
 var _dodge_timer: float = 0.0
 var _dodge_dir := Vector3.FORWARD
 var _coyote_timer: float = 0.0
-var _step_timer: float = 0.0
+var _was_on_floor: bool = true
 var _walk_slow_mode: bool = false
 var _is_paused: bool = false
 var _is_map_open: bool = false
@@ -101,6 +101,8 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(52.0)
 
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if hero_rig != null and not hero_rig.footstep_planted.is_connected(_on_footstep_planted):
+		hero_rig.footstep_planted.connect(_on_footstep_planted)
 	var gm: Node = _gm()
 	if gm != null:
 		hero_rig.apply_profile(
@@ -494,25 +496,31 @@ func _physics_process(delta: float) -> void:
 			if am != null:
 				am.call("play_sfx", "jump", -9.0)
 
-		# Locomotion animation + footsteps
+		# Locomotion animation (footstep SFX fires automatically on exact boot-plant frames!)
 		if not is_on_floor():
 			hero_rig.travel("Jump", 0.12)
 		elif _is_blocking:
-			hero_rig.travel("Block", 0.10)
 			if moving:
-				_update_footsteps(delta, false, true)
+				hero_rig.travel("Block_Walk", 0.12, 1.15)
+			else:
+				hero_rig.travel("Block", 0.12)
 		elif moving:
 			var loco_val: float = 1.0 if is_sprinting else (0.35 if _walk_slow_mode else 0.65)
 			hero_rig.set_locomotion_speed(loco_val)
-			_update_footsteps(delta, is_sprinting, _walk_slow_mode and not is_sprinting)
 		else:
 			hero_rig.set_locomotion_speed(0.0)
-			_step_timer = 0.1
 
+	var pre_slide_vy: float = velocity.y
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 
 	move_and_slide()
+
+	# Crisp boot landing thud when touching down from a jump or drop
+	var now_on_floor: bool = is_on_floor()
+	if now_on_floor and not _was_on_floor and pre_slide_vy < -2.2:
+		_on_footstep_planted(true, 0.95)
+	_was_on_floor = now_on_floor
 
 	# Keep player safely inside the 1,280m mountain rim boundary + safety net if terrain height changes
 	if terrain_ref != null and terrain_ref.open_world_mode:
@@ -688,18 +696,18 @@ func _try_light_attack() -> void:
 		if step == 0:
 			anim_state = "Polearm_Thrust"; speed_scale = 1.32; lock_dur = 0.44; hit_delay = 0.14; dmg_mult = 1.12; lunge_spd = 5.4; arc_cos = 0.45; crit_chance = 0.25; blend_t = 0.08
 		elif step == 1:
-			anim_state = "Heavy_A"; speed_scale = 1.12; lock_dur = 0.52; hit_delay = 0.34; dmg_mult = 1.24; lunge_spd = 3.6; arc_cos = 0.10; crit_chance = 0.22; blend_t = 0.09
+			anim_state = "Sword_Spin"; speed_scale = 1.18; lock_dur = 0.52; hit_delay = 0.32; dmg_mult = 1.24; lunge_spd = 3.6; arc_cos = 0.10; crit_chance = 0.24; blend_t = 0.09
 		else:
-			anim_state = "Polearm_Sweep"; speed_scale = 1.28; lock_dur = 0.56; hit_delay = 0.28; dmg_mult = 1.50; lunge_spd = 4.0; arc_cos = -0.20; crit_chance = 0.38; is_finisher = true; swing_sfx = "heavy_swing"; blend_t = 0.09
+			anim_state = "Heavy_B"; speed_scale = 1.14; lock_dur = 0.64; hit_delay = 0.50; dmg_mult = 1.50; lunge_spd = 4.2; arc_cos = -0.20; crit_chance = 0.38; is_finisher = true; swing_sfx = "heavy_swing"; blend_t = 0.08
 	elif style == "halberd":
 		var step: int = _combo_step % 3
 		swing_sfx = "heavy_swing"
 		if step == 0:
-			anim_state = "Polearm_Sweep"; speed_scale = 1.18; lock_dur = 0.54; hit_delay = 0.28; dmg_mult = 1.20; lunge_spd = 3.4; arc_cos = -0.10; crit_chance = 0.20; blend_t = 0.10
+			anim_state = "Heavy_A"; speed_scale = 1.10; lock_dur = 0.54; hit_delay = 0.34; dmg_mult = 1.20; lunge_spd = 3.4; arc_cos = -0.10; crit_chance = 0.20; blend_t = 0.09
 		elif step == 1:
-			anim_state = "Axe_Chop"; speed_scale = 1.02; lock_dur = 0.50; hit_delay = 0.22; dmg_mult = 1.36; lunge_spd = 3.8; arc_cos = 0.15; crit_chance = 0.28; blend_t = 0.09
+			anim_state = "Axe_Chop"; speed_scale = 1.04; lock_dur = 0.50; hit_delay = 0.21; dmg_mult = 1.36; lunge_spd = 3.8; arc_cos = 0.15; crit_chance = 0.28; blend_t = 0.09
 		else:
-			anim_state = "Heavy_B"; speed_scale = 1.05; lock_dur = 0.70; hit_delay = 0.56; dmg_mult = 1.65; lunge_spd = 4.4; arc_cos = -0.30; crit_chance = 0.42; is_finisher = true; blend_t = 0.08
+			anim_state = "Heavy_B"; speed_scale = 1.06; lock_dur = 0.70; hit_delay = 0.56; dmg_mult = 1.65; lunge_spd = 4.4; arc_cos = -0.30; crit_chance = 0.42; is_finisher = true; blend_t = 0.08
 	elif style == "greatsword":
 		var step: int = _combo_step % 3
 		swing_sfx = "heavy_swing"
@@ -865,13 +873,13 @@ func _try_heavy_attack() -> void:
 	elif style == "claw":
 		anim_state = "Claw_Rip"; speed_sc = 1.22; lock_dur = 0.56; hit_delay = 0.26; dmg_mult = 0.95; double_hit_delay = 0.42; double_hit_mult = 1.25; lunge_spd = 6.5; arc_cos = -0.15; crit_c = 0.55
 	elif style == "fist":
-		anim_state = "Fist_Heavy"; speed_sc = 1.22; lock_dur = 0.54; hit_delay = 0.28; dmg_mult = 1.85; lunge_spd = 6.0; arc_cos = -0.25; crit_c = 0.45; ground_slam = true
+		anim_state = "Fist_Heavy"; speed_sc = 1.22; lock_dur = 0.54; hit_delay = 0.31; dmg_mult = 1.85; lunge_spd = 6.0; arc_cos = -0.25; crit_c = 0.45; ground_slam = true
 	elif style == "spear":
-		anim_state = "Fist_Heavy"; speed_sc = 1.18; lock_dur = 0.54; hit_delay = 0.26; dmg_mult = 1.95; lunge_spd = 8.4; arc_cos = 0.30; crit_c = 0.65
+		anim_state = "Fist_Heavy"; speed_sc = 1.18; lock_dur = 0.54; hit_delay = 0.28; dmg_mult = 1.95; lunge_spd = 8.4; arc_cos = 0.30; crit_c = 0.65
 	elif style == "hammer":
-		anim_state = "Heavy_Smash"; speed_sc = 0.98; lock_dur = 0.84; hit_delay = 0.52; dmg_mult = 2.25; lunge_spd = 4.6; arc_cos = -1.0; crit_c = 0.50; ground_slam = true
+		anim_state = "Heavy_Smash"; speed_sc = 0.98; lock_dur = 0.86; hit_delay = 0.55; dmg_mult = 2.25; lunge_spd = 4.6; arc_cos = -1.0; crit_c = 0.50; ground_slam = true
 	elif style == "axe" or style == "halberd" or style == "greatsword":
-		anim_state = "Heavy_Smash"; speed_sc = 1.10; lock_dur = 0.78; hit_delay = 0.46; dmg_mult = 2.15; lunge_spd = 5.2; arc_cos = -0.35; crit_c = 0.50; ground_slam = true
+		anim_state = "Heavy_Smash"; speed_sc = 1.10; lock_dur = 0.80; hit_delay = 0.50; dmg_mult = 2.15; lunge_spd = 5.2; arc_cos = -0.35; crit_c = 0.50; ground_slam = true
 	else:
 		# Classic 1H Sword: Sword Dash double cross-slash!
 		anim_state = "Sword_Dash"; speed_sc = 1.18; lock_dur = 0.62; hit_delay = 0.13; dmg_mult = 0.82; double_hit_delay = 0.34; double_hit_mult = 1.18; lunge_spd = 7.0; arc_cos = 0.08; crit_c = 0.42
@@ -1115,11 +1123,14 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 	var final_dmg: int = int(round(float(dmg) * 1.45)) if is_crit else dmg
 	var hit_center: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + _get_flat_aim_forward() * (reach * 0.48)
 
-	# Heavy ground-slam shockwave burst even on ground impact!
+	# Heavy ground-slam shockwave burst + layered earth-impact boom even on empty ground!
 	if is_slam:
 		var slam_pos: Vector3 = global_position + _get_flat_aim_forward() * 1.75 + Vector3(0.0, 0.35, 0.0)
 		BillboardVFX.spawn(world_node, "heavy_hit", slam_pos, 1.35)
 		add_camera_shake(0.18)
+		var am_slam: Node = _am()
+		if am_slam != null:
+			am_slam.call("play_ground_slam", str(payload.get("archetype", "heavy")))
 
 	var hit_count: int = _damage_targets_in_sphere(
 		hit_center,
@@ -1304,13 +1315,13 @@ func _start_dodge() -> void:
 		am.call("play_sfx", "dodge", -6.0)
 
 
-func _update_footsteps(delta: float, sprinting: bool, slow_walking: bool) -> void:
-	_step_timer -= delta
-	if _step_timer <= 0.0:
-		_step_timer = 0.25 if sprinting else (0.58 if slow_walking else 0.36)
-		var on_stone: bool = Vector2(global_position.x, global_position.z).length() < 12.0
-		if not on_stone and terrain_ref != null:
-			on_stone = terrain_ref.get_trail_mask(global_position.x, global_position.z, 3.0) > 0.45
-		var am: Node = _am()
-		if am != null:
-			am.call("play_sfx", "step_stone" if on_stone else "step_grass", -13.0, 0.12)
+func _on_footstep_planted(is_left: bool, intensity: float) -> void:
+	if _is_paused or _is_map_open or not is_on_floor():
+		return
+	var am: Node = _am()
+	if am == null:
+		return
+	var on_stone: bool = Vector2(global_position.x, global_position.z).length() < 12.0
+	if not on_stone and terrain_ref != null:
+		on_stone = terrain_ref.get_trail_mask(global_position.x, global_position.z, 3.0) > 0.45
+	am.call("play_footstep", on_stone, intensity, is_left)

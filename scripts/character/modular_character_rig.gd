@@ -37,6 +37,11 @@ const HAIR_COLORS: Array[Dictionary] = [
 
 const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Idle": ["ual/Sword_Idle", "ual/Idle", "ual/Idle_Loop"],
+	"Idle_Relaxed": ["ual/Idle_Loop", "ual/Idle"],
+	"Idle_Torch": ["ual/Idle_Torch_Loop", "ual/Idle_Torch", "ual/Idle_Loop"],
+	"Idle_Sword": ["ual/Sword_Idle", "ual/Idle_Loop"],
+	"Idle_Bow": ["ual/Pistol_Idle_Loop", "ual/Sword_Idle", "ual/Idle_Loop"],
+	"Idle_Magic": ["ual/Spell_Simple_Idle_Loop", "ual/Idle_Loop"],
 	"Walk": ["ual/Walk", "ual/Walk_Loop", "ual/Walk_Formal", "ual/Walk_Formal_Loop"],
 	"Jog": ["ual/Jog_Fwd", "ual/Jog_Fwd_Loop", "ual/Walk", "ual/Walk_Loop"],
 	"Sprint": ["ual/Sprint", "ual/Sprint_Loop", "ual/Jog_Fwd", "ual/Jog_Fwd_Loop"],
@@ -45,26 +50,45 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Block": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
 	"Jump": ["ual/Jump", "ual/Jump_Loop", "ual/Jump_Start"],
 	"Roll": ["ual/Roll"],
+	# 1H Sword & Katana seamless chain + UAL2 native recovery follow-throughs
 	"Attack_A": ["ual/Sword_Regular_A", "ual/Sword_Attack"],
 	"Attack_B": ["ual/Sword_Regular_B", "ual/Sword_Attack"],
 	"Attack_C": ["ual/Sword_Regular_C", "ual/Sword_Attack"],
-	"Attack_Heavy": ["ual/Sword_Heavy_Combo", "ual/Sword_Attack"],
-	"Sword_Dash": ["ual/Sword_Dash", "ual/Sword_Heavy_Combo"],
+	"Attack_A_Rec": ["ual/Sword_Regular_A_Rec", "ual/Sword_Idle"],
+	"Attack_B_Rec": ["ual/Sword_Regular_B_Rec", "ual/Sword_Idle"],
+	"Attack_Heavy": ["ual/Sword_Dash", "ual/Heavy_Overhead_Smash", "ual/Sword_Attack"],
+	"Sword_Dash": ["ual/Sword_Dash", "ual/Heavy_Cleave_A"],
+	"Sword_Spin": ["ual/Sword_Attack", "ual/Sword_Regular_C"],
+	# Dagger agile flurry + hook + feral rip
 	"Dagger_A": ["ual/Sword_Regular_A", "ual/Sword_Attack"],
 	"Dagger_B": ["ual/Sword_Regular_B", "ual/Sword_Attack"],
 	"Dagger_C": ["ual/Melee_Hook", "ual/Sword_Regular_C"],
+	"Dagger_D": ["ual/Claw_Rip", "ual/Sword_Regular_C"],
 	"Dagger_Heavy": ["ual/Sword_Dash", "ual/Melee_Hook"],
+	# Fist & Claw brawler combos
 	"Fist_A": ["ual/Punch_Jab", "ual/Melee_Hook"],
 	"Fist_B": ["ual/Punch_Cross", "ual/Punch_Jab"],
 	"Fist_C": ["ual/Melee_Hook", "ual/Punch_Cross"],
-	"Fist_Heavy": ["ual/OverhandThrow", "ual/Melee_Hook"],
-	"Heavy_A": ["ual/Sword_Attack", "ual/Sword_Regular_A"],
-	"Heavy_B": ["ual/Sword_Regular_C", "ual/Sword_Attack"],
-	"Heavy_Heavy": ["ual/Sword_Heavy_Combo", "ual/Sword_Attack"],
+	"Fist_Heavy": ["ual/OverhandThrow", "ual/Claw_Rip"],
+	"Claw_Rip": ["ual/Claw_Rip", "ual/Melee_Hook"],
+	"Hook_Rec": ["ual/Melee_Hook_Rec", "ual/Sword_Idle"],
+	# Heavy Weapons (distinct Axe, Hammer, Greatsword, Spear & Halberd clips!)
+	"Heavy_A": ["ual/Heavy_Cleave_A", "ual/Sword_Attack"],
+	"Heavy_B": ["ual/Heavy_Cleave_B", "ual/Sword_Regular_C"],
+	"Heavy_Smash": ["ual/Heavy_Overhead_Smash", "ual/Sword_Heavy_Combo"],
+	"Heavy_Heavy": ["ual/Heavy_Overhead_Smash", "ual/Sword_Heavy_Combo"],
+	"Axe_Chop": ["ual/Axe_Overhead_Chop", "ual/Heavy_Cleave_A"],
+	"Polearm_Sweep": ["ual/Polearm_Sweep", "ual/Heavy_Cleave_A"],
+	"Polearm_Thrust": ["ual/Sword_Dash", "ual/Heavy_Cleave_A"],
+	# Ranged Bows & Magic Staves/Wands
 	"Bow_Shoot": ["ual/Pistol_Shoot", "ual/OverhandThrow"],
-	"Bow_Heavy": ["ual/OverhandThrow", "ual/Pistol_Shoot"],
+	"Bow_Heavy": ["ual/Bow_Volley_Draw", "ual/OverhandThrow", "ual/Pistol_Shoot"],
 	"Spell_Light": ["ual/Spell_Simple_Shoot"],
-	"Spell_Heavy": ["ual/Spell_Simple_Enter", "ual/Spell_Simple_Shoot"],
+	"Spell_Heavy": ["ual/OverhandThrow", "ual/Spell_Simple_Enter", "ual/Spell_Simple_Shoot"],
+	"Spell_Channel": ["ual/Spell_Simple_Enter", "ual/Spell_Simple_Shoot"],
+	# Skills & Shield Combat
+	"Skill_Fire": ["ual/OverhandThrow", "ual/Spell_Simple_Shoot"],
+	"Skill_Storm": ["ual/Spell_Simple_Enter", "ual/Spell_Simple_Shoot"],
 	"Shield_Dash": ["ual/Shield_Dash", "ual/Shield_OneShot"],
 	"Shield_Bash": ["ual/Shield_OneShot", "ual/Shield_Dash"],
 	"Cast": ["ual/Spell_Simple_Shoot"],
@@ -77,6 +101,16 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"NPC_FoldArms": ["ual/Idle_FoldArms", "ual/Idle_FoldArms_Loop", "ual/Idle", "ual/Idle_Loop"],
 	"NPC_Work": ["ual/Fixing_Kneeling", "ual/Interact", "ual/Idle", "ual/Idle_Loop"],
 	"NPC_Torch": ["ual/Idle_Torch", "ual/Idle_Torch_Loop", "ual/Idle", "ual/Idle_Loop"],
+}
+
+## Natural UAL2 recovery animations chained when stopping mid-combo while standing still!
+const RECOVERY_CHAIN: Dictionary = {
+	"Attack_A": "Attack_A_Rec",
+	"Attack_B": "Attack_B_Rec",
+	"Dagger_A": "Attack_A_Rec",
+	"Dagger_B": "Attack_B_Rec",
+	"Dagger_C": "Hook_Rec",
+	"Fist_C": "Hook_Rec",
 }
 
 const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Jump", "NPC_Talk", "NPC_FoldArms", "NPC_Work", "NPC_Torch"]
@@ -96,6 +130,7 @@ var _torch_light: OmniLight3D = null
 var _torch_flame: MeshInstance3D = null
 var _torch_enabled: bool = false
 var _weapons_sheathed: bool = false
+var _in_recovery: bool = false
 
 var _current_profile: Dictionary = {}
 var _current_weapon_id: String = ""
@@ -266,24 +301,39 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					inst.scale = Vector3(0.58, 0.58, 0.58)
 					_left_weapon_node = inst
 				elif archetype == "magic":
+					# Staves & Wands held upright with gem/focus facing forward along hand_r +Y
 					_right_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.08, 0.02)
-					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(82.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
+					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(82.0)) * Basis(Vector3.UP, deg_to_rad(-90.0))
 					inst.scale = Vector3(0.60, 0.60, 0.60)
 					_right_weapon_node = inst
 				elif archetype == "fist":
-					# Fist knuckles / claw gauntlets wrapped cleanly over the right fist!
+					# Fist knuckles / claw gauntlets wrapped cleanly over the right fist:
+					# Local -X (knuckle spikes/claws) -> hand_r +Y (thrusting straight forward past knuckles!),
+					# Local +Y (top guard) -> hand_r +X (back of hand), Local Z (grip bar) -> hand_r Z (across fingers).
 					_right_hand_socket.add_child(inst)
-					inst.position = Vector3(0.0, 0.08, 0.01)
-					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(85.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
-					inst.scale = Vector3(0.62, 0.62, 0.62)
+					inst.position = Vector3(0.0, 0.095, 0.005)
+					inst.basis = Basis(Vector3(0.0, -1.0, 0.0), Vector3(1.0, 0.0, 0.0), Vector3(0.0, 0.0, 1.0))
+					inst.scale = Vector3(0.66, 0.66, 0.66)
 					_right_weapon_node = inst
+					# Auto-pair a mirrored gauntlet on the left fist when offhand & torch are free!
+					if not _torch_enabled and offhand_id.is_empty():
+						var left_fist: Node3D = packed.instantiate() as Node3D
+						_left_hand_socket.add_child(left_fist)
+						left_fist.position = Vector3(0.0, 0.095, 0.005)
+						left_fist.basis = Basis(Vector3(0.0, -1.0, 0.0), Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0))
+						left_fist.scale = Vector3(0.66, 0.66, 0.66)
+						_enhance_weapon_materials(left_fist, archetype)
+						_left_weapon_node = left_fist
 				else:
-					# Swords, daggers, axes, hammers, spears, halberds: edge-aligned slashing grip!
+					# Swords, katana, daggers, axes, hammers, spears, halberds:
+					# KayKit cutting edges / curved outer katana blade / greataxe & halberd blades live on local -X.
+					# RotX(+80) * RotY(-90) sends local +Y (handle->tip) out the thumb (+Z) and local -X (sharp edge)
+					# straight forward along hand_r +Y (knuckles = exact leading slash direction!).
 					var sc: float = 0.54 if archetype == "heavy" else (0.55 if archetype == "dagger" else 0.58)
 					_right_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.07, 0.02)
-					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
+					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(-90.0))
 					inst.scale = Vector3(sc, sc, sc)
 					_right_weapon_node = inst
 				_enhance_weapon_materials(inst, archetype)
@@ -315,15 +365,23 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 						sinst.scale = Vector3(0.85, 0.85, 0.85)
 					elif skind == "weapon":
 						sinst.position = Vector3(0.0, 0.07, 0.02)
-						sinst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
+						sinst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(-90.0))
 						sinst.scale = Vector3(0.55, 0.55, 0.55)
 					else:
-						sinst.position = Vector3(0.0, 0.06, -0.02)
-						sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
-						sinst.scale = Vector3(0.60, 0.60, 0.60)
-						sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
+						# Forearm-strapped shield on outer back of left hand (hand_l -X = straight forward during Block!):
+						# Local +Y (top) -> hand_l +Z (up), Local +Z (front face/boss) -> hand_l -X (outward from forearm).
+						# Positioned outside the hand so fingers grip the back strap and NEVER clip through the front boss!
+						sinst.basis = Basis(Vector3(0.0, -1.0, 0.0), Vector3(0.0, 0.0, 1.0), Vector3(-1.0, 0.0, 0.0))
+						if offhand_id == "shield_wood":
+							sinst.position = Vector3(-0.055, 0.04, 0.0)
+							sinst.scale = Vector3(0.78, 0.78, 0.78)
+						else:
+							sinst.position = Vector3(-0.115, 0.04, 0.0)
+							sinst.scale = Vector3(0.62, 0.62, 0.62)
 					_enhance_weapon_materials(sinst, skind)
 					_left_weapon_node = sinst
+
+	refresh_idle_stance(0.22)
 
 
 ## Moves weapons cleanly between hands and the BackSocket (spine_03).
@@ -374,6 +432,7 @@ func toggle_torch() -> bool:
 	else:
 		if _left_weapon_node != null and not _weapons_sheathed:
 			_left_weapon_node.visible = true
+	refresh_idle_stance(0.20)
 	return _torch_enabled
 
 
@@ -527,7 +586,21 @@ func set_locomotion_speed(normalized_speed: float) -> void:
 	elif normalized_speed >= 0.15:
 		target_state = "Walk"
 	_return_loco_state = target_state
-	travel(target_state)
+	# While standing still, let any active one-shot action or UAL2 follow-through recovery
+	# finish gracefully into Idle via _on_animation_finished; moving interrupts seamlessly!
+	if target_state == "Idle" and _anim_player != null and _anim_player.is_playing():
+		if _in_recovery or not LOOPING_STATES.has(_current_state):
+			return
+	var blend_t: float = 0.20 if target_state == "Idle" else 0.14
+	travel(target_state, blend_t)
+
+
+func refresh_idle_stance(blend: float = 0.22) -> void:
+	if _anim_player == null:
+		return
+	if _current_state == "Idle" or _in_recovery:
+		_in_recovery = false
+		travel("Idle", blend)
 
 
 func get_equipped_archetype() -> String:
@@ -539,35 +612,66 @@ func get_equipped_archetype() -> String:
 	return "melee"
 
 
+func get_equipped_style() -> String:
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var wcat: Dictionary = gm.get("WEAPON_CATALOG") as Dictionary if gm != null else {}
+	if not _current_weapon_id.is_empty() and wcat.has(_current_weapon_id):
+		var wdata: Dictionary = wcat[_current_weapon_id] as Dictionary
+		return str(wdata.get("style", wdata.get("archetype", "sword")))
+	return "sword"
+
+
 func _resolve_clip(state_name: String) -> String:
 	if _anim_player == null:
 		return ""
 	var effective_state: String = state_name
-	if state_name == "Block":
+	var arch: String = get_equipped_archetype()
+	var style: String = get_equipped_style()
+
+	if state_name == "Idle":
+		if _torch_enabled:
+			effective_state = "Idle_Torch"
+		elif _weapons_sheathed:
+			effective_state = "Idle_Relaxed"
+		elif arch == "magic":
+			effective_state = "Idle_Magic"
+		elif arch == "ranged":
+			effective_state = "Idle_Bow"
+		else:
+			effective_state = "Idle_Sword"
+	elif state_name == "Block":
 		effective_state = "Block_Shield" if has_shield_equipped() else "Block_Sword"
 	elif state_name == "Attack_A":
-		var arch: String = get_equipped_archetype()
-		if arch == "ranged":
+		if style == "bow":
 			effective_state = "Bow_Shoot"
-		elif arch == "magic":
+		elif style == "staff" or style == "wand":
 			effective_state = "Spell_Light"
-		elif arch == "fist":
+		elif style == "fist" or style == "claw":
 			effective_state = "Fist_A"
-		elif arch == "heavy":
+		elif style == "axe":
+			effective_state = "Axe_Chop"
+		elif style == "hammer" or style == "greatsword":
 			effective_state = "Heavy_A"
-		elif arch == "dagger":
+		elif style == "spear":
+			effective_state = "Polearm_Thrust"
+		elif style == "halberd":
+			effective_state = "Polearm_Sweep"
+		elif style == "dagger":
 			effective_state = "Dagger_A"
 	elif state_name == "Attack_Heavy":
-		var arch: String = get_equipped_archetype()
-		if arch == "ranged":
+		if style == "bow":
 			effective_state = "Bow_Heavy"
-		elif arch == "magic":
+		elif style == "staff" or style == "wand":
 			effective_state = "Spell_Heavy"
-		elif arch == "fist":
+		elif style == "claw":
+			effective_state = "Claw_Rip"
+		elif style == "fist":
 			effective_state = "Fist_Heavy"
-		elif arch == "heavy":
-			effective_state = "Heavy_Heavy"
-		elif arch == "dagger":
+		elif style == "axe" or style == "hammer" or style == "greatsword" or style == "halberd":
+			effective_state = "Heavy_Smash"
+		elif style == "spear":
+			effective_state = "Polearm_Thrust"
+		elif style == "dagger":
 			effective_state = "Dagger_Heavy"
 		else:
 			effective_state = "Sword_Dash"
@@ -581,27 +685,36 @@ func _resolve_clip(state_name: String) -> String:
 	return ""
 
 
-## Smoothly crossfades to any named state (no-op if already playing that looping state).
-func travel(state_name: String, blend: float = 0.14) -> void:
+## Smoothly crossfades to any named state (no-op if already playing that exact resolved clip).
+func travel(state_name: String, blend: float = 0.16) -> void:
 	var clip: String = _resolve_clip(state_name)
 	if clip.is_empty():
 		push_warning("ModularCharacterRig: Missing animation for state " + state_name)
 		return
-	if _current_state == state_name and _anim_player.is_playing():
+	if _current_state == state_name and _anim_player.is_playing() and _anim_player.current_animation == clip:
 		return
+	_in_recovery = false
 	_current_state = state_name
 	_anim_player.play(clip, blend)
 
 
-## Immediately starts/restarts an action state (combos, roll, cast, block, preview buttons).
-func play_action(state_name: String, blend: float = 0.08, speed: float = 1.0) -> void:
+## Seamless pose-blended action trigger (combos, roll, cast, block, preview buttons).
+## Never calls stop() so Godot preserves the live skeleton crossfade buffer on every transition!
+func play_action(state_name: String, blend: float = 0.09, speed: float = 1.0) -> void:
 	var clip: String = _resolve_clip(state_name)
 	if clip.is_empty():
 		push_warning("ModularCharacterRig: Missing animation for state " + state_name)
 		return
+	var target_clip: String = clip
+	if _anim_player.is_playing() and _anim_player.current_animation == clip:
+		var alt_clip: String = clip + "_Alt"
+		if _anim_player.has_animation(alt_clip):
+			target_clip = alt_clip
+		else:
+			_anim_player.seek(0.0, true)
+	_in_recovery = false
 	_current_state = state_name
-	_anim_player.stop()
-	_anim_player.play(clip, blend, speed)
+	_anim_player.play(target_clip, blend, speed)
 
 
 func get_active_state() -> String:
@@ -621,9 +734,19 @@ func get_left_hand_world_pos() -> Vector3:
 
 
 func _on_animation_finished(_anim_name: StringName) -> void:
-	# Return smoothly to locomotion after one-shot actions (keep Death and looping states)
-	if _current_state != "Death" and not LOOPING_STATES.has(_current_state):
-		travel(_return_loco_state, 0.16)
+	if _current_state == "Death" or LOOPING_STATES.has(_current_state):
+		return
+	# When stopping mid-combo while standing still, flow seamlessly through the matching UAL2 recovery clip!
+	if _return_loco_state == "Idle" and not _in_recovery and RECOVERY_CHAIN.has(_current_state):
+		var rec_state: String = str(RECOVERY_CHAIN[_current_state])
+		var rec_clip: String = _resolve_clip(rec_state)
+		if not rec_clip.is_empty():
+			_in_recovery = true
+			_current_state = rec_state
+			_anim_player.play(rec_clip, 0.08, 1.15)
+			return
+	_in_recovery = false
+	travel(_return_loco_state, 0.20)
 
 
 func _load_skin_texture(is_female: bool, skin_tone: String) -> Texture2D:

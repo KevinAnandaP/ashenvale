@@ -57,7 +57,12 @@ var _combo_step: int = 0
 var _combo_reset_timer: float = 0.0
 var _pending_hit_timer: float = -1.0
 var _pending_attack: Dictionary = {}
+var _pending_hit_2_timer: float = -1.0
+var _pending_attack_2: Dictionary = {}
 var _attack_lunge_vel := Vector3.ZERO
+var _attack_target_yaw: float = 0.0
+var _buffered_action: String = ""
+var _buffered_timer: float = 0.0
 
 var _is_blocking: bool = false
 var _parry_window_timer: float = 0.0
@@ -366,12 +371,37 @@ func _physics_process(delta: float) -> void:
 	if _parry_window_timer > 0.0:
 		_parry_window_timer = maxf(0.0, _parry_window_timer - delta)
 
-	# Trigger pending attack hit frame cleanly mid-swing!
+	# Trigger pending attack hit frames cleanly mid-swing (supports single & multi-hit spin finishers!)
 	if _pending_hit_timer >= 0.0:
 		_pending_hit_timer -= delta
 		if _pending_hit_timer <= 0.0:
 			_pending_hit_timer = -1.0
-			_execute_pending_attack()
+			_execute_attack_payload(_pending_attack)
+			_pending_attack = {}
+	if _pending_hit_2_timer >= 0.0:
+		_pending_hit_2_timer -= delta
+		if _pending_hit_2_timer <= 0.0:
+			_pending_hit_2_timer = -1.0
+			_execute_attack_payload(_pending_attack_2)
+			_pending_attack_2 = {}
+
+	# Tick ARPG input buffer and fire seamlessly the instant the combo/recovery window opens!
+	if _buffered_timer > 0.0:
+		_buffered_timer -= delta
+		if _buffered_timer <= 0.0:
+			_buffered_action = ""
+	if not _buffered_action.is_empty() and not _is_dodging and _attack_lock_timer <= 0.02:
+		var next_act: String = _buffered_action
+		_buffered_action = ""
+		_buffered_timer = 0.0
+		if next_act == "light":
+			_try_light_attack()
+		elif next_act == "heavy":
+			_try_heavy_attack()
+		elif next_act == "skill_1":
+			_try_skill_1()
+		elif next_act == "skill_2":
+			_try_skill_2()
 
 	# Block / Parry stance [V]
 	var want_block: bool = Input.is_action_pressed("block_parry") and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
@@ -409,6 +439,11 @@ func _physics_process(delta: float) -> void:
 				_set_stamina_exhausted(true)
 			_attack_lock_timer = 0.0
 			_pending_hit_timer = -1.0
+			_pending_hit_2_timer = -1.0
+			_pending_attack = {}
+			_pending_attack_2 = {}
+			_buffered_action = ""
+			_buffered_timer = 0.0
 			_is_blocking = false
 			_start_dodge()
 
@@ -420,7 +455,8 @@ func _physics_process(delta: float) -> void:
 		if _dodge_timer <= 0.0:
 			_is_dodging = false
 	elif _attack_lock_timer > 0.0:
-		# Smooth attack lunge momentum & friction during swing
+		# Smooth whip-turn toward camera aim & attack lunge momentum during swing
+		rig_pivot.rotation.y = lerp_angle(rig_pivot.rotation.y, _attack_target_yaw, 18.0 * delta)
 		velocity.x = move_toward(velocity.x, _attack_lunge_vel.x, 28.0 * delta)
 		velocity.z = move_toward(velocity.z, _attack_lunge_vel.z, 28.0 * delta)
 		_attack_lunge_vel = _attack_lunge_vel.move_toward(Vector3.ZERO, 24.0 * delta)
@@ -523,7 +559,10 @@ func _physics_process(delta: float) -> void:
 # ==============================================================================
 
 func _try_light_attack() -> void:
-	if _is_dodging or _attack_lock_timer > 0.08:
+	if _is_dodging or _attack_lock_timer > 0.04:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "light"
+			_buffered_timer = 0.28
 		return
 	var gm: Node = _gm()
 	var am: Node = _am()
@@ -535,23 +574,26 @@ func _try_light_attack() -> void:
 
 	var w: Dictionary = gm.call("get_equipped_weapon") as Dictionary
 	var arch: String = str(w.get("archetype", "melee"))
+	var style: String = str(w.get("style", arch))
 	var wid: String = str(w.get("id", "sword_a"))
 	var w_range: float = float(w.get("range", 2.5))
 
-	# Snap hero toward camera aim direction cleanly
-	rig_pivot.rotation.y = _yaw
+	# Smoothly whip-turn toward camera aim direction over swing windup
+	_attack_target_yaw = _yaw
 	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	_pending_hit_2_timer = -1.0
+	_pending_attack_2 = {}
 
-	if arch == "ranged":
+	if style == "bow" or arch == "ranged":
 		if not _spend_stamina(8.0):
 			return
-		hero_rig.play_action("Bow_Shoot", 0.06, 1.25)
-		_attack_lock_timer = 0.36
+		hero_rig.play_action("Bow_Shoot", 0.07, 1.35)
+		_attack_lock_timer = 0.34
 		_attack_lunge_vel = Vector3.ZERO
 		if am != null:
 			am.call("play_sfx", "bow_shoot", -4.0)
 		var arrow_kind: String = "arrow_b" if wid == "bow_b" else "arrow_a"
-		_pending_hit_timer = 0.10
+		_pending_hit_timer = 0.08
 		_pending_attack = {
 			"mode": "projectile",
 			"proj_kind": arrow_kind,
@@ -559,18 +601,20 @@ func _try_light_attack() -> void:
 		}
 		return
 
-	if arch == "magic":
+	if style == "staff" or style == "wand" or arch == "magic":
+		var is_wand: bool = style == "wand"
+		var mana_cost: float = 5.0 if is_wand else 7.0
 		var mana_now: float = float(gm.get("mana"))
-		var dmg_mult: float = 1.0 if mana_now >= 6.0 else 0.55
-		if mana_now >= 6.0:
-			gm.set("mana", maxf(0.0, mana_now - 6.0))
+		var dmg_mult: float = 1.0 if mana_now >= mana_cost else 0.55
+		if mana_now >= mana_cost:
+			gm.set("mana", maxf(0.0, mana_now - mana_cost))
 			gm.emit_signal("stats_changed")
-		hero_rig.play_action("Spell_Light", 0.06, 1.25)
-		_attack_lock_timer = 0.42
+		hero_rig.play_action("Spell_Light", 0.07, 1.38 if is_wand else 1.22)
+		_attack_lock_timer = 0.34 if is_wand else 0.42
 		_attack_lunge_vel = Vector3.ZERO
 		if am != null:
 			am.call("play_sfx", "spell_cast", -6.0)
-		_pending_hit_timer = 0.14
+		_pending_hit_timer = 0.11 if is_wand else 0.13
 		_pending_attack = {
 			"mode": "projectile",
 			"proj_kind": "arcane_bolt",
@@ -578,63 +622,115 @@ func _try_light_attack() -> void:
 		}
 		return
 
-	# Melee / Dagger / Fist / Heavy weapon combos
-	var stam_cost: float = 7.0 if arch == "dagger" else (9.0 if arch == "fist" else (14.0 if arch == "heavy" else 10.0))
+	# Melee / Katana / Greatsword / Dagger / Fist / Claw / Axe / Hammer / Spear / Halberd combos!
+	var stam_cost: float = 7.0 if style == "dagger" else (8.5 if (style == "fist" or style == "claw") else (13.5 if arch == "heavy" or style == "greatsword" else 10.0))
 	if not _spend_stamina(stam_cost):
 		return
 
 	var anim_state: String = "Attack_A"
-	var speed_scale: float = 1.12
-	var lock_dur: float = 0.40
-	var hit_delay: float = 0.14
+	var blend_t: float = 0.08
+	var speed_scale: float = 1.14
+	var lock_dur: float = 0.36
+	var hit_delay: float = 0.18
 	var dmg_mult: float = 1.0
 	var lunge_spd: float = 3.2
-	var crit_chance: float = 0.14
+	var arc_cos: float = 0.26
+	var crit_chance: float = 0.15
 	var swing_sfx: String = "sword_swing"
+	var is_finisher: bool = false
+	var double_hit_delay: float = -1.0
+	var double_hit_mult: float = 0.0
 
-	if arch == "dagger":
-		var d_clips: PackedStringArray = ["Dagger_A", "Dagger_B", "Dagger_C"]
-		anim_state = d_clips[_combo_step % 3]
-		speed_scale = 1.38
-		lock_dur = 0.28
-		hit_delay = 0.09
-		dmg_mult = 1.0 + float(_combo_step % 3) * 0.14
-		lunge_spd = 4.2
-		crit_chance = 0.30
-	elif arch == "fist":
-		var f_clips: PackedStringArray = ["Fist_A", "Fist_B", "Fist_C"]
-		anim_state = f_clips[_combo_step % 3]
-		speed_scale = 1.24
-		lock_dur = 0.32
-		hit_delay = 0.11
-		dmg_mult = 1.0 + float(_combo_step % 3) * 0.16
-		lunge_spd = 3.8
-		crit_chance = 0.22
+	if style == "dagger":
+		var step: int = _combo_step % 4
+		if step == 0:
+			anim_state = "Dagger_A"; speed_scale = 1.42; lock_dur = 0.27; hit_delay = 0.14; dmg_mult = 0.95; lunge_spd = 4.0; crit_chance = 0.28; blend_t = 0.07
+		elif step == 1:
+			anim_state = "Dagger_B"; speed_scale = 1.45; lock_dur = 0.29; hit_delay = 0.15; dmg_mult = 1.08; lunge_spd = 4.2; crit_chance = 0.34; blend_t = 0.05
+		elif step == 2:
+			anim_state = "Dagger_C"; speed_scale = 1.38; lock_dur = 0.30; hit_delay = 0.16; dmg_mult = 1.22; lunge_spd = 4.6; crit_chance = 0.40; blend_t = 0.06
+		else:
+			anim_state = "Dagger_D"; speed_scale = 1.35; lock_dur = 0.50; hit_delay = 0.22; dmg_mult = 0.85; double_hit_delay = 0.37; double_hit_mult = 1.10; lunge_spd = 5.4; crit_chance = 0.55; is_finisher = true; blend_t = 0.08
+	elif style == "fist" or style == "claw":
+		var is_claw: bool = style == "claw"
+		var step: int = _combo_step % (4 if is_claw else 3)
+		swing_sfx = "sword_swing" if is_claw else "heavy_swing"
+		if step == 0:
+			anim_state = "Fist_A"; speed_scale = 1.25; lock_dur = 0.30; hit_delay = 0.14; dmg_mult = 1.0; lunge_spd = 3.6; crit_chance = 0.20; blend_t = 0.08
+		elif step == 1:
+			anim_state = "Fist_B"; speed_scale = 1.25; lock_dur = 0.34; hit_delay = 0.20; dmg_mult = 1.15; lunge_spd = 4.0; crit_chance = 0.24; blend_t = 0.07
+		elif step == 2:
+			anim_state = "Fist_C"; speed_scale = 1.20; lock_dur = 0.38; hit_delay = 0.22; dmg_mult = 1.35; lunge_spd = 4.6; crit_chance = 0.35; is_finisher = not is_claw; blend_t = 0.07
+		else:
+			anim_state = "Claw_Rip"; speed_scale = 1.28; lock_dur = 0.52; hit_delay = 0.25; dmg_mult = 0.90; double_hit_delay = 0.39; double_hit_mult = 1.20; lunge_spd = 5.5; crit_chance = 0.50; is_finisher = true; blend_t = 0.08
+	elif style == "axe":
+		var step: int = _combo_step % 3
 		swing_sfx = "heavy_swing"
-	elif arch == "heavy":
-		var h_clips: PackedStringArray = ["Heavy_A", "Heavy_B"]
-		anim_state = h_clips[_combo_step % 2]
-		speed_scale = 0.88
-		lock_dur = 0.56
-		hit_delay = 0.22
-		dmg_mult = 1.22 if (_combo_step % 2 == 0) else 1.48
-		lunge_spd = 3.5
-		crit_chance = 0.20
+		arc_cos = 0.08
+		if step == 0:
+			anim_state = "Axe_Chop"; speed_scale = 1.05; lock_dur = 0.48; hit_delay = 0.20; dmg_mult = 1.18; lunge_spd = 3.2; crit_chance = 0.20; blend_t = 0.10
+		elif step == 1:
+			anim_state = "Heavy_A"; speed_scale = 1.04; lock_dur = 0.58; hit_delay = 0.36; dmg_mult = 1.32; lunge_spd = 3.8; crit_chance = 0.24; blend_t = 0.09
+		else:
+			anim_state = "Heavy_B"; speed_scale = 1.06; lock_dur = 0.70; hit_delay = 0.56; dmg_mult = 1.60; lunge_spd = 4.4; arc_cos = -0.20; crit_chance = 0.38; is_finisher = true; blend_t = 0.08
+	elif style == "hammer":
+		var step: int = _combo_step % 3
 		swing_sfx = "heavy_swing"
+		arc_cos = 0.0
+		if step == 0:
+			anim_state = "Heavy_A"; speed_scale = 0.94; lock_dur = 0.60; hit_delay = 0.40; dmg_mult = 1.24; lunge_spd = 3.0; crit_chance = 0.18; blend_t = 0.10
+		elif step == 1:
+			anim_state = "Axe_Chop"; speed_scale = 0.92; lock_dur = 0.54; hit_delay = 0.24; dmg_mult = 1.38; lunge_spd = 3.4; crit_chance = 0.25; blend_t = 0.10
+		else:
+			anim_state = "Sword_Spin"; speed_scale = 0.96; lock_dur = 0.68; hit_delay = 0.40; dmg_mult = 1.65; lunge_spd = 4.2; arc_cos = -0.25; crit_chance = 0.40; is_finisher = true; blend_t = 0.10
+	elif style == "spear":
+		var step: int = _combo_step % 3
+		if step == 0:
+			anim_state = "Polearm_Thrust"; speed_scale = 1.32; lock_dur = 0.44; hit_delay = 0.14; dmg_mult = 1.12; lunge_spd = 5.4; arc_cos = 0.45; crit_chance = 0.25; blend_t = 0.08
+		elif step == 1:
+			anim_state = "Heavy_A"; speed_scale = 1.12; lock_dur = 0.52; hit_delay = 0.34; dmg_mult = 1.24; lunge_spd = 3.6; arc_cos = 0.10; crit_chance = 0.22; blend_t = 0.09
+		else:
+			anim_state = "Polearm_Sweep"; speed_scale = 1.28; lock_dur = 0.56; hit_delay = 0.28; dmg_mult = 1.50; lunge_spd = 4.0; arc_cos = -0.20; crit_chance = 0.38; is_finisher = true; swing_sfx = "heavy_swing"; blend_t = 0.09
+	elif style == "halberd":
+		var step: int = _combo_step % 3
+		swing_sfx = "heavy_swing"
+		if step == 0:
+			anim_state = "Polearm_Sweep"; speed_scale = 1.18; lock_dur = 0.54; hit_delay = 0.28; dmg_mult = 1.20; lunge_spd = 3.4; arc_cos = -0.10; crit_chance = 0.20; blend_t = 0.10
+		elif step == 1:
+			anim_state = "Axe_Chop"; speed_scale = 1.02; lock_dur = 0.50; hit_delay = 0.22; dmg_mult = 1.36; lunge_spd = 3.8; arc_cos = 0.15; crit_chance = 0.28; blend_t = 0.09
+		else:
+			anim_state = "Heavy_B"; speed_scale = 1.05; lock_dur = 0.70; hit_delay = 0.56; dmg_mult = 1.65; lunge_spd = 4.4; arc_cos = -0.30; crit_chance = 0.42; is_finisher = true; blend_t = 0.08
+	elif style == "greatsword":
+		var step: int = _combo_step % 3
+		swing_sfx = "heavy_swing"
+		arc_cos = 0.05
+		if step == 0:
+			anim_state = "Heavy_A"; speed_scale = 1.08; lock_dur = 0.54; hit_delay = 0.35; dmg_mult = 1.20; lunge_spd = 3.6; crit_chance = 0.22; blend_t = 0.09
+		elif step == 1:
+			anim_state = "Heavy_B"; speed_scale = 1.14; lock_dur = 0.66; hit_delay = 0.52; dmg_mult = 1.38; lunge_spd = 4.2; crit_chance = 0.28; blend_t = 0.07
+		else:
+			anim_state = "Attack_C"; speed_scale = 1.02; lock_dur = 0.86; hit_delay = 0.28; dmg_mult = 0.90; double_hit_delay = 0.64; double_hit_mult = 1.32; lunge_spd = 4.8; arc_cos = -0.20; crit_chance = 0.48; is_finisher = true; blend_t = 0.08
+	elif style == "katana":
+		var step: int = _combo_step % 3
+		if step == 0:
+			anim_state = "Attack_A"; speed_scale = 1.30; lock_dur = 0.30; hit_delay = 0.17; dmg_mult = 1.05; lunge_spd = 4.2; crit_chance = 0.28; blend_t = 0.06
+		elif step == 1:
+			anim_state = "Attack_B"; speed_scale = 1.32; lock_dur = 0.35; hit_delay = 0.18; dmg_mult = 1.20; lunge_spd = 4.5; crit_chance = 0.34; blend_t = 0.05
+		else:
+			anim_state = "Attack_C"; speed_scale = 1.34; lock_dur = 0.68; hit_delay = 0.21; dmg_mult = 0.85; double_hit_delay = 0.49; double_hit_mult = 1.28; lunge_spd = 5.4; arc_cos = 0.08; crit_chance = 0.55; is_finisher = true; blend_t = 0.05
 	else:
-		# 1H Swords crisp 3-hit combo
-		var s_clips: PackedStringArray = ["Attack_A", "Attack_B", "Attack_C"]
-		anim_state = s_clips[_combo_step % 3]
-		speed_scale = 1.15
-		lock_dur = 0.38 if (_combo_step % 3 < 2) else 0.48
-		hit_delay = 0.13
-		dmg_mult = 1.0 if (_combo_step % 3 == 0) else (1.15 if (_combo_step % 3 == 1) else 1.42)
-		crit_chance = 0.15 if (_combo_step % 3 < 2) else 0.45
+		# Classic 1H Swords: buttery seamless A -> B -> Double-Slash C combo!
+		var step: int = _combo_step % 3
+		if step == 0:
+			anim_state = "Attack_A"; speed_scale = 1.14; lock_dur = 0.34; hit_delay = 0.20; dmg_mult = 1.0; lunge_spd = 3.2; crit_chance = 0.15; blend_t = 0.08
+		elif step == 1:
+			anim_state = "Attack_B"; speed_scale = 1.14; lock_dur = 0.40; hit_delay = 0.21; dmg_mult = 1.15; lunge_spd = 3.5; crit_chance = 0.20; blend_t = 0.06
+		else:
+			anim_state = "Attack_C"; speed_scale = 1.22; lock_dur = 0.76; hit_delay = 0.24; dmg_mult = 0.78; double_hit_delay = 0.55; double_hit_mult = 1.18; lunge_spd = 4.4; arc_cos = 0.08; crit_chance = 0.45; is_finisher = true; blend_t = 0.06
 
-	var is_finisher: bool = (arch == "heavy" and _combo_step % 2 == 1) or (arch != "heavy" and _combo_step % 3 == 2)
 	_combo_step += 1
-	_combo_reset_timer = 0.88
-	hero_rig.play_action(anim_state, 0.05, speed_scale)
+	_combo_reset_timer = 1.05
+	hero_rig.play_action(anim_state, blend_t, speed_scale)
 	_attack_lock_timer = lock_dur
 	_attack_lunge_vel = aim_fwd * lunge_spd
 	if am != null:
@@ -645,15 +741,29 @@ func _try_light_attack() -> void:
 		"mode": "melee",
 		"damage": int(gm.call("get_attack_damage", dmg_mult)),
 		"range": w_range,
-		"arc_cos": 0.15 if arch == "heavy" else 0.30,
-		"is_heavy": is_finisher or arch == "heavy",
+		"arc_cos": arc_cos,
+		"is_heavy": (is_finisher and double_hit_delay < 0.0) or arch == "heavy" or style == "greatsword",
 		"crit_chance": crit_chance,
-		"archetype": arch,
+		"archetype": style,
 	}
+	if double_hit_delay > 0.0:
+		_pending_hit_2_timer = double_hit_delay
+		_pending_attack_2 = {
+			"mode": "melee",
+			"damage": int(gm.call("get_attack_damage", double_hit_mult)),
+			"range": w_range + 0.35,
+			"arc_cos": minf(arc_cos, 0.0),
+			"is_heavy": true,
+			"crit_chance": minf(0.95, crit_chance + 0.15),
+			"archetype": style,
+		}
 
 
 func _try_heavy_attack() -> void:
-	if _is_dodging or _attack_lock_timer > 0.08:
+	if _is_dodging or _attack_lock_timer > 0.04:
+		if _attack_lock_timer <= 0.36 or _is_dodging:
+			_buffered_action = "heavy"
+			_buffered_timer = 0.28
 		return
 	var gm: Node = _gm()
 	var am: Node = _am()
@@ -662,15 +772,17 @@ func _try_heavy_attack() -> void:
 	if hero_rig.is_weapons_sheathed():
 		hero_rig.set_weapons_sheathed(false)
 
-	rig_pivot.rotation.y = _yaw
+	_attack_target_yaw = _yaw
 	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	_pending_hit_2_timer = -1.0
+	_pending_attack_2 = {}
 
 	# Shield Dash Bash when pressing Heavy while Blocking with a Shield!
 	if _is_blocking and hero_rig.has_shield_equipped():
 		if not _spend_stamina(16.0):
 			return
 		_is_blocking = false
-		hero_rig.play_action("Shield_Dash", 0.06, 1.15)
+		hero_rig.play_action("Shield_Dash", 0.08, 1.15)
 		_attack_lock_timer = 0.52
 		_attack_lunge_vel = aim_fwd * 8.5
 		if am != null:
@@ -690,25 +802,26 @@ func _try_heavy_attack() -> void:
 	_is_blocking = false
 	var w: Dictionary = gm.call("get_equipped_weapon") as Dictionary
 	var arch: String = str(w.get("archetype", "melee"))
+	var style: String = str(w.get("style", arch))
 	var w_range: float = float(w.get("range", 2.6))
 
-	if arch == "ranged":
+	if style == "bow" or arch == "ranged":
 		if not _spend_stamina(18.0):
 			return
-		hero_rig.play_action("Bow_Heavy", 0.06, 1.15)
-		_attack_lock_timer = 0.56
-		_attack_lunge_vel = -aim_fwd * 2.0
+		hero_rig.play_action("Bow_Heavy", 0.09, 1.55)
+		_attack_lock_timer = 0.58
+		_attack_lunge_vel = -aim_fwd * 2.2
 		if am != null:
 			am.call("play_sfx", "bow_shoot", -2.5)
 			am.call("play_sfx", "fire_cast", -7.0)
-		_pending_hit_timer = 0.18
+		_pending_hit_timer = 0.25
 		_pending_attack = {
 			"mode": "volley",
 			"damage": int(gm.call("get_attack_damage", 1.35)),
 		}
 		return
 
-	if arch == "magic":
+	if style == "staff" or style == "wand" or arch == "magic":
 		var mana_now: float = float(gm.get("mana"))
 		if mana_now < 16.0:
 			gm.call("notify", "Not enough Mana (16 MP needed)!")
@@ -717,12 +830,12 @@ func _try_heavy_attack() -> void:
 			return
 		gm.set("mana", maxf(0.0, mana_now - 16.0))
 		gm.emit_signal("stats_changed")
-		hero_rig.play_action("Spell_Heavy", 0.06, 1.2)
-		_attack_lock_timer = 0.58
+		hero_rig.play_action("Spell_Heavy", 0.09, 1.24)
+		_attack_lock_timer = 0.56
 		_attack_lunge_vel = Vector3.ZERO
 		if am != null:
 			am.call("play_sfx", "spell_cast", -3.0)
-		_pending_hit_timer = 0.22
+		_pending_hit_timer = 0.24
 		_pending_attack = {
 			"mode": "projectile",
 			"proj_kind": "arcane_heavy",
@@ -734,43 +847,37 @@ func _try_heavy_attack() -> void:
 		return
 
 	var anim_state: String = "Sword_Dash"
-	var speed_sc: float = 1.05
-	var lock_dur: float = 0.56
-	var hit_delay: float = 0.22
+	var speed_sc: float = 1.18
+	var lock_dur: float = 0.60
+	var hit_delay: float = 0.14
 	var dmg_mult: float = 1.75
-	var lunge_spd: float = 6.2
+	var lunge_spd: float = 7.0
 	var arc_cos: float = 0.10
-	var crit_c: float = 0.40
+	var crit_c: float = 0.42
+	var double_hit_delay: float = -1.0
+	var double_hit_mult: float = 0.0
+	var ground_slam: bool = false
 
-	if arch == "dagger":
-		anim_state = "Dagger_Heavy"
-		speed_sc = 1.32
-		lock_dur = 0.44
-		hit_delay = 0.15
-		dmg_mult = 1.65
-		lunge_spd = 7.5
-		crit_c = 0.85
-	elif arch == "fist":
-		anim_state = "Fist_Heavy"
-		speed_sc = 1.12
-		lock_dur = 0.50
-		hit_delay = 0.20
-		dmg_mult = 1.80
-		lunge_spd = 5.5
-		arc_cos = -0.15
-		crit_c = 0.45
-	elif arch == "heavy":
-		anim_state = "Heavy_Heavy"
-		speed_sc = 0.92
-		lock_dur = 0.68
-		hit_delay = 0.28
-		dmg_mult = 2.05
-		lunge_spd = 5.0
-		arc_cos = -0.35 # Wide heavy cleave!
-		crit_c = 0.50
+	if style == "katana":
+		anim_state = "Sword_Dash"; speed_sc = 1.38; lock_dur = 0.52; hit_delay = 0.11; dmg_mult = 0.90; double_hit_delay = 0.29; double_hit_mult = 1.28; lunge_spd = 9.2; arc_cos = 0.05; crit_c = 0.65
+	elif style == "dagger":
+		anim_state = "Dagger_Heavy"; speed_sc = 1.46; lock_dur = 0.48; hit_delay = 0.11; dmg_mult = 0.85; double_hit_delay = 0.27; double_hit_mult = 1.15; lunge_spd = 8.8; arc_cos = 0.15; crit_c = 0.85
+	elif style == "claw":
+		anim_state = "Claw_Rip"; speed_sc = 1.22; lock_dur = 0.56; hit_delay = 0.26; dmg_mult = 0.95; double_hit_delay = 0.42; double_hit_mult = 1.25; lunge_spd = 6.5; arc_cos = -0.15; crit_c = 0.55
+	elif style == "fist":
+		anim_state = "Fist_Heavy"; speed_sc = 1.22; lock_dur = 0.54; hit_delay = 0.28; dmg_mult = 1.85; lunge_spd = 6.0; arc_cos = -0.25; crit_c = 0.45; ground_slam = true
+	elif style == "spear":
+		anim_state = "Fist_Heavy"; speed_sc = 1.18; lock_dur = 0.54; hit_delay = 0.26; dmg_mult = 1.95; lunge_spd = 8.4; arc_cos = 0.30; crit_c = 0.65
+	elif style == "hammer":
+		anim_state = "Heavy_Smash"; speed_sc = 0.98; lock_dur = 0.84; hit_delay = 0.52; dmg_mult = 2.25; lunge_spd = 4.6; arc_cos = -1.0; crit_c = 0.50; ground_slam = true
+	elif style == "axe" or style == "halberd" or style == "greatsword":
+		anim_state = "Heavy_Smash"; speed_sc = 1.10; lock_dur = 0.78; hit_delay = 0.46; dmg_mult = 2.15; lunge_spd = 5.2; arc_cos = -0.35; crit_c = 0.50; ground_slam = true
+	else:
+		# Classic 1H Sword: Sword Dash double cross-slash!
+		anim_state = "Sword_Dash"; speed_sc = 1.18; lock_dur = 0.62; hit_delay = 0.13; dmg_mult = 0.82; double_hit_delay = 0.34; double_hit_mult = 1.18; lunge_spd = 7.0; arc_cos = 0.08; crit_c = 0.42
 
 	_combo_step = 0
-	hero_rig.play_action(anim_state, 0.05, speed_sc)
+	hero_rig.play_action(anim_state, 0.08, speed_sc)
 	_attack_lock_timer = lock_dur
 	_attack_lunge_vel = aim_fwd * lunge_spd
 	if am != null:
@@ -780,17 +887,33 @@ func _try_heavy_attack() -> void:
 	_pending_attack = {
 		"mode": "melee",
 		"damage": int(gm.call("get_attack_damage", dmg_mult)),
-		"range": w_range + 0.65,
+		"range": w_range + (0.95 if ground_slam else 0.65),
 		"arc_cos": arc_cos,
 		"is_heavy": true,
 		"crit_chance": crit_c,
-		"archetype": arch,
+		"archetype": style,
+		"ground_slam": ground_slam,
 	}
+	if double_hit_delay > 0.0:
+		_pending_hit_2_timer = double_hit_delay
+		_pending_attack_2 = {
+			"mode": "melee",
+			"damage": int(gm.call("get_attack_damage", double_hit_mult)),
+			"range": w_range + 0.75,
+			"arc_cos": minf(arc_cos, 0.0),
+			"is_heavy": true,
+			"crit_chance": minf(0.95, crit_c + 0.15),
+			"archetype": style,
+			"ground_slam": false,
+		}
 
 
 func _try_skill_1() -> void:
 	# [R] Ignis Fireball — explosive fire sphere with AoE blast!
-	if _is_dodging or _attack_lock_timer > 0.1:
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "skill_1"
+			_buffered_timer = 0.28
 		return
 	var gm: Node = _gm()
 	var am: Node = _am()
@@ -812,15 +935,17 @@ func _try_skill_1() -> void:
 	_skill_1_cd = SKILL_1_CD
 	combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
 
-	rig_pivot.rotation.y = _yaw
-	hero_rig.play_action("Spell_Light", 0.06, 1.15)
-	_attack_lock_timer = 0.44
+	_attack_target_yaw = _yaw
+	hero_rig.play_action("Skill_Fire", 0.08, 1.30)
+	_attack_lock_timer = 0.48
 	_attack_lunge_vel = Vector3.ZERO
+	_pending_hit_2_timer = -1.0
+	_pending_attack_2 = {}
 	if am != null:
 		am.call("play_sfx", "fire_cast", -2.5)
 	add_camera_shake(0.08)
 
-	_pending_hit_timer = 0.14
+	_pending_hit_timer = 0.24
 	_pending_attack = {
 		"mode": "projectile",
 		"proj_kind": "fireball",
@@ -830,7 +955,10 @@ func _try_skill_1() -> void:
 
 func _try_skill_2() -> void:
 	# [T] Stormcall Lightning + Electric Shield Aura!
-	if _is_dodging or _attack_lock_timer > 0.1:
+	if _is_dodging or _attack_lock_timer > 0.06:
+		if _attack_lock_timer <= 0.34 or _is_dodging:
+			_buffered_action = "skill_2"
+			_buffered_timer = 0.28
 		return
 	var gm: Node = _gm()
 	var am: Node = _am()
@@ -853,10 +981,12 @@ func _try_skill_2() -> void:
 	_electric_shield_timer = 4.5
 	combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
 
-	rig_pivot.rotation.y = _yaw
-	hero_rig.play_action("Spell_Heavy", 0.06, 1.25)
+	_attack_target_yaw = _yaw
+	hero_rig.play_action("Skill_Storm", 0.08, 1.15)
 	_attack_lock_timer = 0.50
 	_attack_lunge_vel = Vector3.ZERO
+	_pending_hit_2_timer = -1.0
+	_pending_attack_2 = {}
 	if am != null:
 		am.call("play_sfx", "electric_cast", -2.5)
 		am.call("play_sfx", "buff_aura", -6.0)
@@ -866,7 +996,7 @@ func _try_skill_2() -> void:
 	if shield_vfx != null:
 		shield_vfx.position = Vector3(0.0, 1.15, 0.0)
 
-	_pending_hit_timer = 0.20
+	_pending_hit_timer = 0.24
 	_pending_attack = {
 		"mode": "lightning",
 		"damage": int(gm.call("get_attack_damage", 2.55)),
@@ -940,15 +1070,15 @@ func _try_interact() -> void:
 		_scan_nearby_interactables()
 
 
-func _execute_pending_attack() -> void:
-	if _pending_attack.is_empty():
+func _execute_attack_payload(payload: Dictionary) -> void:
+	if payload.is_empty():
 		return
-	var mode: String = str(_pending_attack.get("mode", "melee"))
-	var dmg: int = int(_pending_attack.get("damage", 20))
+	var mode: String = str(payload.get("mode", "melee"))
+	var dmg: int = int(payload.get("damage", 20))
 	var world_node: Node = get_parent()
 
 	if mode == "projectile":
-		var pkind: String = str(_pending_attack.get("proj_kind", "arrow_a"))
+		var pkind: String = str(payload.get("proj_kind", "arrow_a"))
 		var origin: Vector3 = hero_rig.get_left_hand_world_pos() if pkind.begins_with("arrow") else hero_rig.get_right_hand_world_pos()
 		origin += _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
 		var dir: Vector3 = _get_3d_aim_direction(origin)
@@ -975,14 +1105,22 @@ func _execute_pending_attack() -> void:
 		_damage_targets_in_sphere(strike_pos + Vector3(0.0, 0.9, 0.0), 4.8, dmg, "lightning", true, -1.0)
 		return
 
-	# Melee / Heavy / Shield Bash sweep
-	var reach: float = float(_pending_attack.get("range", 2.6))
-	var arc_cos: float = float(_pending_attack.get("arc_cos", 0.25))
-	var is_heavy: bool = bool(_pending_attack.get("is_heavy", false))
-	var crit_c: float = float(_pending_attack.get("crit_chance", 0.15))
+	# Melee / Heavy / Ground-Slam / Shield Bash sweep
+	var reach: float = float(payload.get("range", 2.6))
+	var arc_cos: float = float(payload.get("arc_cos", 0.25))
+	var is_heavy: bool = bool(payload.get("is_heavy", false))
+	var is_slam: bool = bool(payload.get("ground_slam", false))
+	var crit_c: float = float(payload.get("crit_chance", 0.15))
 	var is_crit: bool = randf() < crit_c
 	var final_dmg: int = int(round(float(dmg) * 1.45)) if is_crit else dmg
 	var hit_center: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + _get_flat_aim_forward() * (reach * 0.48)
+
+	# Heavy ground-slam shockwave burst even on ground impact!
+	if is_slam:
+		var slam_pos: Vector3 = global_position + _get_flat_aim_forward() * 1.75 + Vector3(0.0, 0.35, 0.0)
+		BillboardVFX.spawn(world_node, "heavy_hit", slam_pos, 1.35)
+		add_camera_shake(0.18)
+
 	var hit_count: int = _damage_targets_in_sphere(
 		hit_center,
 		reach * 0.78,

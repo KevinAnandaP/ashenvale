@@ -569,28 +569,53 @@ func _refresh_combat_loadout(w: Dictionary) -> void:
 	var wname: String = str(w.get("name", "Weapon"))
 	var dmg: int = int(w.get("damage", 18))
 	var arch: String = str(w.get("archetype", "melee"))
+	var style: String = str(w.get("style", arch))
 	weapon_lbl.text = "%s (%d)" % [wname, dmg]
 
-	match arch:
-		"ranged":
+	match style:
+		"bow":
 			slot_lmb_lbl.text = "Shot"
 			slot_rmb_lbl.text = "Volley"
 			crosshair_dot.color = Color(1.0, 0.94, 0.52, 0.95)
-		"magic":
+		"staff", "wand":
 			slot_lmb_lbl.text = "Bolt"
 			slot_rmb_lbl.text = "Nova"
 			crosshair_dot.color = Color(0.84, 0.62, 1.0, 0.95)
+		"claw":
+			slot_lmb_lbl.text = "Shred"
+			slot_rmb_lbl.text = "Frenzy"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
 		"fist":
-			slot_lmb_lbl.text = "Combo"
-			slot_rmb_lbl.text = "Smash"
+			slot_lmb_lbl.text = "Box"
+			slot_rmb_lbl.text = "Slam"
 			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
 		"dagger":
-			slot_lmb_lbl.text = "Stab"
+			slot_lmb_lbl.text = "Flurry"
 			slot_rmb_lbl.text = "Lunge"
 			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
-		"heavy":
+		"axe":
+			slot_lmb_lbl.text = "Chop"
+			slot_rmb_lbl.text = "Split"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"hammer":
+			slot_lmb_lbl.text = "Crush"
+			slot_rmb_lbl.text = "Quake"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"spear":
+			slot_lmb_lbl.text = "Thrust"
+			slot_rmb_lbl.text = "Impale"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"halberd":
+			slot_lmb_lbl.text = "Sweep"
+			slot_rmb_lbl.text = "Cleave"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"greatsword":
 			slot_lmb_lbl.text = "Cleave"
-			slot_rmb_lbl.text = "Crush"
+			slot_rmb_lbl.text = "Slam"
+			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
+		"katana":
+			slot_lmb_lbl.text = "Iaido"
+			slot_rmb_lbl.text = "Flash"
 			crosshair_dot.color = Color(1.0, 0.96, 0.82, 0.60)
 		_:
 			slot_lmb_lbl.text = "Slash"

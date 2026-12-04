@@ -202,6 +202,15 @@ var equipped_offhand_id: String = "shield_a"
 var completed_quests: Array[String] = []
 var opened_chests: Array[String] = []
 
+# Saved open-world checkpoint state (exact resume on Continue!)
+var has_saved_world_state: bool = false
+var saved_player_pos := Vector3(0.0, 0.5, 5.5)
+var saved_camera_yaw: float = 0.0
+var saved_facing_yaw: float = 0.0
+var saved_time_of_day: float = 0.36
+var saved_torch_on: bool = false
+var saved_weapons_sheathed: bool = false
+
 
 func apply_new_hero_profile(profile: Dictionary) -> void:
 	hero_profile = profile.duplicate(true)
@@ -223,6 +232,13 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 	enemies_defeated = 0
 	completed_quests.clear()
 	opened_chests.clear()
+	has_saved_world_state = false
+	saved_player_pos = Vector3(0.0, 0.5, 5.5)
+	saved_camera_yaw = 0.0
+	saved_facing_yaw = 0.0
+	saved_time_of_day = 0.36
+	saved_torch_on = false
+	saved_weapons_sheathed = false
 
 	var starter_w: String = str(cls.get("starter_weapon", "sword_a"))
 	var starter_off: String = str(cls.get("starter_offhand", ""))
@@ -370,6 +386,28 @@ func add_xp(amount: int) -> void:
 	stats_changed.emit()
 
 
+## Snapshots live player position, camera/facing angles, torch/sheath state, and time of day from the active world.
+func capture_live_world_state() -> void:
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	var player_node: Node = tree.get_first_node_in_group("player")
+	if player_node is Node3D and is_instance_valid(player_node):
+		saved_player_pos = (player_node as Node3D).global_position
+		if player_node.has_method("get_camera_yaw"):
+			saved_camera_yaw = float(player_node.call("get_camera_yaw"))
+		if player_node.has_method("get_facing_yaw"):
+			saved_facing_yaw = float(player_node.call("get_facing_yaw"))
+		if player_node.has_method("is_torch_enabled"):
+			saved_torch_on = bool(player_node.call("is_torch_enabled"))
+		if player_node.has_method("is_weapons_sheathed"):
+			saved_weapons_sheathed = bool(player_node.call("is_weapons_sheathed"))
+		has_saved_world_state = true
+	var world_node: Node = tree.get_first_node_in_group("open_world")
+	if world_node != null and is_instance_valid(world_node) and world_node.has_method("get_time_of_day"):
+		saved_time_of_day = float(world_node.call("get_time_of_day"))
+
+
 func to_save_dict() -> Dictionary:
 	return {
 		"hero_profile": hero_profile.duplicate(true),
@@ -379,7 +417,9 @@ func to_save_dict() -> Dictionary:
 		"max_hp": max_hp,
 		"hp": hp,
 		"max_stamina": max_stamina,
+		"stamina": stamina,
 		"max_mana": max_mana,
+		"mana": mana,
 		"gold": gold,
 		"potions": potions,
 		"enemies_defeated": enemies_defeated,
@@ -389,6 +429,13 @@ func to_save_dict() -> Dictionary:
 		"equipped_offhand_id": equipped_offhand_id,
 		"completed_quests": completed_quests.duplicate(),
 		"opened_chests": opened_chests.duplicate(),
+		"has_saved_world_state": has_saved_world_state,
+		"player_pos": [saved_player_pos.x, saved_player_pos.y, saved_player_pos.z],
+		"camera_yaw": saved_camera_yaw,
+		"facing_yaw": saved_facing_yaw,
+		"time_of_day": saved_time_of_day,
+		"torch_on": saved_torch_on,
+		"weapons_sheathed": saved_weapons_sheathed,
 	}
 
 
@@ -399,11 +446,11 @@ func from_save_dict(data: Dictionary) -> void:
 	xp = int(data.get("xp", 0))
 	xp_to_next = int(data.get("xp_to_next", 100))
 	max_hp = float(data.get("max_hp", 100.0))
-	hp = float(data.get("hp", max_hp))
+	hp = clampf(float(data.get("hp", max_hp)), 1.0, max_hp)
 	max_stamina = float(data.get("max_stamina", 100.0))
-	stamina = max_stamina
+	stamina = clampf(float(data.get("stamina", max_stamina)), 0.0, max_stamina)
 	max_mana = float(data.get("max_mana", 60.0))
-	mana = max_mana
+	mana = clampf(float(data.get("mana", max_mana)), 0.0, max_mana)
 	gold = int(data.get("gold", 25))
 	potions = int(data.get("potions", 3))
 	enemies_defeated = int(data.get("enemies_defeated", 0))
@@ -440,6 +487,19 @@ func from_save_dict(data: Dictionary) -> void:
 	var saved_chests: Array = data.get("opened_chests", []) as Array
 	for cid in saved_chests:
 		opened_chests.append(str(cid))
+
+	has_saved_world_state = bool(data.get("has_saved_world_state", false))
+	var p_arr: Variant = data.get("player_pos", null)
+	if p_arr is Array and (p_arr as Array).size() >= 3:
+		var pa: Array = p_arr as Array
+		saved_player_pos = Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+	else:
+		saved_player_pos = Vector3(0.0, 0.5, 5.5)
+	saved_camera_yaw = float(data.get("camera_yaw", 0.0))
+	saved_facing_yaw = float(data.get("facing_yaw", 0.0))
+	saved_time_of_day = fposmod(float(data.get("time_of_day", 0.36)), 1.0)
+	saved_torch_on = bool(data.get("torch_on", false))
+	saved_weapons_sheathed = bool(data.get("weapons_sheathed", false))
 
 	hero_profile_changed.emit()
 	stats_changed.emit()

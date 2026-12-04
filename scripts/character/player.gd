@@ -147,6 +147,26 @@ func get_facing_yaw() -> float:
 	return rig_pivot.rotation.y if rig_pivot != null else _yaw
 
 
+func is_torch_enabled() -> bool:
+	return hero_rig.is_torch_enabled() if hero_rig != null else false
+
+
+func is_weapons_sheathed() -> bool:
+	return hero_rig.is_weapons_sheathed() if hero_rig != null else false
+
+
+func restore_saved_orientation(cam_yaw: float, face_yaw: float, torch_on: bool, sheathed: bool) -> void:
+	_yaw = cam_yaw
+	camera_pivot.rotation.y = _yaw
+	if rig_pivot != null:
+		rig_pivot.rotation.y = face_yaw
+	if hero_rig != null:
+		hero_rig.set_weapons_sheathed(sheathed)
+		if torch_on and not hero_rig.is_torch_enabled():
+			hero_rig.toggle_torch()
+			torch_state_changed.emit(true)
+
+
 func toggle_torch() -> void:
 	var on: bool = hero_rig.toggle_torch()
 	var am: Node = _am()

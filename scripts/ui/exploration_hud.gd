@@ -228,6 +228,7 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_player.torch_state_changed.connect(_on_torch_changed)
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
 		_player.combat_state_updated.connect(_on_combat_state_updated)
+		_on_torch_changed(_player.is_torch_enabled())
 
 	# Wire baked terrain relief texture & world landmarks into BOTH Minimap & Full Map!
 	if _world != null and _world.has_method("get_map_texture"):
@@ -474,7 +475,8 @@ func _on_resume() -> void:
 
 func _on_save() -> void:
 	if SaveManager.save_game():
-		_show_toast("Hero progress saved!")
+		AudioManager.play_ui("select", -5.0)
+		_show_toast("Progress & location saved!")
 
 
 func _on_toggle_torch() -> void:

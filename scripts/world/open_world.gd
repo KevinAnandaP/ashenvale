@@ -23,6 +23,7 @@ var _grass_vis_range: float = 90.0
 
 var _light_update_timer: float = 0.0
 var _flicker_timer: float = 0.0
+var _autosave_timer: float = 0.0
 var _last_cull_yaw: float = -999.0
 var _last_cull_pos := Vector2(99999.0, 99999.0)
 var _last_queue_yaw: float = -999.0
@@ -99,6 +100,7 @@ var _fog_range_mult: float = 1.0
 
 
 func _ready() -> void:
+	add_to_group("open_world")
 	_foliage_shader = load(FOLIAGE_SHADER_PATH) as Shader if ResourceLoader.exists(FOLIAGE_SHADER_PATH) else null
 	_desert_rock_tex = load(DESERT_ROCK_TEX_PATH) as Texture2D if ResourceLoader.exists(DESERT_ROCK_TEX_PATH) else null
 
@@ -106,10 +108,27 @@ func _ready() -> void:
 	_init_open_world_terrain()
 	_apply_render_distance_settings(false)
 
-	# Build center 3x3 chunks immediately so spawn ground & outpost sightlines are solid on frame 1!
+	# Determine spawn point FIRST (either exact saved Continue position or Outpost spawn!)
+	var spawn_x: float = 0.0
+	var spawn_z: float = 5.5
+	var restore_saved: bool = GameManager.has_saved_world_state
+	if restore_saved:
+		var bound: float = WORLD_SIZE * 0.465
+		spawn_x = clampf(GameManager.saved_player_pos.x, -bound, bound)
+		spawn_z = clampf(GameManager.saved_player_pos.z, -bound, bound)
+		_time_of_day = GameManager.saved_time_of_day
+
+	var spawn_chunk := Vector2i(int(floor(spawn_x / CHUNK_SIZE)), int(floor(spawn_z / CHUNK_SIZE)))
+	var min_c: int = -int(HALF_WORLD / CHUNK_SIZE)
+	var max_c: int = int(HALF_WORLD / CHUNK_SIZE) - 1
+
+	# Build 3x3 chunks immediately around the actual spawn/continue chunk so ground collider is 100% solid on frame 1!
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
-			_build_chunk_at(Vector2i(dx, dz))
+			var c := Vector2i(spawn_chunk.x + dx, spawn_chunk.y + dz)
+			if c.x >= min_c and c.x <= max_c and c.y >= min_c and c.y <= max_c:
+				_build_chunk_at(c)
+	_last_player_chunk = spawn_chunk
 	_update_horizon_cutout()
 
 	_build_ranger_outpost()
@@ -118,12 +137,19 @@ func _ready() -> void:
 	_setup_ambient_world_particles()
 	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 256)
 
-	var spawn_y: float = terrain.get_height(0.0, 5.5) + 0.15
-	player.global_position = Vector3(0.0, spawn_y, 5.5)
+	var ground_y: float = terrain.get_height(spawn_x, spawn_z)
+	var spawn_y: float = maxf(ground_y + 0.15, GameManager.saved_player_pos.y + 0.08) if restore_saved else (ground_y + 0.15)
+	player.global_position = Vector3(spawn_x, spawn_y, spawn_z)
 	player.terrain_ref = terrain
-	_last_player_chunk = Vector2i(0, 0)
+	if restore_saved:
+		player.restore_saved_orientation(
+			GameManager.saved_camera_yaw,
+			GameManager.saved_facing_yaw,
+			GameManager.saved_torch_on,
+			GameManager.saved_weapons_sheathed
+		)
 	_apply_render_distance_settings(true)
-	_queue_surrounding_chunks(Vector2i(0, 0))
+	_queue_surrounding_chunks(spawn_chunk)
 	_update_camera_facing_culling(true)
 
 	if hud.has_method("bind_world"):
@@ -133,6 +159,13 @@ func _ready() -> void:
 	_check_player_biome(true)
 	if SaveManager != null and not SaveManager.settings_changed.is_connected(_on_settings_changed):
 		SaveManager.settings_changed.connect(_on_settings_changed)
+
+
+func _notification(what: int) -> void:
+	# Auto-save exact position, time, inventory, and progress even when closing the game window directly with [X]!
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		SaveManager.save_game()
+		SaveManager.save_settings()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -158,6 +191,10 @@ func get_map_markers() -> Array[Dictionary]:
 
 func get_world_size() -> float:
 	return WORLD_SIZE
+
+
+func get_time_of_day() -> float:
+	return _time_of_day
 
 
 func _on_settings_changed() -> void:
@@ -306,6 +343,13 @@ func _process(delta: float) -> void:
 	if _biome_check_timer >= 0.45:
 		_biome_check_timer = 0.0
 		_check_player_biome(false)
+
+	# Quiet periodic auto-save every 10s so even an abrupt editor stop preserves your exact location!
+	_autosave_timer += delta
+	if _autosave_timer >= 10.0:
+		_autosave_timer = 0.0
+		if player != null and player.is_on_floor():
+			SaveManager.save_game()
 
 
 ## Hides chunks strictly behind the camera frustum cone & outside Render Distance!

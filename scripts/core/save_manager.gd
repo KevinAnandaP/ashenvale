@@ -89,6 +89,8 @@ func save_game() -> bool:
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm == null or not gm.has_method("to_save_dict"):
 		return false
+	if gm.has_method("capture_live_world_state"):
+		gm.call("capture_live_world_state")
 	var data: Dictionary = gm.call("to_save_dict") as Dictionary
 	return save_dict(data)
 

@@ -338,6 +338,10 @@ func is_weapons_sheathed() -> bool:
 	return _weapons_sheathed
 
 
+func is_torch_enabled() -> bool:
+	return _torch_enabled
+
+
 ## Returns true when the character is actively holding a shield in their left hand.
 func has_shield_equipped() -> bool:
 	if _weapons_sheathed or _torch_enabled or _current_offhand_id.is_empty():

@@ -214,9 +214,10 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 			if spacked != null:
 				var sinst: Node3D = spacked.instantiate() as Node3D
 				_left_hand_socket.add_child(sinst)
-				sinst.position = Vector3(0.0, 0.05, -0.02)
-				sinst.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+				sinst.position = Vector3(0.0, 0.06, -0.02)
+				sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
 				sinst.scale = Vector3(0.60, 0.60, 0.60)
+				sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
 				_left_weapon_node = sinst
 
 

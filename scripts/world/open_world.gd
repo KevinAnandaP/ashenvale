@@ -81,6 +81,10 @@ var _current_biome: String = ""
 var _biome_check_timer: float = 0.0
 var _last_time_label: String = ""
 
+var _fog_biome_color := Color(0.64, 0.84, 0.96)
+var _fog_biome_weight: float = 0.22
+var _fog_range_mult: float = 1.0
+
 
 func _ready() -> void:
 	_foliage_shader = load(FOLIAGE_SHADER_PATH) as Shader if ResourceLoader.exists(FOLIAGE_SHADER_PATH) else null
@@ -127,6 +131,27 @@ func advance_time_of_day(step: float = 0.14) -> void:
 
 
 func _process(delta: float) -> void:
+	# Smoothly adapt stylized fog tint & depth range to the current biome
+	var target_fog_col := Color(0.64, 0.84, 0.96)
+	var target_fog_w: float = 0.22
+	var target_range: float = 1.0
+	if _current_biome == "Amber Autumn Ridge":
+		target_fog_col = Color(0.94, 0.78, 0.56)
+		target_fog_w = 0.52
+		target_range = 0.94
+	elif _current_biome == "Sunbleached Badlands":
+		target_fog_col = Color(0.96, 0.84, 0.64)
+		target_fog_w = 0.60
+		target_range = 0.90
+	elif _current_biome == "Shadowed Twisted Grove":
+		target_fog_col = Color(0.36, 0.26, 0.54)
+		target_fog_w = 0.78
+		target_range = 0.58
+	var fog_blend: float = clampf(delta * 1.4, 0.0, 1.0)
+	_fog_biome_color = _fog_biome_color.lerp(target_fog_col, fog_blend)
+	_fog_biome_weight = lerpf(_fog_biome_weight, target_fog_w, fog_blend)
+	_fog_range_mult = lerpf(_fog_range_mult, target_range, fog_blend)
+
 	# Gentle 7-minute full day/night cycle
 	_time_of_day = fmod(_time_of_day + delta * 0.0024, 1.0)
 	_apply_lighting_for_time()
@@ -432,7 +457,15 @@ func _build_chunk_at(coord: Vector2i) -> void:
 
 
 func _apply_lighting_for_time() -> void:
-	var info: Dictionary = SkyController.update_day_night(_time_of_day, sun, world_env, _sky_mat)
+	var info: Dictionary = SkyController.update_day_night(
+		_time_of_day,
+		sun,
+		world_env,
+		_sky_mat,
+		_fog_biome_color,
+		_fog_biome_weight,
+		_fog_range_mult
+	)
 	var label: String = str(info["label"])
 	var is_night: bool = bool(info["is_night"])
 	if label != _last_time_label:

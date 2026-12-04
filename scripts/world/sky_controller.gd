@@ -68,18 +68,58 @@ static func apply_to_environment(world_env: WorldEnvironment, cloud_density: flo
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.65
-	# CRITICAL: Keep fog from washing out the sky shader & clouds!
-	env.fog_sky_affect = 0.05
+
+	# Cinematic ACES Tonemapping + Color Grading + Crisp Stylized Screen Bloom + Aerial Depth/Valley Fog
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.05
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.14
+
+	# Lush stylized Bloom halo on sun horizon, torches, lanterns, fireflies, weapon glints & magic gems
+	env.glow_enabled = true
+	env.glow_normalized = false
+	env.glow_intensity = 0.72
+	env.glow_strength = 0.96
+	env.glow_bloom = 0.24
+	env.glow_hdr_threshold = 0.90
+	env.glow_hdr_scale = 2.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.set("glow_levels/1", 0.0)
+	env.set("glow_levels/2", 0.45)
+	env.set("glow_levels/3", 1.0)
+	env.set("glow_levels/4", 0.80)
+	env.set("glow_levels/5", 0.45)
+	env.set("glow_levels/6", 0.18)
+	env.set("glow_levels/7", 0.0)
+
+	env.ssao_enabled = true
+	env.ssao_radius = 0.85
+	env.ssao_intensity = 1.35
+
+	# Stylized Depth + Low-Valley Mist Fog: crystal-clear hero foreground, sun-scattered haze on distant ridges!
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 32.0
+	env.fog_depth_end = 280.0
+	env.fog_depth_curve = 1.35
+	env.fog_sun_scatter = 0.55
+	env.fog_height = -1.5
+	env.fog_height_density = 0.035
+	env.fog_sky_affect = 0.12
 	return mat
 
 
-## Updates DirectionalLight3D orbit + Environment lighting/fog for time_0_to_1
-## (0.0=Midnight, 0.25=Sunrise, 0.50=Noon, 0.75=Sunset).
+## Updates DirectionalLight3D orbit + Environment lighting/fog/bloom for time_0_to_1
+## (0.0=Midnight, 0.25=Sunrise, 0.50=Noon, 0.75=Sunset) with optional biome fog styling.
 static func update_day_night(
 	time_0_to_1: float,
 	sun: DirectionalLight3D,
 	world_env: WorldEnvironment,
-	sky_mat: ShaderMaterial
+	sky_mat: ShaderMaterial,
+	biome_fog_color: Color = Color(0.66, 0.84, 0.97),
+	biome_fog_weight: float = 0.0,
+	biome_fog_range_mult: float = 1.0
 ) -> Dictionary:
 	# Orbit sun cleanly around X so LIGHT0_DIRECTION.y goes -1 (midnight) -> 0 (sunrise) -> +1 (noon) -> 0 (sunset)
 	var orbit_deg: float = 90.0 - time_0_to_1 * 360.0
@@ -100,8 +140,15 @@ static func update_day_night(
 	var env: Environment = world_env.environment
 	if env != null:
 		env.ambient_light_energy = lerpf(0.28, 0.72, day_amt)
-		env.fog_light_color = Color(0.10, 0.15, 0.28).lerp(Color(0.72, 0.87, 0.96), day_amt).lerp(Color(0.92, 0.55, 0.34), sunset_amt * 0.65)
-		env.fog_density = lerpf(0.0042, 0.0022, day_amt)
+		var base_fog_col: Color = Color(0.08, 0.14, 0.28).lerp(Color(0.66, 0.84, 0.97), day_amt).lerp(Color(0.96, 0.56, 0.30), sunset_amt * 0.78)
+		var lit_biome_fog: Color = biome_fog_color * lerpf(0.32, 1.0, day_amt)
+		env.fog_light_color = base_fog_col.lerp(lit_biome_fog, clampf(biome_fog_weight, 0.0, 0.85))
+		env.fog_light_energy = lerpf(0.58, 1.18, day_amt)
+		env.fog_depth_begin = lerpf(18.0, 34.0, day_amt) * biome_fog_range_mult
+		env.fog_depth_end = lerpf(165.0, 290.0, day_amt) * biome_fog_range_mult
+		env.fog_sun_scatter = lerpf(0.18, 0.58, clampf(day_amt + sunset_amt * 0.65, 0.0, 1.0))
+		# Slightly dreamier bloom at sunset & starry night so torches, fireflies, and horizon glow richly!
+		env.glow_bloom = lerpf(0.22, 0.32, clampf(sunset_amt * 0.8 + (1.0 - day_amt) * 0.45, 0.0, 1.0))
 
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("day_night_mix", clampf(sun_elev, -1.0, 1.0))

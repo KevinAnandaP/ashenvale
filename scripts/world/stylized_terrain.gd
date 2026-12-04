@@ -47,6 +47,8 @@ func configure_noise(seed_val: int = 1337) -> void:
 	if _shared_material == null and ResourceLoader.exists(TERRAIN_SHADER_PATH):
 		_shared_material = ShaderMaterial.new()
 		_shared_material.shader = load(TERRAIN_SHADER_PATH) as Shader
+	if _shared_material != null:
+		_shared_material.set_shader_parameter("is_open_world", open_world_mode)
 	if _foliage_shader == null and ResourceLoader.exists(FOLIAGE_SHADER_PATH):
 		_foliage_shader = load(FOLIAGE_SHADER_PATH) as Shader
 
@@ -226,6 +228,7 @@ func build_horizon_backdrop(subdivisions: int = 64) -> MeshInstance3D:
 	if ResourceLoader.exists(TERRAIN_SHADER_PATH):
 		_horizon_material = ShaderMaterial.new()
 		_horizon_material.shader = load(TERRAIN_SHADER_PATH) as Shader
+		_horizon_material.set_shader_parameter("is_open_world", open_world_mode)
 		_horizon_material.set_shader_parameter("is_horizon_backdrop", true)
 		_horizon_material.set_shader_parameter("active_bounds", Vector4(-80.0, -80.0, 80.0, 80.0))
 		mi.material_override = _horizon_material

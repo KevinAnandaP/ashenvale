@@ -11,6 +11,11 @@ extends Node3D
 const BASE_DIR := "res://assets/models/characters/base/"
 const OUTFIT_DIR := "res://assets/models/characters/outfits/"
 const HAIR_DIR := "res://assets/models/characters/hairstyles/"
+const WEAPON_HD_SHADER_PATH := "res://assets/shaders/character/stylized_weapon_hd.gdshader"
+
+static var _cached_weapon_shader: Shader = null
+static var _cached_cloth_detail_normal: Texture2D = null
+static var _cached_detail_weight_tex: Texture2D = null
 
 const HAIRSTYLE_OPTIONS: Array[Dictionary] = [
 	{"id": "Hair_SimpleParted", "label": "Parted"},
@@ -142,13 +147,17 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 		if pelvis_h > 0.1:
 			_skeleton.motion_scale = pelvis_h / 0.918
 
-	# Keep ONLY Head/Neck (and bare Hands for Peasant) using exact bone weights -> zero skin overlap!
-	_prepare_base_meshes(base_root, is_female, skin_tone, outfit_name, hair_color)
+	# Load matching skin texture once so BOTH the base head AND exposed outfit forearms/hands match 100%!
+	var skin_tex: Texture2D = _load_skin_texture(is_female, skin_tone)
+
+	# Keep ONLY Head & Neck from the base body mesh (every outfit includes its own full arms & hands!)
+	# -> 100% eliminates hand/wrist/forearm skin overlapping on BOTH Male & Female, Peasant & Ranger!
+	_prepare_base_meshes(base_root, skin_tex, hair_color)
 
 	# 2. Attach Modular Outfit meshes onto the SAME master Skeleton3D
 	var gender_prefix: String = "Female_" if is_female else "Male_"
 	var outfit_file: String = gender_prefix + ("Ranger.gltf" if outfit_name == "ranger" else "Peasant.gltf")
-	_attach_outfit_meshes(OUTFIT_DIR + outfit_file, outfit_name, outfit_variant, show_hood, show_pauldrons)
+	_attach_outfit_meshes(OUTFIT_DIR + outfit_file, outfit_name, outfit_variant, show_hood, show_pauldrons, skin_tex)
 
 	# 3. Attach Rigged Hairstyle & Beard onto the SAME master Skeleton3D
 	var effective_hood: bool = show_hood and outfit_name == "ranger"
@@ -240,6 +249,7 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					inst.basis = Basis(Vector3.RIGHT, deg_to_rad(80.0)) * Basis(Vector3.UP, deg_to_rad(90.0))
 					inst.scale = Vector3(sc, sc, sc)
 					_right_weapon_node = inst
+				_enhance_weapon_materials(inst, archetype)
 
 	# Offhand shield / grimoire / dual-wield dagger
 	if _left_weapon_node == null and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
@@ -257,6 +267,7 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 						sback.position = Vector3(0.0, 0.05, -0.24)
 						sback.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 						sback.scale = Vector3(0.58, 0.58, 0.58)
+						_enhance_weapon_materials(sback, "shield")
 						_left_weapon_node = sback
 				elif not _torch_enabled:
 					var sinst: Node3D = spacked.instantiate() as Node3D
@@ -274,6 +285,7 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 						sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
 						sinst.scale = Vector3(0.60, 0.60, 0.60)
 						sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
+					_enhance_weapon_materials(sinst, skind)
 					_left_weapon_node = sinst
 
 
@@ -319,13 +331,15 @@ func _build_handheld_torch() -> Node3D:
 	# 1. Tapered Wooden Shaft
 	var wood_mat := StandardMaterial3D.new()
 	wood_mat.albedo_color = Color(0.38, 0.23, 0.12)
-	wood_mat.roughness = 0.88
+	wood_mat.roughness = 0.84
+	wood_mat.rim_enabled = true
+	wood_mat.rim = 0.18
 	var shaft := MeshInstance3D.new()
 	var shaft_cyl := CylinderMesh.new()
 	shaft_cyl.top_radius = 0.036
 	shaft_cyl.bottom_radius = 0.022
 	shaft_cyl.height = 0.54
-	shaft_cyl.radial_segments = 8
+	shaft_cyl.radial_segments = 12
 	shaft_cyl.material = wood_mat
 	shaft.mesh = shaft_cyl
 	shaft.position = Vector3(0.0, 0.14, 0.0)
@@ -334,13 +348,13 @@ func _build_handheld_torch() -> Node3D:
 	# 2. Dark Leather Grip Band around the handle
 	var grip_mat := StandardMaterial3D.new()
 	grip_mat.albedo_color = Color(0.20, 0.12, 0.08)
-	grip_mat.roughness = 0.92
+	grip_mat.roughness = 0.90
 	var grip := MeshInstance3D.new()
 	var grip_cyl := CylinderMesh.new()
 	grip_cyl.top_radius = 0.032
 	grip_cyl.bottom_radius = 0.030
 	grip_cyl.height = 0.15
-	grip_cyl.radial_segments = 8
+	grip_cyl.radial_segments = 12
 	grip_cyl.material = grip_mat
 	grip.mesh = grip_cyl
 	grip.position = Vector3(0.0, 0.0, 0.0)
@@ -348,15 +362,17 @@ func _build_handheld_torch() -> Node3D:
 
 	# 3. Forged Iron Brazier Collar & Cup at top
 	var iron_mat := StandardMaterial3D.new()
-	iron_mat.albedo_color = Color(0.24, 0.26, 0.30)
-	iron_mat.metallic = 0.72
-	iron_mat.roughness = 0.48
+	iron_mat.albedo_color = Color(0.26, 0.29, 0.34)
+	iron_mat.metallic = 0.82
+	iron_mat.roughness = 0.32
+	iron_mat.rim_enabled = true
+	iron_mat.rim = 0.30
 	var cup := MeshInstance3D.new()
 	var cup_cyl := CylinderMesh.new()
 	cup_cyl.top_radius = 0.072
 	cup_cyl.bottom_radius = 0.038
 	cup_cyl.height = 0.11
-	cup_cyl.radial_segments = 8
+	cup_cyl.radial_segments = 12
 	cup_cyl.material = iron_mat
 	cup.mesh = cup_cyl
 	cup.position = Vector3(0.0, 0.43, 0.0)
@@ -366,32 +382,32 @@ func _build_handheld_torch() -> Node3D:
 	var coal_mat := StandardMaterial3D.new()
 	coal_mat.albedo_color = Color(0.25, 0.09, 0.04)
 	coal_mat.emission_enabled = true
-	coal_mat.emission = Color(1.0, 0.32, 0.05)
-	coal_mat.emission_energy_multiplier = 2.0
+	coal_mat.emission = Color(1.0, 0.34, 0.05)
+	coal_mat.emission_energy_multiplier = 2.6
 	var coal := MeshInstance3D.new()
 	var coal_sph := SphereMesh.new()
 	coal_sph.radius = 0.058
 	coal_sph.height = 0.09
-	coal_sph.radial_segments = 8
-	coal_sph.rings = 4
+	coal_sph.radial_segments = 12
+	coal_sph.rings = 6
 	coal_sph.material = coal_mat
 	coal.mesh = coal_sph
 	coal.position = Vector3(0.0, 0.48, 0.0)
 	root.add_child(coal)
 
-	# 5. Stylized Animated Flame Cone
+	# 5. Stylized Animated Flame Cone (bright HDR so Bloom creates a soft fire halo!)
 	var flame_mat := StandardMaterial3D.new()
 	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flame_mat.albedo_color = Color(1.0, 0.78, 0.22)
+	flame_mat.albedo_color = Color(1.0, 0.82, 0.28)
 	flame_mat.emission_enabled = true
-	flame_mat.emission = Color(1.0, 0.56, 0.12)
-	flame_mat.emission_energy_multiplier = 4.2
+	flame_mat.emission = Color(1.0, 0.58, 0.14)
+	flame_mat.emission_energy_multiplier = 5.4
 	_torch_flame = MeshInstance3D.new()
 	var flame_mesh := CylinderMesh.new()
-	flame_mesh.top_radius = 0.005
+	flame_mesh.top_radius = 0.004
 	flame_mesh.bottom_radius = 0.056
 	flame_mesh.height = 0.18
-	flame_mesh.radial_segments = 7
+	flame_mesh.radial_segments = 10
 	flame_mesh.material = flame_mat
 	_torch_flame.mesh = flame_mesh
 	_torch_flame.position = Vector3(0.0, 0.57, 0.0)
@@ -505,16 +521,17 @@ func _on_animation_finished(_anim_name: StringName) -> void:
 		travel(_return_loco_state, 0.16)
 
 
-func _prepare_base_meshes(base_root: Node, is_female: bool, skin_tone: String, outfit_name: String, hair_color: Color) -> void:
+func _load_skin_texture(is_female: bool, skin_tone: String) -> Texture2D:
 	var skin_file: String = ""
 	if is_female:
 		skin_file = "T_Superhero_Female_Light_BaseColor.png" if skin_tone == "light" else "T_Superhero_Female_Dark_BaseColor.png"
 	else:
 		skin_file = "T_Superhero_Male_Ligh.png" if skin_tone == "light" else "T_Superhero_Male_Dark.png"
+	return load(BASE_DIR + skin_file) as Texture2D if ResourceLoader.exists(BASE_DIR + skin_file) else null
 
-	var skin_tex: Texture2D = load(BASE_DIR + skin_file) as Texture2D if ResourceLoader.exists(BASE_DIR + skin_file) else null
 
-	# Exact bone-index whitelist so ZERO skin pokes through shoulders/chest/gloves!
+func _prepare_base_meshes(base_root: Node, skin_tex: Texture2D, hair_color: Color) -> void:
+	# Strict Head & Neck whitelist ONLY (every outfit already includes its own complete arms & hands!)
 	var allowed_bones: Dictionary = {}
 	var head_bones: PackedStringArray = PackedStringArray(["Head", "neck_01"])
 	for bname in head_bones:
@@ -522,33 +539,26 @@ func _prepare_base_meshes(base_root: Node, is_female: bool, skin_tone: String, o
 		if idx != -1:
 			allowed_bones[idx] = true
 
-	var forearm_bones: Dictionary = {}
-	if outfit_name == "peasant":
-		for b_idx in _skeleton.get_bone_count():
-			var bn: String = _skeleton.get_bone_name(b_idx).to_lower()
-			if bn.begins_with("hand_") or bn.begins_with("index_") or bn.begins_with("middle_") or bn.begins_with("ring_") or bn.begins_with("pinky_") or bn.begins_with("thumb_"):
-				allowed_bones[b_idx] = true
-			elif bn.begins_with("lowerarm_"):
-				forearm_bones[b_idx] = true
-
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(base_root, meshes)
 	for mi in meshes:
 		var lower_name: String = mi.name.to_lower()
 		if lower_name.contains("eyebrow"):
 			_tint_all_surfaces(mi, hair_color)
+			_enhance_character_mesh_hd(mi, "hair", null)
 		elif lower_name.contains("eye"):
-			continue
+			_enhance_character_mesh_hd(mi, "eye", null)
 		else:
 			if mi.mesh != null:
-				var filtered: ArrayMesh = _build_bone_filtered_mesh(mi.mesh, allowed_bones, forearm_bones, 0.46 if is_female else 0.50)
+				var filtered: ArrayMesh = _build_bone_filtered_mesh(mi.mesh, allowed_bones)
 				if filtered.get_surface_count() > 0:
 					mi.mesh = filtered
 			if skin_tex != null:
 				_replace_albedo_texture(mi, skin_tex)
+			_enhance_character_mesh_hd(mi, "skin", null)
 
 
-func _build_bone_filtered_mesh(src_mesh: Mesh, allowed_bones: Dictionary, forearm_bones: Dictionary, cuff_x: float) -> ArrayMesh:
+func _build_bone_filtered_mesh(src_mesh: Mesh, allowed_bones: Dictionary) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for s in src_mesh.get_surface_count():
 		var arrays: Array = src_mesh.surface_get_arrays(s)
@@ -569,19 +579,12 @@ func _build_bone_filtered_mesh(src_mesh: Mesh, allowed_bones: Dictionary, forear
 		vert_allowed.resize(verts.size())
 		for vi in verts.size():
 			var allowed_w: float = 0.0
-			var forearm_w: float = 0.0
 			var base_off: int = vi * bones_per_vert
 			for k in bones_per_vert:
 				var w: float = weights_arr[base_off + k]
-				var b_id: int = bones_arr[base_off + k]
-				if w > 0.001:
-					if allowed_bones.has(b_id):
-						allowed_w += w
-					elif forearm_bones.has(b_id):
-						forearm_w += w
-			var is_past_cuff: bool = absf(verts[vi].x) >= cuff_x
-			var total_w: float = allowed_w + (forearm_w if is_past_cuff else 0.0)
-			vert_allowed[vi] = 1 if total_w >= 0.45 else 0
+				if w > 0.001 and allowed_bones.has(bones_arr[base_off + k]):
+					allowed_w += w
+			vert_allowed[vi] = 1 if allowed_w >= 0.45 else 0
 
 		var kept_indices := PackedInt32Array()
 		var i: int = 0
@@ -616,7 +619,7 @@ func _build_bone_filtered_mesh(src_mesh: Mesh, allowed_bones: Dictionary, forear
 	return out
 
 
-func _attach_outfit_meshes(gltf_path: String, outfit_name: String, variant: int, show_hood: bool, show_pauldrons: bool) -> void:
+func _attach_outfit_meshes(gltf_path: String, outfit_name: String, variant: int, show_hood: bool, show_pauldrons: bool, skin_tex: Texture2D) -> void:
 	if not ResourceLoader.exists(gltf_path):
 		push_warning("ModularCharacterRig: Missing outfit " + gltf_path)
 		return
@@ -626,11 +629,15 @@ func _attach_outfit_meshes(gltf_path: String, outfit_name: String, variant: int,
 	var temp_inst: Node = packed.instantiate()
 
 	var alt_tex_path: String = ""
+	var orm_tex_path: String = ""
 	if outfit_name == "peasant":
 		alt_tex_path = OUTFIT_DIR + ("T_Peasant_2_BaseColor.png" if variant == 2 else "T_Peasant_BaseColor.png")
+		orm_tex_path = OUTFIT_DIR + "T_Peasant_ORM.png"
 	else:
 		alt_tex_path = OUTFIT_DIR + ("T_Ranger_3_BaseColor.png" if variant == 2 else "T_Ranger_BaseColor.png")
+		orm_tex_path = OUTFIT_DIR + "T_Ranger_ORM.png"
 	var outfit_tex: Texture2D = load(alt_tex_path) as Texture2D if ResourceLoader.exists(alt_tex_path) else null
+	var orm_tex: Texture2D = load(orm_tex_path) as Texture2D if ResourceLoader.exists(orm_tex_path) else null
 
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(temp_inst, meshes)
@@ -643,8 +650,30 @@ func _attach_outfit_meshes(gltf_path: String, outfit_name: String, variant: int,
 		mi.get_parent().remove_child(mi)
 		_skeleton.add_child(mi)
 		mi.skeleton = NodePath("..")
-		if outfit_tex != null:
-			_replace_albedo_texture(mi, outfit_tex)
+		# Per-surface assignment: preserve exposed hand/forearm SKIN surfaces (MI_Regular_Male/Female)
+		# with the hero's exact skin tone instead of painting them with clothing fabric!
+		for surf in mi.get_surface_override_material_count():
+			var mat: Material = mi.get_active_material(surf)
+			if not (mat is StandardMaterial3D):
+				continue
+			var smat: StandardMaterial3D = mat as StandardMaterial3D
+			var mat_lower: String = smat.resource_name.to_lower()
+			var tex_lower: String = smat.albedo_texture.resource_path.to_lower() if smat.albedo_texture != null else ""
+			var is_skin_surf: bool = (
+				mat_lower.contains("regular")
+				or mat_lower.contains("superhero")
+				or mat_lower.contains("skin")
+				or tex_lower.contains("regular")
+				or tex_lower.contains("superhero")
+			)
+			if is_skin_surf:
+				if skin_tex != null:
+					_replace_surface_albedo(mi, surf, skin_tex)
+				_enhance_character_surface_hd(mi, surf, "skin", null)
+			else:
+				if outfit_tex != null:
+					_replace_surface_albedo(mi, surf, outfit_tex)
+				_enhance_character_surface_hd(mi, surf, "cloth", orm_tex)
 
 	temp_inst.free()
 
@@ -663,6 +692,7 @@ func _attach_hair_mesh(gltf_path: String, tint: Color) -> void:
 		_skeleton.add_child(mi)
 		mi.skeleton = NodePath("..")
 		_tint_all_surfaces(mi, tint)
+		_enhance_character_mesh_hd(mi, "hair", null)
 	temp_inst.free()
 
 
@@ -698,11 +728,15 @@ func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
 
 func _replace_albedo_texture(mi: MeshInstance3D, tex: Texture2D) -> void:
 	for surf in mi.get_surface_override_material_count():
-		var mat: Material = mi.get_active_material(surf)
-		if mat is StandardMaterial3D:
-			var dup: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-			dup.albedo_texture = tex
-			mi.set_surface_override_material(surf, dup)
+		_replace_surface_albedo(mi, surf, tex)
+
+
+func _replace_surface_albedo(mi: MeshInstance3D, surf: int, tex: Texture2D) -> void:
+	var mat: Material = mi.get_active_material(surf)
+	if mat is StandardMaterial3D:
+		var dup: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+		dup.albedo_texture = tex
+		mi.set_surface_override_material(surf, dup)
 
 
 func _tint_all_surfaces(mi: MeshInstance3D, color: Color) -> void:
@@ -712,3 +746,144 @@ func _tint_all_surfaces(mi: MeshInstance3D, color: Color) -> void:
 			var dup: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 			dup.albedo_color = color
 			mi.set_surface_override_material(surf, dup)
+
+
+static func _get_cloth_detail_normal() -> Texture2D:
+	if _cached_cloth_detail_normal == null:
+		var n := FastNoiseLite.new()
+		n.seed = 4096
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.28
+		n.fractal_type = FastNoiseLite.FRACTAL_FBM
+		n.fractal_octaves = 4
+		var nt := NoiseTexture2D.new()
+		nt.width = 512
+		nt.height = 512
+		nt.seamless = true
+		nt.as_normal_map = true
+		nt.bump_strength = 3.2
+		nt.noise = n
+		_cached_cloth_detail_normal = nt
+	return _cached_cloth_detail_normal
+
+
+static func _get_detail_weight_tex() -> Texture2D:
+	if _cached_detail_weight_tex == null:
+		# Pure white RGB with 0.28 alpha so BLEND_MODE_MUL keeps albedo 100% untouched
+		# while gently layering 28% fine cloth/leather weave onto the 4K sculpted outfit normal map!
+		var img: Image = Image.create_empty(2, 2, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1.0, 1.0, 1.0, 0.28))
+		_cached_detail_weight_tex = ImageTexture.create_from_image(img)
+	return _cached_detail_weight_tex
+
+
+static func _get_weapon_hd_shader() -> Shader:
+	if _cached_weapon_shader == null and ResourceLoader.exists(WEAPON_HD_SHADER_PATH):
+		_cached_weapon_shader = load(WEAPON_HD_SHADER_PATH) as Shader
+	return _cached_weapon_shader
+
+
+## Boosts character/outfit/hair/eye PBR crispness to full 4K HD:
+## 16x anisotropic filtering, 4K ORM baked ambient occlusion, stronger sculpted normals,
+## fine cloth/leather micro-weave detail normal, glossy eye catchlights, and stylized rim highlights!
+func _enhance_character_mesh_hd(mi: MeshInstance3D, surface_kind: String, orm_tex: Texture2D) -> void:
+	for surf in mi.get_surface_override_material_count():
+		_enhance_character_surface_hd(mi, surf, surface_kind, orm_tex)
+
+
+func _enhance_character_surface_hd(mi: MeshInstance3D, surf: int, surface_kind: String, orm_tex: Texture2D) -> void:
+	var mat: Material = mi.get_active_material(surf)
+	if not (mat is StandardMaterial3D):
+		return
+	var dup: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+	dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+
+	if surface_kind == "eye":
+		dup.roughness = 0.14
+		dup.metallic_specular = 0.85
+		dup.clearcoat_enabled = true
+		dup.clearcoat = 0.65
+		dup.clearcoat_roughness = 0.10
+		dup.rim_enabled = true
+		dup.rim = 0.22
+		dup.rim_tint = 0.25
+	elif surface_kind == "hair":
+		if dup.normal_enabled:
+			dup.normal_scale = 1.35
+		dup.roughness = 0.46
+		dup.anisotropy_enabled = true
+		dup.anisotropy = 0.45
+		dup.rim_enabled = true
+		dup.rim = 0.30
+		dup.rim_tint = 0.40
+	elif surface_kind == "skin":
+		if dup.normal_enabled:
+			dup.normal_scale = 1.20
+		dup.roughness = 0.60
+		dup.metallic = 0.0
+		dup.metallic_specular = 0.42
+		dup.rim_enabled = true
+		dup.rim = 0.22
+		dup.rim_tint = 0.65
+	else:
+		# 4K Cloth / Leather / Armor outfit surfaces
+		if dup.normal_enabled:
+			dup.normal_scale = 1.48
+		if orm_tex != null:
+			dup.ao_enabled = true
+			dup.ao_texture = orm_tex
+			dup.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			dup.ao_light_affect = 0.36
+		dup.detail_enabled = true
+		dup.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+		dup.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
+		dup.detail_albedo = _get_detail_weight_tex()
+		dup.detail_normal = _get_cloth_detail_normal()
+		dup.rim_enabled = true
+		dup.rim = 0.26
+		dup.rim_tint = 0.42
+
+	mi.set_surface_override_material(surf, dup)
+
+
+## Upgrades KayKit weapons & shields with our custom HD forged-steel / wood-grain / glowing-gem PBR shader,
+## and upgrades textured offhand props (like the Arcanist Grimoire) with 16x anisotropic crisp PBR!
+func _enhance_weapon_materials(root: Node, archetype: String) -> void:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(root, meshes)
+	var weapon_shader: Shader = _get_weapon_hd_shader()
+	var is_metal_heavy: bool = archetype == "melee" or archetype == "heavy" or archetype == "weapon" or archetype == "shield"
+	var metal_boost: float = 1.0 if is_metal_heavy else (0.85 if archetype == "magic" else 0.65)
+	var gem_glow: float = 1.75 if archetype == "magic" else 1.15
+
+	for mi in meshes:
+		for surf in mi.get_surface_override_material_count():
+			var mat: Material = mi.get_active_material(surf)
+			if not (mat is StandardMaterial3D):
+				continue
+			var smat: StandardMaterial3D = mat as StandardMaterial3D
+			var tex_path: String = smat.albedo_texture.resource_path.to_lower() if smat.albedo_texture != null else ""
+			var is_kaykit_weapon: bool = tex_path.contains("weapons_bits") or smat.resource_name.to_lower() == "weapons"
+
+			if is_kaykit_weapon and weapon_shader != null and smat.albedo_texture != null:
+				var sh_mat := ShaderMaterial.new()
+				sh_mat.shader = weapon_shader
+				sh_mat.set_shader_parameter("albedo_tex", smat.albedo_texture)
+				sh_mat.set_shader_parameter("metal_boost", metal_boost)
+				sh_mat.set_shader_parameter("micro_detail_strength", 0.58)
+				sh_mat.set_shader_parameter("rim_strength", 0.36)
+				sh_mat.set_shader_parameter("gem_emission_strength", gem_glow)
+				mi.set_surface_override_material(surf, sh_mat)
+			else:
+				# Textured Fantasy Props (Grimoire / Spellbook / custom offhands)
+				var dup: StandardMaterial3D = smat.duplicate() as StandardMaterial3D
+				dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+				if dup.normal_enabled:
+					dup.normal_scale = 1.35
+				dup.metallic = 0.28 if is_metal_heavy else 0.16
+				dup.roughness = 0.36 if is_metal_heavy else 0.46
+				dup.metallic_specular = 0.68
+				dup.rim_enabled = true
+				dup.rim = 0.32
+				dup.rim_tint = 0.38
+				mi.set_surface_override_material(surf, dup)

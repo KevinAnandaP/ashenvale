@@ -72,6 +72,7 @@ const REPEATABLE_ALT_CLIPS: PackedStringArray = [
 	"OverhandThrow",
 	"Sword_Dash",
 	"Sword_Attack",
+	"Sword_Regular_B",
 	"Heavy_Cleave_A",
 	"Heavy_Cleave_B",
 	"Heavy_Overhead_Smash",

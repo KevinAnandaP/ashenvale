@@ -53,6 +53,9 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Block_Shield_Walk": ["ual/Block_Shield_Walk", "ual/Walk", "ual/Walk_Loop", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
 	"Block_Sword_Walk": ["ual/Block_Sword_Walk", "ual/Walk", "ual/Walk_Loop", "ual/Sword_Block"],
 	"Block_Walk": ["ual/Block_Shield_Walk", "ual/Block_Sword_Walk", "ual/Walk", "ual/Walk_Loop"],
+	"Parry_Shield": ["ual/Shield_OneShot", "ual/Shield_Dash", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
+	"Parry_Sword": ["ual/Sword_Regular_B", "ual/Sword_Block", "ual/Sword_Attack"],
+	"Parry_Deflect": ["ual/Shield_OneShot", "ual/Sword_Regular_B", "ual/Sword_Block"],
 	"Jump": ["ual/Jump", "ual/Jump_Loop", "ual/Jump_Start"],
 	"Roll": ["ual/Roll"],
 	# 1H Sword & Katana seamless chain + UAL2 native recovery follow-throughs
@@ -702,6 +705,8 @@ func _resolve_clip(state_name: String) -> String:
 		effective_state = "Block_Shield" if has_shield_equipped() else "Block_Sword"
 	elif state_name == "Block_Walk":
 		effective_state = "Block_Shield_Walk" if has_shield_equipped() else "Block_Sword_Walk"
+	elif state_name == "Parry_Deflect":
+		effective_state = "Parry_Shield" if has_shield_equipped() else "Parry_Sword"
 	elif state_name == "Attack_A":
 		if style == "bow":
 			effective_state = "Bow_Shoot"

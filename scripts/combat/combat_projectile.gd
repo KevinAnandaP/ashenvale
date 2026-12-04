@@ -227,9 +227,10 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 	# Direct target hit
 	var hit_target: Node = _find_damageable(collider)
 	var already_damaged: Array[Node] = []
+	var enemy_hit_kind: String = "projectile" if _damage_kind == "normal" else _damage_kind
 	if hit_target != null and hit_target != _shooter:
 		if _from_enemy:
-			hit_target.call("take_damage", _damage, dir_n, _damage_kind, _shooter)
+			hit_target.call("take_damage", _damage, dir_n, enemy_hit_kind, _shooter)
 		else:
 			hit_target.call("take_damage", _damage, dir_n, _damage_kind, _damage_kind != "normal")
 		already_damaged.append(hit_target)
@@ -251,7 +252,7 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 				var splash_dmg: int = maxi(1, int(round(float(_damage) * 0.80)))
 				var push: Vector3 = (tgt.global_position - hit_pos).normalized() if tgt is Node3D else dir_n
 				if _from_enemy:
-					tgt.call("take_damage", splash_dmg, push, _damage_kind, _shooter)
+					tgt.call("take_damage", splash_dmg, push, enemy_hit_kind, _shooter)
 				else:
 					tgt.call("take_damage", splash_dmg, push, _damage_kind, false)
 

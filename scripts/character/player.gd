@@ -14,12 +14,15 @@ signal map_toggled(is_open: bool)
 signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
 signal combat_state_updated(s1_cd: float, s1_max: float, s2_cd: float, s2_max: float, is_blocking: bool)
+signal parry_state_updated(parry_cd: float, parry_active: bool, riposte_ready: bool)
 signal grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_active: bool, has_book: bool)
 
 const SKILL_1_CD := 5.0
 const SKILL_1_MANA := 20.0
 const SKILL_2_CD := 8.0
 const SKILL_2_MANA := 28.0
+const PARRY_WINDOW := 0.34
+const PARRY_COOLDOWN := 0.55
 
 const GRIM_1_CD := 8.0
 const GRIM_1_MANA := 25.0
@@ -76,6 +79,8 @@ var _buffered_timer: float = 0.0
 
 var _is_blocking: bool = false
 var _parry_window_timer: float = 0.0
+var _parry_cd_timer: float = 0.0
+var _riposte_timer: float = 0.0
 var _electric_shield_timer: float = 0.0
 var _haste_timer: float = 0.0
 
@@ -245,6 +250,10 @@ func respawn_at(pos: Vector3) -> void:
 	_buffered_action = ""
 	_buffered_timer = 0.0
 	_is_blocking = false
+	_parry_window_timer = 0.0
+	_parry_cd_timer = 0.0
+	_riposte_timer = 0.0
+	parry_state_updated.emit(0.0, false, false)
 	_is_dodging = false
 	velocity = Vector3.ZERO
 	global_position = pos
@@ -267,20 +276,45 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 	if _is_dodging and _dodge_timer > 0.14:
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "DODGE", "parry")
 		return
-	# Perfect Parry window — staggers melee attackers & restores +25 Stamina!
-	if _is_blocking and _parry_window_timer > 0.0:
+	# Active Perfect Parry window (from [B] Parry swipe OR timed [V] tap) —
+	# Staggers melee/heavy attackers, REFLECTS enemy projectiles, restores Stamina+MP, and primes a 2x RIPOSTE!
+	if _parry_window_timer > 0.0:
 		if am != null:
-			am.call("play_sfx", "parry", -2.0)
-		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 1.35)
-		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.95, 0.0), "PARRY!", "parry")
-		add_camera_shake(0.16)
-		trigger_hitstop(0.06)
+			am.call("play_sfx_pitched", "parry", 0.0, 1.06, 0.05)
+		var spark_pos: Vector3 = hero_rig.get_left_hand_world_pos() if hero_rig.has_shield_equipped() else hero_rig.get_right_hand_world_pos()
+		BillboardVFX.spawn(get_parent(), "parry_spark", spark_pos, 1.45)
+		BillboardVFX.spawn(get_parent(), "sanctuary_ring", spark_pos, 0.92)
+		add_camera_shake(0.20)
+		trigger_hitstop(0.072)
+
+		# Reset parry cooldown immediately (Sekiro-style chain parries!) & prime 2.0s RIPOSTE!
+		_parry_cd_timer = 0.0
+		_parry_window_timer = 0.0
+		_riposte_timer = 2.2
+		_attack_lock_timer = 0.0
+		parry_state_updated.emit(0.0, false, true)
+
 		var st_now: float = float(gm.get("stamina"))
 		var max_st: float = float(gm.get("max_stamina"))
-		gm.set("stamina", minf(max_st, st_now + 25.0))
+		var mn_now: float = float(gm.get("mana"))
+		var max_mn: float = float(gm.get("max_mana"))
+		gm.set("stamina", minf(max_st, st_now + 40.0))
+		gm.set("mana", minf(max_mn, mn_now + 20.0))
 		gm.emit_signal("stats_changed")
-		if attacker != null and is_instance_valid(attacker) and kind == "melee" and attacker.has_method("on_parried_by_player"):
-			attacker.call("on_parried_by_player")
+
+		if kind == "projectile" or kind == "fire" or kind == "arcane" or kind == "starlight":
+			# Reflect incoming projectile straight back at the caster for 2x damage!
+			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.0, 0.0), "DEFLECT!", "parry")
+			var refl_kind: String = "fireball" if kind == "fire" else ("star_bolt" if kind == "starlight" else ("arcane_bolt" if kind == "arcane" else "arrow_b"))
+			var refl_dir: Vector3 = -hit_dir.normalized() if hit_dir.length_squared() > 0.01 else _get_flat_aim_forward()
+			if attacker != null and is_instance_valid(attacker) and attacker is Node3D:
+				var target_pt: Vector3 = (attacker as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
+				refl_dir = (target_pt - spark_pos).normalized()
+			CombatProjectile.launch(get_parent(), refl_kind, spark_pos + refl_dir * 0.45, refl_dir, maxi(20, amount * 2), self, false)
+		else:
+			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.0, 0.0), "PERFECT PARRY!", "parry")
+			if attacker != null and is_instance_valid(attacker) and attacker.has_method("on_parried_by_player"):
+				attacker.call("on_parried_by_player")
 		return
 
 	var final_dmg: float = float(amount)
@@ -410,6 +444,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif key.keycode == KEY_G:
 					_toggle_lock_on()
 					return
+				elif key.keycode == KEY_B:
+					_try_active_parry()
+					return
 			if key.keycode == KEY_L:
 				toggle_torch()
 			elif key.keycode == KEY_C:
@@ -509,8 +546,18 @@ func _physics_process(delta: float) -> void:
 		_combo_reset_timer -= delta
 		if _combo_reset_timer <= 0.0:
 			_combo_step = 0
+	var parry_dirty: bool = false
 	if _parry_window_timer > 0.0:
 		_parry_window_timer = maxf(0.0, _parry_window_timer - delta)
+		parry_dirty = true
+	if _parry_cd_timer > 0.0:
+		_parry_cd_timer = maxf(0.0, _parry_cd_timer - delta)
+		parry_dirty = true
+	if _riposte_timer > 0.0:
+		_riposte_timer = maxf(0.0, _riposte_timer - delta)
+		parry_dirty = true
+	if parry_dirty:
+		parry_state_updated.emit(_parry_cd_timer, _parry_window_timer > 0.0, _riposte_timer > 0.0)
 	if grim_dirty:
 		_emit_grimoire_state()
 
@@ -552,7 +599,7 @@ func _physics_process(delta: float) -> void:
 		elif next_act == "grim_3":
 			_try_grimoire_spell_3()
 
-	# Block / Parry stance [V]
+	# Block / Timed-Parry stance [V]
 	var want_block: bool = Input.is_action_pressed("block_parry") and not _is_dodging and _attack_lock_timer <= 0.0 and is_on_floor()
 	if want_block != _is_blocking:
 		_is_blocking = want_block
@@ -560,11 +607,18 @@ func _physics_process(delta: float) -> void:
 		if _is_blocking:
 			if hero_rig.is_weapons_sheathed():
 				hero_rig.set_weapons_sheathed(false)
-			_parry_window_timer = 0.28
-			hero_rig.travel("Block", 0.08)
+			if _parry_cd_timer <= 0.0:
+				_parry_window_timer = PARRY_WINDOW
+				_parry_cd_timer = PARRY_COOLDOWN
+				parry_state_updated.emit(_parry_cd_timer, true, _riposte_timer > 0.0)
+				hero_rig.play_action("Parry_Deflect", 0.05, 1.45)
+				var spark_pt: Vector3 = hero_rig.get_left_hand_world_pos() if hero_rig.has_shield_equipped() else hero_rig.get_right_hand_world_pos()
+				BillboardVFX.spawn(get_parent(), "parry_spark", spark_pt, 0.55)
+			else:
+				hero_rig.travel("Block", 0.08)
 			var am_b: Node = _am()
 			if am_b != null:
-				am_b.call("play_sfx", "block", -10.0)
+				am_b.call("play_sfx_pitched", "block", -8.0, 1.28, 0.05)
 	if cd_dirty:
 		combat_state_updated.emit(_skill_1_cd, SKILL_1_CD, _skill_2_cd, SKILL_2_CD, _is_blocking)
 
@@ -648,10 +702,11 @@ func _physics_process(delta: float) -> void:
 		if not is_on_floor():
 			hero_rig.travel("Jump", 0.12)
 		elif _is_blocking:
-			if moving:
-				hero_rig.travel("Block_Walk", 0.12, 1.15)
-			else:
-				hero_rig.travel("Block", 0.12)
+			if _parry_window_timer <= 0.0:
+				if moving:
+					hero_rig.travel("Block_Walk", 0.12, 1.15)
+				else:
+					hero_rig.travel("Block", 0.12)
 		elif moving:
 			var loco_val: float = 1.0 if is_sprinting else (0.35 if _walk_slow_mode else 0.65)
 			hero_rig.set_locomotion_speed(loco_val)
@@ -1576,14 +1631,15 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		_damage_targets_in_sphere(strike_pos + Vector3(0.0, 0.9, 0.0), 4.8, dmg, "lightning", true, -1.0)
 		return
 
-	# Melee / Heavy / Ground-Slam / Shield Bash sweep
+	# Melee / Heavy / Ground-Slam / Shield Bash sweep (boosted into 2x RIPOSTE after a Perfect Parry!)
 	var reach: float = float(payload.get("range", 2.6))
 	var arc_cos: float = float(payload.get("arc_cos", 0.25))
 	var is_heavy: bool = bool(payload.get("is_heavy", false))
 	var is_slam: bool = bool(payload.get("ground_slam", false))
 	var crit_c: float = float(payload.get("crit_chance", 0.15))
-	var is_crit: bool = randf() < crit_c
-	var final_dmg: int = int(round(float(dmg) * 1.45)) if is_crit else dmg
+	var is_riposte: bool = _riposte_timer > 0.0
+	var is_crit: bool = is_riposte or (randf() < crit_c)
+	var final_dmg: int = int(round(float(dmg) * (2.0 if is_riposte else (1.45 if is_crit else 1.0))))
 	var hit_center: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + _get_flat_aim_forward() * (reach * 0.48)
 
 	# Heavy ground-slam shockwave burst + layered earth-impact boom even on empty ground!
@@ -1597,18 +1653,22 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 
 	var hit_count: int = _damage_targets_in_sphere(
 		hit_center,
-		reach * 0.78,
+		reach * (0.92 if is_riposte else 0.78),
 		final_dmg,
 		"crit" if is_crit else "normal",
 		is_heavy or is_crit,
 		arc_cos
 	)
 	if hit_count > 0:
+		if is_riposte:
+			_riposte_timer = 0.0
+			parry_state_updated.emit(_parry_cd_timer, _parry_window_timer > 0.0, false)
+			DamageNumber.spawn(world_node, global_position + Vector3(0.0, 2.05, 0.0), "RIPOSTE!", "parry")
 		var am_h: Node = _am()
 		if am_h != null:
-			am_h.call("play_sfx", "crit_impact" if (is_crit or is_heavy) else "hit_impact", -3.0)
-		trigger_hitstop(0.052 if (is_heavy or is_crit) else 0.032)
-		add_camera_shake(0.16 if (is_heavy or is_crit) else 0.07)
+			am_h.call("play_sfx", "crit_impact" if (is_crit or is_heavy) else "hit_impact", -2.0 if is_riposte else -3.0)
+		trigger_hitstop(0.068 if is_riposte else (0.052 if (is_heavy or is_crit) else 0.032))
+		add_camera_shake(0.22 if is_riposte else (0.16 if (is_heavy or is_crit) else 0.07))
 
 
 func _damage_targets_in_sphere(
@@ -1712,6 +1772,34 @@ func _get_3d_aim_direction(from_pos: Vector3) -> Vector3:
 			return aim_v
 		return cam_fwd.normalized()
 	return _get_flat_aim_forward()
+
+
+## Dedicated Active Parry deflect ([B] key) — cancels late attack recovery for crisp Sekiro-style parries!
+func _try_active_parry() -> void:
+	if _is_dodging or _is_dead or not is_on_floor() or _parry_cd_timer > 0.0:
+		return
+	if _attack_lock_timer > 0.28:
+		return
+	if hero_rig.is_weapons_sheathed():
+		hero_rig.set_weapons_sheathed(false)
+	_attack_lock_timer = 0.24
+	_pending_hit_timer = -1.0
+	_pending_hit_2_timer = -1.0
+	_pending_attack = {}
+	_pending_attack_2 = {}
+	_buffered_action = ""
+	_attack_lunge_vel = Vector3.ZERO
+	_attack_target_yaw = _yaw
+	_parry_window_timer = PARRY_WINDOW
+	_parry_cd_timer = PARRY_COOLDOWN
+	parry_state_updated.emit(_parry_cd_timer, true, _riposte_timer > 0.0)
+
+	hero_rig.play_action("Parry_Deflect", 0.05, 1.45)
+	var spark_pt: Vector3 = hero_rig.get_left_hand_world_pos() if hero_rig.has_shield_equipped() else hero_rig.get_right_hand_world_pos()
+	BillboardVFX.spawn(get_parent(), "parry_spark", spark_pt, 0.58)
+	var am: Node = _am()
+	if am != null:
+		am.call("play_sfx_pitched", "block", -6.5, 1.32, 0.05)
 
 
 func _toggle_lock_on() -> void:

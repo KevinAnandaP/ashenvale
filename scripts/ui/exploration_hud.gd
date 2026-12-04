@@ -36,6 +36,8 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var slot_rmb_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotRMB/Box/Name
 @onready var slot_block: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotBlock
 @onready var slot_block_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotBlock/Box/Name
+@onready var slot_parry: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotParry
+@onready var slot_parry_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotParry/Box/Name
 @onready var slot_s1: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotSkill1
 @onready var slot_s1_lbl: Label = $Root/Margin/BottomCenter/Slots/SlotSkill1/Box/Name
 @onready var slot_s2: PanelContainer = $Root/Margin/BottomCenter/Slots/SlotSkill2
@@ -122,6 +124,9 @@ var _toast_timer: float = 0.0
 var _banner_tween: Tween = null
 var _stam_fill_normal: StyleBoxTexture = null
 var _stam_fill_exhausted: StyleBoxTexture = null
+var _parry_style_normal: StyleBoxFlat = null
+var _parry_style_active: StyleBoxFlat = null
+var _parry_style_riposte: StyleBoxFlat = null
 var _current_biome_name: String = "Ashenvale Outpost"
 var _has_waypoint: bool = false
 var _waypoint_pos := Vector2.ZERO
@@ -156,6 +161,18 @@ func _ready() -> void:
 	slot_style.corner_radius_bottom_left = 3
 	for s_panel in [slot_lmb, slot_rmb, slot_block, slot_s1, slot_s2, slot_pot]:
 		(s_panel as PanelContainer).add_theme_stylebox_override("panel", slot_style)
+
+	# Dedicated Active Parry [B] & Riposte Counter indicator styles!
+	_parry_style_normal = slot_style.duplicate() as StyleBoxFlat
+	_parry_style_normal.bg_color = Color(0.06, 0.10, 0.16, 0.92)
+	_parry_style_normal.border_color = Color(0.46, 0.84, 1.0, 0.94)
+	_parry_style_active = slot_style.duplicate() as StyleBoxFlat
+	_parry_style_active.bg_color = Color(0.10, 0.28, 0.38, 0.96)
+	_parry_style_active.border_color = Color(0.74, 0.98, 1.0, 1.0)
+	_parry_style_riposte = slot_style.duplicate() as StyleBoxFlat
+	_parry_style_riposte.bg_color = Color(0.28, 0.18, 0.04, 0.96)
+	_parry_style_riposte.border_color = Color(1.0, 0.86, 0.28, 1.0)
+	slot_parry.add_theme_stylebox_override("panel", _parry_style_normal)
 
 	# Distinct amethyst-gold arcane frame for the 3 Grimoire Off-Hand Spell slots!
 	var grim_style: StyleBoxFlat = slot_style.duplicate() as StyleBoxFlat
@@ -264,8 +281,10 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_player.torch_state_changed.connect(_on_torch_changed)
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
 		_player.combat_state_updated.connect(_on_combat_state_updated)
+		_player.parry_state_updated.connect(_on_parry_state_updated)
 		_player.grimoire_state_updated.connect(_on_grimoire_state_updated)
 		_on_torch_changed(_player.is_torch_enabled())
+		_on_parry_state_updated(0.0, false, false)
 		_on_grimoire_state_updated(0.0, 0.0, 0.0, false, GameManager.has_book_equipped())
 
 	# Wire baked terrain relief texture & world landmarks into BOTH Minimap & Full Map!
@@ -733,6 +752,29 @@ func _on_combat_state_updated(s1_cd: float, _s1_max: float, s2_cd: float, _s2_ma
 		slot_s2.modulate = Color.WHITE
 
 	slot_block.modulate = Color(1.18, 1.12, 0.85, 1.0) if is_blocking else Color.WHITE
+
+
+func _on_parry_state_updated(parry_cd: float, parry_active: bool, riposte_ready: bool) -> void:
+	if riposte_ready:
+		slot_parry_lbl.text = "RIPOSTE"
+		slot_parry_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.36))
+		slot_parry.add_theme_stylebox_override("panel", _parry_style_riposte)
+		slot_parry.modulate = Color(1.20, 1.14, 0.88, 1.0)
+	elif parry_active:
+		slot_parry_lbl.text = "DEFLECT"
+		slot_parry_lbl.add_theme_color_override("font_color", Color(0.76, 0.98, 1.0))
+		slot_parry.add_theme_stylebox_override("panel", _parry_style_active)
+		slot_parry.modulate = Color(1.18, 1.24, 1.28, 1.0)
+	elif parry_cd > 0.05:
+		slot_parry_lbl.text = "%.1fs" % parry_cd
+		slot_parry_lbl.add_theme_color_override("font_color", Color(0.84, 0.86, 0.90))
+		slot_parry.add_theme_stylebox_override("panel", _parry_style_normal)
+		slot_parry.modulate = Color(0.58, 0.58, 0.64, 0.80)
+	else:
+		slot_parry_lbl.text = "Parry"
+		slot_parry_lbl.add_theme_color_override("font_color", Color(0.95, 0.96, 0.94))
+		slot_parry.add_theme_stylebox_override("panel", _parry_style_normal)
+		slot_parry.modulate = Color.WHITE
 
 
 func _on_grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_active: bool, has_book: bool) -> void:

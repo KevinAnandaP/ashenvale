@@ -462,12 +462,12 @@ func _check_player_biome(force: bool) -> void:
 
 
 func _build_ranger_outpost() -> void:
-	# Central cobblestone outpost square (0, 0)
+	# Central cobblestone outpost square (0, 0) sitting cleanly on the flat y=0.30 courtyard plateau
 	for x in range(-4, 5):
 		for z in range(-3, 5):
 			var px: float = float(x) * 2.0
 			var pz: float = float(z) * 2.0
-			_place_in(landmarks_root, "res://assets/models/village/Floor_Brick.gltf", Vector3(px, terrain.get_height(px, pz) + 0.02, pz), 0.0, Vector3.ONE, false)
+			_place_in(landmarks_root, "res://assets/models/village/Floor_Brick.gltf", Vector3(px, 0.34, pz), 0.0, Vector3.ONE, false)
 
 	# Two seamless 6m x 6m Medieval Cottages
 	_build_complete_cottage(Vector3(-13.8, terrain.get_height(-13.8, 1.5), 1.5), 84.0)

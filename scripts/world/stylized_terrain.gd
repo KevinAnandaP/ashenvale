@@ -87,12 +87,13 @@ func get_height(x: float, z: float) -> float:
 		var rim_rise: float = smoothstep(0.82, 1.0, edge_ratio) * 58.0
 		var ridge_boost: float = smoothstep(95.0, 340.0, absf(x)) * 10.0
 		var raw_h: float = macro_h + detail_h + ridge_boost + rim_rise
-		# Keep the central Ranger Outpost Glade gently flat for cottages & camp
-		var hub_flat: float = 1.0 - smoothstep(18.0, 40.0, Vector2(x, z).length())
-		raw_h = lerpf(raw_h, 0.3, hub_flat * 0.88)
+		# Keep the central Ranger Outpost Glade (r < 19m) 100% flat at y=0.30 so courtyard bricks never clip grass!
+		var hub_flat: float = 1.0 - smoothstep(19.0, 44.0, Vector2(x, z).length())
+		raw_h = lerpf(raw_h, 0.3, hub_flat)
 		# Soften slope along main roads so travel is scenic and walkable
 		var trail: float = get_trail_mask(x, z, 5.5)
-		return lerpf(raw_h, macro_h * 0.48 + rim_rise * 0.5, trail * 0.52)
+		var road_h: float = lerpf(raw_h, macro_h * 0.48 + rim_rise * 0.5, trail * 0.52)
+		return lerpf(road_h, 0.3, hub_flat)
 
 	var flank_rise: float = clampf((absf(x - get_trail_center_x(z)) - 4.0) * 0.15, 0.0, 11.0)
 	var back_hill: float = clampf((-z - 10.0) * 0.20, 0.0, 16.0)

@@ -8,9 +8,9 @@ extends CharacterBody3D
 signal pause_toggled(is_paused: bool)
 signal torch_state_changed(enabled: bool)
 
-@export var walk_speed: float = 2.8
-@export var jog_speed: float = 6.4
-@export var sprint_speed: float = 10.2
+@export var walk_speed: float = 1.55
+@export var jog_speed: float = 5.6
+@export var sprint_speed: float = 9.2
 @export var jump_velocity: float = 6.8
 @export var dodge_speed: float = 13.5
 @export var turn_speed: float = 11.5
@@ -265,7 +265,7 @@ func _update_footsteps(delta: float, sprinting: bool, walking_slow: bool = false
 	_step_timer -= delta
 	if _step_timer > 0.0:
 		return
-	_step_timer = 0.29 if sprinting else (0.58 if walking_slow else 0.41)
+	_step_timer = 0.33 if sprinting else (0.66 if walking_slow else 0.46)
 	var on_stone: bool = false
 	if global_position.length() < 11.0:
 		on_stone = true

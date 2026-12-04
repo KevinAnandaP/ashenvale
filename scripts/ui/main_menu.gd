@@ -23,6 +23,8 @@ const GAME_WORLD_SCENE := "res://scenes/world/open_world_stub.tscn"
 @onready var ui_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/UiRow/Value
 @onready var sens_slider: HSlider = $SettingsOverlay/Center/SettingsPanel/Box/SensRow/Slider
 @onready var sens_val: Label = $SettingsOverlay/Center/SettingsPanel/Box/SensRow/Value
+@onready var display_mode_btn: Button = $SettingsOverlay/Center/SettingsPanel/Box/DisplayModeRow/ModeBtn
+@onready var resolution_btn: Button = $SettingsOverlay/Center/SettingsPanel/Box/ResolutionRow/ResBtn
 @onready var test_audio_btn: Button = $SettingsOverlay/Center/SettingsPanel/Box/BtnRow/TestAudioBtn
 @onready var close_settings_btn: Button = $SettingsOverlay/Center/SettingsPanel/Box/BtnRow/CloseBtn
 
@@ -47,6 +49,8 @@ func _ready() -> void:
 	sfx_slider.value_changed.connect(_on_sfx_changed)
 	ui_slider.value_changed.connect(_on_ui_changed)
 	sens_slider.value_changed.connect(_on_sens_changed)
+	display_mode_btn.pressed.connect(_on_cycle_display_mode)
+	resolution_btn.pressed.connect(_on_cycle_resolution)
 	test_audio_btn.pressed.connect(_on_test_audio)
 	close_settings_btn.pressed.connect(_on_close_settings)
 
@@ -70,6 +74,39 @@ func _sync_settings_ui() -> void:
 	ui_slider.value = float(SaveManager.settings.get("ui_volume", 0.85)) * 100.0
 	sens_slider.value = float(SaveManager.settings.get("mouse_sensitivity", 0.0028)) * 1000.0
 	_update_slider_labels()
+	_update_display_buttons()
+
+
+func _update_display_buttons() -> void:
+	var mode: String = str(SaveManager.settings.get("display_mode", "windowed"))
+	match mode:
+		"fullscreen":
+			display_mode_btn.text = "Fullscreen"
+		"borderless":
+			display_mode_btn.text = "Borderless"
+		_:
+			display_mode_btn.text = "Windowed"
+
+	var res_idx: int = clampi(int(SaveManager.settings.get("resolution_index", 0)), 0, SaveManager.RESOLUTIONS.size() - 1)
+	var res: Vector2i = SaveManager.RESOLUTIONS[res_idx]
+	resolution_btn.text = "%d x %d" % [res.x, res.y]
+	resolution_btn.disabled = (mode != "windowed")
+
+
+func _on_cycle_display_mode() -> void:
+	var cur: String = str(SaveManager.settings.get("display_mode", "windowed"))
+	var idx: int = SaveManager.DISPLAY_MODES.find(cur)
+	var next_idx: int = (idx + 1) % SaveManager.DISPLAY_MODES.size()
+	SaveManager.settings["display_mode"] = SaveManager.DISPLAY_MODES[next_idx]
+	SaveManager.apply_display_settings()
+	_update_display_buttons()
+
+
+func _on_cycle_resolution() -> void:
+	var cur: int = int(SaveManager.settings.get("resolution_index", 0))
+	SaveManager.settings["resolution_index"] = (cur + 1) % SaveManager.RESOLUTIONS.size()
+	SaveManager.apply_display_settings()
+	_update_display_buttons()
 
 
 func _update_slider_labels() -> void:

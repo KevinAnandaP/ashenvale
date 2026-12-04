@@ -255,6 +255,38 @@ layout_mode = 2
 text = "2.8"
 horizontal_alignment = 2
 
+[node name="DisplayModeRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/DisplayModeRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Display Mode"
+
+[node name="ModeBtn" type="Button" parent="SettingsOverlay/Center/SettingsPanel/Box/DisplayModeRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 19
+text = "Windowed"
+
+[node name="ResolutionRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Label" type="Label" parent="SettingsOverlay/Center/SettingsPanel/Box/ResolutionRow"]
+custom_minimum_size = Vector2(165, 0)
+layout_mode = 2
+text = "Resolution"
+
+[node name="ResBtn" type="Button" parent="SettingsOverlay/Center/SettingsPanel/Box/ResolutionRow"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 19
+text = "1280 x 720"
+
 [node name="BtnRow" type="HBoxContainer" parent="SettingsOverlay/Center/SettingsPanel/Box"]
 layout_mode = 2
 theme_override_constants/separation = 14

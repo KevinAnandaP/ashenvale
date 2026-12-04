@@ -5,16 +5,51 @@ extends Node
 const SAVE_PATH := "user://ashenvale_save.json"
 const SETTINGS_PATH := "user://ashenvale_settings.json"
 
+const RESOLUTIONS: Array[Vector2i] = [
+	Vector2i(1280, 720),
+	Vector2i(1600, 900),
+	Vector2i(1920, 1080),
+	Vector2i(2560, 1440),
+]
+
+const DISPLAY_MODES: Array[String] = ["windowed", "borderless", "fullscreen"]
+
 var settings: Dictionary = {
 	"master_volume": 0.9,
 	"sfx_volume": 0.9,
 	"ui_volume": 0.85,
 	"mouse_sensitivity": 0.0028,
+	"display_mode": "windowed",
+	"resolution_index": 0,
 }
 
 
 func _ready() -> void:
 	load_settings()
+	call_deferred("apply_display_settings")
+
+
+func apply_display_settings() -> void:
+	var mode: String = str(settings.get("display_mode", "windowed"))
+	var res_idx: int = clampi(int(settings.get("resolution_index", 0)), 0, RESOLUTIONS.size() - 1)
+	var target_size: Vector2i = RESOLUTIONS[res_idx]
+
+	match mode:
+		"fullscreen":
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		"borderless":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		_:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			var screen_idx: int = DisplayServer.window_get_current_screen()
+			var usable: Rect2i = DisplayServer.screen_get_usable_rect(screen_idx)
+			var clamped_size := Vector2i(mini(target_size.x, usable.size.x), mini(target_size.y, usable.size.y))
+			DisplayServer.window_set_size(clamped_size)
+			var centered: Vector2i = usable.position + (usable.size - clamped_size) / 2
+			DisplayServer.window_set_position(centered)
 
 
 func has_save() -> bool:

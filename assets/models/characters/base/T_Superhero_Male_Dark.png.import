@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/T_Superhero_Male_Dark.png-391a309a3797c0a9fae
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

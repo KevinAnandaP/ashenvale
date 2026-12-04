@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/T_Hair_2_Normal.png-eac70e0afa9d90994fcf9a254
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

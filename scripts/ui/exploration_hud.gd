@@ -1132,7 +1132,7 @@ func _refresh_input_glyphs() -> void:
 		reset_view_btn.text = "Show Full World [R3]"
 		map_hint_lbl.text = "LS: Cursor  |  RS / LT-RT: Zoom  |  A: Waypoint  |  X: Clear  |  D-Pad: Landmarks  |  B: Close"
 		time_btn.text = "Advance Time [LT+→]"
-		controls_lbl.text = "LS/RS: Move/Cam | B: Roll/Sprint | R3: Lock | Y: Use | D-Pad ↓: Loadout\nX/RB: Light | Y/RT: Heavy | LB: Guard/Parry | LT+XYBA: Skills | D-Pad ↑: Flask"
+		controls_lbl.text = "LS/RS: Move/Cam | L3: Sprint | B: Roll | R3: Lock | D-Pad ↓: Loadout\nX/RB: Light | Y/RT: Heavy | LB: Guard/Parry | LT+XYBA: Skills | D-Pad ↑: Flask"
 	else:
 		slot_lmb_key.text = "LMB"
 		slot_rmb_key.text = "RMB"

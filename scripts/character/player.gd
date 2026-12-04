@@ -62,6 +62,9 @@ var _lt_held: bool = false
 var _rt_latched: bool = false
 var _pad_b_held: bool = false
 var _pad_b_hold_time: float = 0.0
+var _pad_sprint_toggled: bool = false
+var _pad_sprint_moved: bool = false
+var _pad_sprint_idle_timer: float = 0.0
 var _move_analog_mag: float = 1.0
 var _locked_target: Node3D = null
 var _stamina_exhausted: bool = false
@@ -287,6 +290,10 @@ func is_loadout_open() -> bool:
 
 func _sync_mouse_mode() -> void:
 	var menu_open: bool = _is_paused or _is_map_open or _is_loadout_open or _is_dead
+	if menu_open:
+		_pad_sprint_toggled = false
+		_pad_sprint_moved = false
+		_pad_sprint_idle_timer = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu_open else Input.MOUSE_MODE_CAPTURED
 
 
@@ -373,6 +380,9 @@ func respawn_at(pos: Vector3) -> void:
 	_emit_attuned_skills_state()
 	_emit_buff_state()
 	_is_dodging = false
+	_pad_sprint_toggled = false
+	_pad_sprint_moved = false
+	_pad_sprint_idle_timer = 0.0
 	velocity = Vector3.ZERO
 	global_position = pos
 	var gm: Node = _gm()
@@ -634,6 +644,11 @@ func _unhandled_input(event: InputEvent) -> void:
 						_try_interact()
 					else:
 						_try_heavy_attack()
+					return
+				JOY_BUTTON_LEFT_STICK:
+					_pad_sprint_toggled = not _pad_sprint_toggled
+					_pad_sprint_moved = false
+					_pad_sprint_idle_timer = 0.0
 					return
 				JOY_BUTTON_RIGHT_STICK:
 					_toggle_lock_on()
@@ -977,8 +992,23 @@ func _physics_process(delta: float) -> void:
 	else:
 		var move_dir: Vector3 = _get_move_direction()
 		var moving: bool = move_dir.length() > 0.08
+		if _pad_sprint_toggled:
+			if _is_blocking or _stamina_exhausted:
+				_pad_sprint_toggled = false
+				_pad_sprint_moved = false
+				_pad_sprint_idle_timer = 0.0
+			elif moving:
+				_pad_sprint_moved = true
+				_pad_sprint_idle_timer = 0.0
+			else:
+				_pad_sprint_idle_timer += delta
+				var stop_grace: float = 0.18 if _pad_sprint_moved else 0.75
+				if _pad_sprint_idle_timer >= stop_grace:
+					_pad_sprint_toggled = false
+					_pad_sprint_moved = false
+					_pad_sprint_idle_timer = 0.0
 		var stam_now: float = float(gm.get("stamina")) if gm != null else 100.0
-		var pad_sprint: bool = (_pad_b_held and _pad_b_hold_time >= 0.24) or ((not pads.is_empty()) and Input.is_joy_button_pressed(pads[0], JOY_BUTTON_LEFT_STICK))
+		var pad_sprint: bool = _pad_sprint_toggled or (_pad_b_held and _pad_b_hold_time >= 0.24)
 		is_sprinting = moving and (Input.is_action_pressed("sprint") or pad_sprint) and not _is_blocking and not _stamina_exhausted and stam_now > 0.1
 		if is_sprinting and gm != null:
 			var next_stam: float = maxf(0.0, stam_now - SPRINT_STAM_RATE * delta)
@@ -987,6 +1017,7 @@ func _physics_process(delta: float) -> void:
 			_stamina_regen_delay = 0.82
 			if next_stam <= 0.05:
 				is_sprinting = false
+				_pad_sprint_toggled = false
 				_set_stamina_exhausted(true)
 
 		var haste_move: float = 1.35 if _haste_timer > 0.0 else 1.0

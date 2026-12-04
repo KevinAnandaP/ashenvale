@@ -128,12 +128,17 @@ static func apply_graphics_settings(
 	var env: Environment = world_env.environment
 	var bloom_s: float = 0.35
 	var fog_s: float = 0.35
+	var render_dist: float = 200.0
 	var sm: Node = world_env.get_node_or_null("/root/SaveManager")
 	if sm != null:
 		var sdict: Dictionary = sm.get("settings") as Dictionary
 		if sdict != null:
 			bloom_s = clampf(float(sdict.get("bloom_strength", 0.35)), 0.0, 1.0)
 			fog_s = clampf(float(sdict.get("fog_strength", 0.35)), 0.0, 1.0)
+			render_dist = clampf(float(sdict.get("render_distance", 200)), 120.0, 360.0)
+
+	# Auto-toggle lightweight half-res SSAO off at lowest 120m Fast render distance for max FPS!
+	env.ssao_enabled = render_dist > 130.0
 
 	# 1. Live Bloom slider (0% = Off, 35% = Subtle Default, 100% = Lush Cinematic Halo)
 	if bloom_s <= 0.005:

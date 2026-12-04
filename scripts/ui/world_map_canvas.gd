@@ -122,7 +122,10 @@ func setup_map(map_tex: Texture2D, world_size: float, markers: Array[Dictionary]
 
 
 func update_player(world_pos: Vector3, facing_yaw: float, camera_yaw: float) -> void:
-	_player_pos = Vector2(world_pos.x, world_pos.z)
+	var new_pos := Vector2(world_pos.x, world_pos.z)
+	if new_pos.distance_squared_to(_player_pos) < 0.025 and absf(angle_difference(_player_facing_yaw, facing_yaw)) < 0.015 and absf(angle_difference(_camera_yaw, camera_yaw)) < 0.015:
+		return
+	_player_pos = new_pos
 	_player_facing_yaw = facing_yaw
 	_camera_yaw = camera_yaw
 	queue_redraw()

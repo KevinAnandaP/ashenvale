@@ -6,7 +6,7 @@ extends Node3D
 ## - Modular Peasant / Ranger outfits with 2 color variants + Hood & Pauldrons toggles
 ## - Rigged-to-Head-Bone Hairstyles + Beard with custom hair color tint
 ## - Properly scaled & oriented Right-hand (hand_r) and Left-hand (hand_l) KayKit weapon & shield sockets
-## - Verified AnimationTree StateMachine (Idle, Walk, Jog, Sprint, Block, Jump, Roll, 3-Hit Combo, Heavy, Cast)
+## - Rock-solid crossfaded AnimationPlayer controller (Idle, Walk, Jog, Sprint, Block, Jump, Roll, 3-Hit Combo, Heavy, Cast)
 
 const BASE_DIR := "res://assets/models/characters/base/"
 const OUTFIT_DIR := "res://assets/models/characters/outfits/"
@@ -30,11 +30,30 @@ const HAIR_COLORS: Array[Dictionary] = [
 	{"name": "Forest", "hex": "#2f6b47"},
 ]
 
+const STATE_CLIPS: Dictionary = {
+	"Idle": "ual/Sword_Idle",
+	"Walk": "ual/Walk_Loop",
+	"Jog": "ual/Jog_Fwd_Loop",
+	"Sprint": "ual/Sprint_Loop",
+	"Block": "ual/Sword_Block",
+	"Jump": "ual/Jump_Loop",
+	"Roll": "ual/Roll",
+	"Attack_A": "ual/Sword_Regular_A",
+	"Attack_B": "ual/Sword_Regular_B",
+	"Attack_C": "ual/Sword_Regular_C",
+	"Attack_Heavy": "ual/Sword_Heavy_Combo",
+	"Cast": "ual/Spell_Simple_Shoot",
+	"Consume": "ual/Consume",
+	"Interact": "ual/Interact",
+	"Hurt": "ual/Hit_Chest",
+	"Death": "ual/Death01",
+}
+
+const LOOPING_STATES: PackedStringArray = ["Idle", "Walk", "Jog", "Sprint", "Block", "Jump"]
+
 var _rig_container: Node3D = null
 var _skeleton: Skeleton3D = null
 var _anim_player: AnimationPlayer = null
-var _anim_tree: AnimationTree = null
-var _state_playback: AnimationNodeStateMachinePlayback = null
 
 var _right_hand_socket: BoneAttachment3D = null
 var _left_hand_socket: BoneAttachment3D = null
@@ -44,7 +63,8 @@ var _left_weapon_node: Node3D = null
 var _current_profile: Dictionary = {}
 var _current_weapon_id: String = ""
 var _current_offhand_id: String = ""
-var _current_loco_state: String = "Idle"
+var _current_state: String = "Idle"
+var _return_loco_state: String = "Idle"
 
 
 func _ready() -> void:
@@ -60,14 +80,13 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_current_profile = profile.duplicate(true)
 	_current_weapon_id = weapon_id
 	_current_offhand_id = offhand_id
-	_current_loco_state = "Idle"
+	_current_state = ""
+	_return_loco_state = "Idle"
 
 	for child in _rig_container.get_children():
 		child.queue_free()
 	_skeleton = null
 	_anim_player = null
-	_anim_tree = null
-	_state_playback = null
 	_right_hand_socket = null
 	_left_hand_socket = null
 	_right_weapon_node = null
@@ -135,8 +154,8 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 
 	equip_weapons(weapon_id, offhand_id)
 
-	# 5. Build AnimationPlayer + AnimationTree StateMachine
-	_setup_animation_tree(base_root)
+	# 5. Build AnimationPlayer with UAL1 + UAL2 library and smooth crossfades
+	_setup_animation_player(base_root)
 
 
 func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
@@ -156,7 +175,7 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 	var weapon_catalog: Dictionary = gm.get("WEAPON_CATALOG") as Dictionary if gm != null else {}
 	var shield_catalog: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary if gm != null else {}
 
-	# Main weapon (scaled to realistic Quaternius hand proportion & oriented blade-forward/upward)
+	# Main weapon
 	if not weapon_id.is_empty() and weapon_catalog.has(weapon_id):
 		var wdata: Dictionary = weapon_catalog[weapon_id] as Dictionary
 		var wpath: String = str(wdata.get("model", ""))
@@ -166,10 +185,10 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 			if packed != null:
 				var inst: Node3D = packed.instantiate() as Node3D
 				if archetype == "ranged":
-					# Bows are held vertically in the left hand
+					# Bows held vertically in left hand with curved bow arc forward and string toward archer
 					_left_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.08, 0.02)
-					inst.rotation_degrees = Vector3(0.0, 0.0, 90.0)
+					inst.rotation_degrees = Vector3(0.0, 180.0, 90.0)
 					inst.scale = Vector3(0.58, 0.58, 0.58)
 					_left_weapon_node = inst
 				elif archetype == "magic":
@@ -179,7 +198,6 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					inst.scale = Vector3(0.60, 0.60, 0.60)
 					_right_weapon_node = inst
 				else:
-					# Swords, axes, hammers, daggers, halberd in right hand
 					var sc: float = 0.54 if archetype == "heavy" else 0.58
 					_right_hand_socket.add_child(inst)
 					inst.position = Vector3(0.0, 0.08, 0.02)
@@ -187,7 +205,7 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					inst.scale = Vector3(sc, sc, sc)
 					_right_weapon_node = inst
 
-	# Offhand shield (when not holding a bow)
+	# Offhand shield (in left hand, front crest facing outward away from forearm)
 	if _left_weapon_node == null and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
 		var sdata: Dictionary = shield_catalog[offhand_id] as Dictionary
 		var spath: String = str(sdata.get("model", ""))
@@ -196,16 +214,14 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 			if spacked != null:
 				var sinst: Node3D = spacked.instantiate() as Node3D
 				_left_hand_socket.add_child(sinst)
-				sinst.position = Vector3(0.04, 0.05, -0.05)
-				sinst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				sinst.position = Vector3(-0.04, 0.06, 0.06)
+				sinst.rotation_degrees = Vector3(90.0, 180.0, 0.0)
 				sinst.scale = Vector3(0.60, 0.60, 0.60)
 				_left_weapon_node = sinst
 
 
-## Smoothly switches between Idle, Walk, Jog, and Sprint states based on 0..1 speed.
+## Smoothly switches between Idle, Walk, Jog, and Sprint based on 0..1 speed.
 func set_locomotion_speed(normalized_speed: float) -> void:
-	if _state_playback == null:
-		return
 	var target_state: String = "Idle"
 	if normalized_speed >= 0.85:
 		target_state = "Sprint"
@@ -213,28 +229,45 @@ func set_locomotion_speed(normalized_speed: float) -> void:
 		target_state = "Jog"
 	elif normalized_speed >= 0.15:
 		target_state = "Walk"
-	_current_loco_state = target_state
-	_state_playback.travel(target_state)
+	_return_loco_state = target_state
+	travel(target_state)
 
 
-## Transitions cleanly to any named AnimationTree state.
-func travel(state_name: String) -> void:
-	if _state_playback == null:
+## Smoothly crossfades to any named state (no-op if already playing that looping state).
+func travel(state_name: String, blend: float = 0.14) -> void:
+	if _anim_player == null or not STATE_CLIPS.has(state_name):
 		return
-	_state_playback.travel(state_name)
-
-
-## Immediately triggers an action state (useful for combos & preview buttons).
-func play_action(state_name: String) -> void:
-	if _state_playback == null:
+	var clip: String = str(STATE_CLIPS[state_name])
+	if not _anim_player.has_animation(clip):
+		push_warning("ModularCharacterRig: Missing animation clip " + clip)
 		return
-	_state_playback.start(state_name)
+	if _current_state == state_name and _anim_player.is_playing():
+		return
+	_current_state = state_name
+	_anim_player.play(clip, blend)
+
+
+## Immediately starts/restarts an action state (combos, roll, cast, block, preview buttons).
+func play_action(state_name: String, blend: float = 0.08, speed: float = 1.0) -> void:
+	if _anim_player == null or not STATE_CLIPS.has(state_name):
+		return
+	var clip: String = str(STATE_CLIPS[state_name])
+	if not _anim_player.has_animation(clip):
+		push_warning("ModularCharacterRig: Missing animation clip " + clip)
+		return
+	_current_state = state_name
+	_anim_player.stop()
+	_anim_player.play(clip, blend, speed)
 
 
 func get_active_state() -> String:
-	if _state_playback == null:
-		return ""
-	return String(_state_playback.get_current_node())
+	return _current_state
+
+
+func _on_animation_finished(_anim_name: StringName) -> void:
+	# Return smoothly to locomotion after one-shot actions (keep Death and looping states)
+	if _current_state != "Death" and not LOOPING_STATES.has(_current_state):
+		travel(_return_loco_state, 0.16)
 
 
 func _prepare_base_meshes(base_root: Node, is_female: bool, skin_tone: String, outfit_name: String, hair_color: Color) -> void:
@@ -246,7 +279,7 @@ func _prepare_base_meshes(base_root: Node, is_female: bool, skin_tone: String, o
 
 	var skin_tex: Texture2D = load(BASE_DIR + skin_file) as Texture2D if ResourceLoader.exists(BASE_DIR + skin_file) else null
 
-	# Build exact allowed bone-index whitelist so ZERO skin pokes through shoulders/chest/gloves!
+	# Exact bone-index whitelist so ZERO skin pokes through shoulders/chest/gloves!
 	var allowed_bones: Dictionary = {}
 	var head_bones: PackedStringArray = PackedStringArray(["Head", "neck_01"])
 	for bname in head_bones:
@@ -254,8 +287,6 @@ func _prepare_base_meshes(base_root: Node, is_female: bool, skin_tone: String, o
 		if idx != -1:
 			allowed_bones[idx] = true
 
-	# Peasant sleeves stop at mid-forearm, so Peasant keeps bare hands, fingers, & wrist end of lowerarm;
-	# Ranger already has full gloved hands, so Ranger keeps ONLY Head & Neck!
 	var forearm_bones: Dictionary = {}
 	if outfit_name == "peasant":
 		for b_idx in _skeleton.get_bone_count():
@@ -282,9 +313,6 @@ func _prepare_base_meshes(base_root: Node, is_female: bool, skin_tone: String, o
 				_replace_albedo_texture(mi, skin_tex)
 
 
-## Rebuilds the base body mesh keeping ONLY triangles whose vertices are dominated by allowed_bones.
-## Explicitly preserves standard vertex/skinning channels and strips extra custom UV/color channels
-## so both Male and Female glTFs rebuild identically without format errors.
 func _build_bone_filtered_mesh(src_mesh: Mesh, allowed_bones: Dictionary, forearm_bones: Dictionary, cuff_x: float) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	for s in src_mesh.get_surface_count():
@@ -403,7 +431,7 @@ func _attach_hair_mesh(gltf_path: String, tint: Color) -> void:
 	temp_inst.free()
 
 
-func _setup_animation_tree(base_root: Node) -> void:
+func _setup_animation_player(base_root: Node) -> void:
 	var anim_hub: Node = get_node_or_null("/root/AnimationHub")
 	if anim_hub == null:
 		return
@@ -414,84 +442,16 @@ func _setup_animation_tree(base_root: Node) -> void:
 		base_root.add_child(_anim_player)
 
 	_anim_player.root_node = _anim_player.get_path_to(base_root)
+	_anim_player.playback_default_blend_time = 0.14
 	var lib: AnimationLibrary = anim_hub.call("create_retargeted_library", _skeleton, base_root) as AnimationLibrary
 	if _anim_player.has_animation_library("ual"):
 		_anim_player.remove_animation_library("ual")
 	_anim_player.add_animation_library("ual", lib)
 
-	# Build explicit StateMachine with direct smooth transitions between all locomotion & combat clips
-	_anim_tree = AnimationTree.new()
-	_anim_tree.name = "HeroAnimTree"
-	base_root.add_child(_anim_tree)
-	_anim_tree.anim_player = _anim_tree.get_path_to(_anim_player)
+	if not _anim_player.animation_finished.is_connected(_on_animation_finished):
+		_anim_player.animation_finished.connect(_on_animation_finished)
 
-	var sm := AnimationNodeStateMachine.new()
-
-	var loco_states: Dictionary = {
-		"Idle": "ual/Sword_Idle",
-		"Walk": "ual/Walk_Loop",
-		"Jog": "ual/Jog_Fwd_Loop",
-		"Sprint": "ual/Sprint_Loop",
-		"Block": "ual/Sword_Block",
-	}
-	var lx: float = 160.0
-	for sname in loco_states.keys():
-		sm.add_node(str(sname), _make_anim_node(str(loco_states[sname])), Vector2(lx, 60.0))
-		lx += 130.0
-
-	# Connect every locomotion/block state bidirectionally for instant smooth blending
-	var loco_names: Array = loco_states.keys()
-	for a in loco_names:
-		for b in loco_names:
-			if a != b:
-				var tr := AnimationNodeStateMachineTransition.new()
-				tr.xfade_time = 0.14
-				sm.add_transition(str(a), str(b), tr)
-
-	var action_states: Dictionary = {
-		"Jump": "ual/Jump_Loop",
-		"Roll": "ual/Roll",
-		"Attack_A": "ual/Sword_Regular_A",
-		"Attack_B": "ual/Sword_Regular_B",
-		"Attack_C": "ual/Sword_Regular_C",
-		"Attack_Heavy": "ual/Sword_Heavy_Combo",
-		"Cast": "ual/Spell_Simple_Shoot",
-		"Consume": "ual/Consume",
-		"Interact": "ual/Interact",
-		"Hurt": "ual/Hit_Chest",
-		"Death": "ual/Death01",
-	}
-
-	var ax: float = 160.0
-	for sname in action_states.keys():
-		sm.add_node(str(sname), _make_anim_node(str(action_states[sname])), Vector2(ax, 240.0))
-		ax += 110.0
-
-		var t_in := AnimationNodeStateMachineTransition.new()
-		t_in.xfade_time = 0.08
-		sm.add_transition("Idle", str(sname), t_in)
-
-		if sname != "Death":
-			var t_out := AnimationNodeStateMachineTransition.new()
-			t_out.xfade_time = 0.14
-			if sname != "Jump":
-				t_out.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
-				t_out.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
-			sm.add_transition(str(sname), "Idle", t_out)
-
-	var t_start := AnimationNodeStateMachineTransition.new()
-	t_start.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
-	sm.add_transition("Start", "Idle", t_start)
-
-	_anim_tree.tree_root = sm
-	_anim_tree.active = true
-	_state_playback = _anim_tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
-
-
-func _make_anim_node(clip_name: String) -> AnimationNodeAnimation:
-	var n := AnimationNodeAnimation.new()
-	n.animation = StringName(clip_name)
-	return n
+	travel("Idle", 0.0)
 
 
 func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:

@@ -18,6 +18,7 @@ var _damage_kind: String = "normal"
 var _aoe_radius: float = 0.0
 var _lifetime: float = 3.2
 var _shooter: Node = null
+var _from_enemy: bool = false
 var _hit_done: bool = false
 var _stuck_timer: float = -1.0
 
@@ -28,21 +29,23 @@ static func launch(
 	start_pos: Vector3,
 	direction: Vector3,
 	damage: int,
-	shooter: Node = null
+	shooter: Node = null,
+	from_enemy: bool = false
 ) -> CombatProjectile:
 	if world_parent == null:
 		return null
 	var proj := CombatProjectile.new()
 	world_parent.add_child(proj)
 	proj.global_position = start_pos
-	proj._init_projectile(kind, direction.normalized(), damage, shooter)
+	proj._init_projectile(kind, direction.normalized(), damage, shooter, from_enemy)
 	return proj
 
 
-func _init_projectile(kind: String, dir: Vector3, damage: int, shooter: Node) -> void:
+func _init_projectile(kind: String, dir: Vector3, damage: int, shooter: Node, from_enemy: bool = false) -> void:
 	_kind = kind
 	_damage = damage
 	_shooter = shooter
+	_from_enemy = from_enemy
 
 	match kind:
 		"arrow_a":
@@ -197,8 +200,8 @@ func _physics_process(delta: float) -> void:
 
 	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos)
-	# Hit World (layer 1 = bit 1) + Enemy/Dummy (layer 3 = bit 4)
-	query.collision_mask = 1 | 4
+	# Player shots hit World (1) + Enemy (4); Enemy shots hit World (1) + Player (2)!
+	query.collision_mask = (1 | 2) if _from_enemy else (1 | 4)
 	if _shooter is CollisionObject3D:
 		query.exclude = [(_shooter as CollisionObject3D).get_rid()]
 	var hit: Dictionary = space.intersect_ray(query)
@@ -224,8 +227,11 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 	# Direct target hit
 	var hit_target: Node = _find_damageable(collider)
 	var already_damaged: Array[Node] = []
-	if hit_target != null:
-		hit_target.call("take_damage", _damage, dir_n, _damage_kind, _damage_kind != "normal")
+	if hit_target != null and hit_target != _shooter:
+		if _from_enemy:
+			hit_target.call("take_damage", _damage, dir_n, _damage_kind, _shooter)
+		else:
+			hit_target.call("take_damage", _damage, dir_n, _damage_kind, _damage_kind != "normal")
 		already_damaged.append(hit_target)
 
 	# AoE splash damage for Fireball, Heavy Arrow, and Arcane spells
@@ -236,15 +242,18 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 		var params := PhysicsShapeQueryParameters3D.new()
 		params.shape = sh
 		params.transform = Transform3D(Basis.IDENTITY, hit_pos)
-		params.collision_mask = 4 # Enemy / Training Dummy layer 3
+		params.collision_mask = 2 if _from_enemy else 4
 		var hits: Array[Dictionary] = space.intersect_shape(params, 16)
 		for res in hits:
 			var tgt: Node = _find_damageable(res.get("collider", null))
-			if tgt != null and not already_damaged.has(tgt):
+			if tgt != null and tgt != _shooter and not already_damaged.has(tgt):
 				already_damaged.append(tgt)
 				var splash_dmg: int = maxi(1, int(round(float(_damage) * 0.80)))
 				var push: Vector3 = (tgt.global_position - hit_pos).normalized() if tgt is Node3D else dir_n
-				tgt.call("take_damage", splash_dmg, push, _damage_kind, false)
+				if _from_enemy:
+					tgt.call("take_damage", splash_dmg, push, _damage_kind, _shooter)
+				else:
+					tgt.call("take_damage", splash_dmg, push, _damage_kind, false)
 
 	# Impact VFX & SFX
 	match _kind:

@@ -913,22 +913,26 @@ func _spawn_outpost_npcs() -> void:
 	_spawn_npc(
 		"Garrick", "Outpost Blacksmith", Vector3(-5.8, 0.0, -2.2), 145.0,
 		{"body_type": "male", "skin_tone": "light", "hairstyle": "Hair_Buzzed", "has_beard": true, "hair_color": "#4a3321", "outfit": "peasant", "outfit_variant": 2, "show_hood": false, "show_pauldrons": false},
-		"hammer_b", "", true, false, "NPC_Work"
+		"hammer_b", "", true, false, "NPC_Work",
+		"forge", "Garrick's Forge — Upgrade & Craft Weapons"
 	)
 	_spawn_npc(
 		"Mira", "Wildwood Herbalist", Vector3(6.1, 0.0, -1.0), -130.0,
 		{"body_type": "female", "skin_tone": "light", "hairstyle": "Hair_Buns", "has_beard": false, "hair_color": "#8c3520", "outfit": "peasant", "outfit_variant": 1, "show_hood": false, "show_pauldrons": false},
-		"staff_a", "", true, false, "NPC_Talk"
+		"staff_a", "", true, false, "NPC_Talk",
+		"alchemy", "Mira's Apothecary — Brew Elixirs & Reinforce Flasks"
 	)
 	_spawn_npc(
 		"Rowan", "Gate Warden", Vector3(-2.6, 0.0, -7.2), 165.0,
 		{"body_type": "male", "skin_tone": "dark", "hairstyle": "Hair_SimpleParted", "has_beard": true, "hair_color": "#1d1d22", "outfit": "ranger", "outfit_variant": 1, "show_hood": true, "show_pauldrons": true},
-		"sword_c", "shield_b", true, true, "NPC_Torch"
+		"sword_c", "shield_b", true, true, "NPC_Torch",
+		"bounty", "Rowan's Bounty Board — Accept & Claim Quests"
 	)
 	_spawn_npc(
 		"Elara", "Trail Scout", Vector3(3.4, 0.0, 5.2), -45.0,
 		{"body_type": "female", "skin_tone": "dark", "hairstyle": "Hair_Long", "has_beard": false, "hair_color": "#1d1d22", "outfit": "ranger", "outfit_variant": 2, "show_hood": false, "show_pauldrons": true},
-		"bow_a", "", true, false, "NPC_FoldArms"
+		"bow_a", "", true, false, "NPC_FoldArms",
+		"scout", "Talk to Elara (Trail Scout)"
 	)
 
 
@@ -942,11 +946,15 @@ func _spawn_npc(
 	off_id: String,
 	sheathed: bool,
 	torch_on: bool,
-	anim_state: String
+	anim_state: String,
+	action_id: String = "",
+	prompt_text: String = ""
 ) -> void:
 	var npc := VillageNPC.new()
 	npc.npc_name = n_name
 	npc.npc_role = n_role
+	npc.interact_action = action_id
+	npc.interact_prompt_text = prompt_text
 	npc.profile = prof
 	npc.weapon_id = w_id
 	npc.offhand_id = off_id

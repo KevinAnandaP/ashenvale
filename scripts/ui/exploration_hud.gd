@@ -4,6 +4,8 @@ extends CanvasLayer
 ## ornate compass ribbon, winged-crest Biome Discovery Banners, and Esc Pause Menu.
 
 const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
+const OPEN_WORLD_SCENE := "res://scenes/world/open_world.tscn"
+const TUTORIAL_WORLD_SCENE := "res://scenes/world/tutorial_world.tscn"
 
 @onready var root_control: Control = $Root
 @onready var vitals_panel: PanelContainer = $Root/Margin/TopLeft
@@ -170,9 +172,14 @@ var _last_has_melee: bool = true
 var _last_has_book: bool = false
 var _last_aegis_active: bool = false
 var _last_haste_active: bool = false
+var _rpg_modals: RPGModals = null
+var _inv_pause_btn: Button = null
+var _world_jump_btn: Button = null
+var _is_tutorial_mode: bool = false
 
 
 func _ready() -> void:
+	add_to_group("exploration_hud")
 	root_control.theme = UIThemeFactory.get_theme()
 	var compact_hud_style: StyleBoxTexture = UIThemeFactory.make_compact_hud_panel_style()
 	vitals_panel.add_theme_stylebox_override("panel", compact_hud_style)
@@ -303,6 +310,7 @@ func _ready() -> void:
 	GameManager.weapon_changed.connect(_refresh_combat_loadout)
 	GameManager.offhand_changed.connect(_on_offhand_changed)
 	GameManager.loadout_changed.connect(_on_loadout_changed)
+	GameManager.inventory_changed.connect(_refresh_gold_and_weight)
 	GameManager.gold_changed.connect(_on_gold_changed)
 	GameManager.potion_changed.connect(_on_potion_changed)
 	GameManager.flask_changed.connect(_on_flask_changed)
@@ -354,15 +362,79 @@ func _ready() -> void:
 	reset_view_btn.pressed.connect(_on_reset_map_view)
 	clear_wp_btn.disabled = true
 
+	# Inject Inventory & Gear + Training/Ashenvale buttons cleanly into Pause Menu
+	var pause_box: Node = resume_btn.get_parent()
+	if pause_box != null:
+		_inv_pause_btn = Button.new()
+		_inv_pause_btn.text = "Inventory & Gear [I]"
+		_inv_pause_btn.custom_minimum_size = Vector2(0, 42)
+		_inv_pause_btn.pressed.connect(func() -> void: open_rpg_modal("inventory"))
+		pause_box.add_child(_inv_pause_btn)
+		pause_box.move_child(_inv_pause_btn, loadout_btn.get_index() + 1)
+
+		_world_jump_btn = Button.new()
+		_world_jump_btn.text = "Training Grounds"
+		_world_jump_btn.custom_minimum_size = Vector2(0, 42)
+		_world_jump_btn.pressed.connect(_on_world_jump_pressed)
+		pause_box.add_child(_world_jump_btn)
+		pause_box.move_child(_world_jump_btn, menu_btn.get_index())
+
+	# Controller-first RPG Modals (Inventory, Blacksmith Forge, Alchemy Apothecary, Bounty Board)
+	_rpg_modals = RPGModals.new()
+	root_control.add_child(_rpg_modals)
+	_rpg_modals.modal_state_changed.connect(_on_rpg_modal_state_changed)
+
 	UIThemeFactory.bind_button_sfx(root_control)
 	_sync_settings_ui()
 	_refresh_hero_header()
 	_refresh_bars()
 	_refresh_combat_loadout(GameManager.get_equipped_weapon())
-	_on_gold_changed(GameManager.gold)
+	_refresh_gold_and_weight()
 	_on_flask_changed(GameManager.potions, GameManager.max_potions)
 	_refresh_input_glyphs()
 	_rebuild_loadout_lists()
+
+
+func set_tutorial_mode(enabled: bool) -> void:
+	_is_tutorial_mode = enabled
+	minimap_panel.visible = not enabled
+	if _world_jump_btn != null:
+		_world_jump_btn.text = "Skip Tutorial -> Enter Ashenvale" if enabled else "Visit Training Grounds"
+
+
+func open_rpg_modal(mode: String, tab: int = 0) -> void:
+	if _rpg_modals == null:
+		return
+	if _rpg_modals.is_modal_open() and _rpg_modals.get_active_mode() == mode:
+		_rpg_modals.close_modal()
+		return
+	if _player != null:
+		_player.set_rpg_modal_open(true)
+	_rpg_modals.set_using_gamepad(_using_gamepad)
+	_rpg_modals.open_modal(mode, tab)
+
+
+func _on_rpg_modal_state_changed(is_open: bool) -> void:
+	if _player != null:
+		_player.set_rpg_modal_open(is_open)
+	crosshair_dot.visible = not is_open and not pause_overlay.visible and not map_overlay.visible and not loadout_overlay.visible
+	if not is_open:
+		_refresh_combat_loadout(GameManager.get_equipped_weapon())
+		_refresh_gold_and_weight()
+		_refresh_bars()
+
+
+func _on_world_jump_pressed() -> void:
+	if _player != null:
+		_player.set_paused(false)
+	if _is_tutorial_mode:
+		GameManager.tutorial_completed = true
+		GameManager.restore_full_vitals()
+		SaveManager.save_game()
+		SceneTransition.change_scene(OPEN_WORLD_SCENE, 0.5)
+	else:
+		SaveManager.save_game()
+		SceneTransition.change_scene(TUTORIAL_WORLD_SCENE, 0.5)
 
 
 func bind_world(world_node: Node, player_node: PlayerController) -> void:
@@ -376,6 +448,7 @@ func bind_world(world_node: Node, player_node: PlayerController) -> void:
 		_player.pause_toggled.connect(_on_pause_toggled)
 		_player.map_toggled.connect(_on_map_toggled)
 		_player.loadout_toggled.connect(_on_loadout_toggled)
+		_player.inventory_requested.connect(func() -> void: open_rpg_modal("inventory"))
 		_player.torch_state_changed.connect(_on_torch_changed)
 		_player.stamina_exhausted_changed.connect(_on_stamina_exhausted_changed)
 		_player.parry_state_updated.connect(_on_parry_state_updated)
@@ -456,6 +529,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _rpg_modals != null and _rpg_modals.is_modal_open():
+		return
 	# Intercept Xbox Controller & Esc inputs for Full World Map, Settings sub-menu, Loadout LB/RB, & focus recovery!
 	if pause_overlay.visible and settings_margin.visible and event.is_action_pressed("pause"):
 		_on_close_settings()
@@ -910,6 +985,11 @@ func _on_return_menu() -> void:
 
 
 func _on_map_toggled(is_open: bool) -> void:
+	if is_open and _is_tutorial_mode:
+		if _player != null:
+			_player.set_map_open(false)
+		GameManager.notify("World Map unlocks once you step through the North Gate into Ashenvale!")
+		return
 	map_overlay.visible = is_open
 	crosshair_dot.visible = not is_open and not pause_overlay.visible and not loadout_overlay.visible
 	AudioManager.play_ui("popup_open" if is_open else "popup_close", -6.0)
@@ -984,8 +1064,9 @@ func _on_reset_map_view() -> void:
 
 
 func _refresh_combat_loadout(w: Dictionary) -> void:
-	var wname: String = str(w.get("name", "Weapon"))
-	var dmg: int = int(w.get("damage", 18))
+	var wid: String = str(w.get("id", GameManager.equipped_weapon_id))
+	var wname: String = GameManager.get_weapon_display_name(wid)
+	var dmg: int = GameManager.get_weapon_effective_damage(wid)
 	var arch: String = str(w.get("archetype", "melee"))
 	var style: String = str(w.get("style", arch))
 	weapon_lbl.text = "%s (%d)" % [wname, dmg]
@@ -1080,8 +1161,21 @@ func _on_offhand_changed(off_id: String) -> void:
 	_refresh_attuned_slots()
 
 
-func _on_gold_changed(new_gold: int) -> void:
-	gold_lbl.text = "%dg" % new_gold
+func _on_gold_changed(_new_gold: int) -> void:
+	_refresh_gold_and_weight()
+
+
+func _refresh_gold_and_weight() -> void:
+	var wt: float = GameManager.get_carry_weight()
+	var wt_max: float = GameManager.get_max_carry_weight()
+	var tier: String = GameManager.get_encumbrance_tier()
+	gold_lbl.text = "%dg  |  %.1f/%.0fkg" % [GameManager.gold, wt, wt_max]
+	if tier == "Overencumbered":
+		gold_lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
+	elif tier == "Heavy":
+		gold_lbl.add_theme_color_override("font_color", Color(1.0, 0.72, 0.30))
+	else:
+		gold_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.42))
 
 
 func _on_potion_changed(new_count: int) -> void:
@@ -1105,6 +1199,8 @@ func _on_interact_prompt_changed(prompt: String) -> void:
 
 func _on_input_mode_changed(using_pad: bool) -> void:
 	_using_gamepad = using_pad
+	if _rpg_modals != null:
+		_rpg_modals.set_using_gamepad(using_pad)
 	_refresh_input_glyphs()
 	_on_offhand_changed(GameManager.equipped_offhand_id)
 	if loadout_overlay.visible:
@@ -1125,6 +1221,8 @@ func _refresh_input_glyphs() -> void:
 		slot_pot_key.text = "D-Pad ↑"
 		weapon_swap_tag.text = "[D-Pad →]"
 		loadout_btn.text = "Skill Loadout [D-Pad ↓]"
+		if _inv_pause_btn != null:
+			_inv_pause_btn.text = "Inventory & Gear [LT+Back]"
 		close_loadout_btn.text = "Close [B]"
 		close_map_btn.text = "Close [B]"
 		center_hero_btn.text = "Center on Hero [Y]"
@@ -1132,7 +1230,7 @@ func _refresh_input_glyphs() -> void:
 		reset_view_btn.text = "Show Full World [R3]"
 		map_hint_lbl.text = "LS: Cursor  |  RS / LT-RT: Zoom  |  A: Waypoint  |  X: Clear  |  D-Pad: Landmarks  |  B: Close"
 		time_btn.text = "Advance Time [LT+→]"
-		controls_lbl.text = "LS/RS: Move/Cam | L3: Sprint | B: Roll | R3: Lock | D-Pad ↓: Loadout\nX/RB: Light | Y/RT: Heavy | LB: Guard/Parry | LT+XYBA: Skills | D-Pad ↑: Flask"
+		controls_lbl.text = "LS/RS: Move/Cam | L3: Sprint | B: Roll | R3: Lock | LT+Back: Bag\nX/RB: Light | Y/RT: Heavy | LB: Guard/Parry | LT+XYBA: Skills | D-Pad ↑: Flask"
 	else:
 		slot_lmb_key.text = "LMB"
 		slot_rmb_key.text = "RMB"
@@ -1141,6 +1239,8 @@ func _refresh_input_glyphs() -> void:
 		slot_pot_key.text = "[F]"
 		weapon_swap_tag.text = "[Tab]"
 		loadout_btn.text = "Skill Loadout [K]"
+		if _inv_pause_btn != null:
+			_inv_pause_btn.text = "Inventory & Gear [I]"
 		close_loadout_btn.text = "Close [K]"
 		close_map_btn.text = "Close [M]"
 		center_hero_btn.text = "Center on Hero"
@@ -1148,7 +1248,7 @@ func _refresh_input_glyphs() -> void:
 		reset_view_btn.text = "Show Full World"
 		map_hint_lbl.text = "Drag: Pan  |  Scroll: Zoom  |  Left-Click: Waypoint  |  Right-Click: Clear"
 		time_btn.text = "Advance Time [N]"
-		controls_lbl.text = "WASD: Move | Q: Roll | G/MMB: Lock | E: Use | K: Loadout\nLMB/RMB: Atk | V: Guard | B: Parry | 1-4: Skills | F: Flask"
+		controls_lbl.text = "WASD: Move | Q: Roll | G/MMB: Lock | E: Use | I: Bag | K: Loadout\nLMB/RMB: Atk | V: Guard | B: Parry | 1-4: Skills | F: Flask"
 	if _player != null:
 		_on_torch_changed(_player.is_torch_enabled())
 	_refresh_attuned_slots()
@@ -1297,6 +1397,8 @@ func _on_boss_defeated_map(boss_id: String) -> void:
 
 
 func _on_player_died() -> void:
+	if _rpg_modals != null and _rpg_modals.is_modal_open():
+		_rpg_modals.close_modal()
 	boss_bar_panel.visible = false
 	pause_overlay.visible = false
 	map_overlay.visible = false

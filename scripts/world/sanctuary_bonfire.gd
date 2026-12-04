@@ -118,6 +118,7 @@ func interact(player_node: Node) -> void:
 	var am: Node = get_node_or_null("/root/AudioManager")
 	if gm != null:
 		gm.call("rest_at_bonfire")
+		gm.emit_signal("tutorial_event", "flask_or_rest")
 		var max_f: int = int(gm.get("max_potions"))
 		gm.call("notify", "Rested at %s — Vitals & Crimson Flasks (%d/%d) restored! Game saved." % [fire_name, max_f, max_f])
 	if sm != null:

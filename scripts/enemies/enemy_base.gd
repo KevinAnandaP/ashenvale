@@ -131,6 +131,7 @@ var display_name: String = "Enemy"
 var display_title: String = ""
 var enemy_level: int = 1
 var is_summoned_minion: bool = false
+var ignore_outpost_safe_zone: bool = false
 
 var _cfg: Dictionary = {}
 var _rig: EnemyRig = null
@@ -354,6 +355,9 @@ func _trigger_guard_break() -> void:
 	BillboardVFX.spawn(parent, "sanctuary_ring", global_position + Vector3(0.0, 1.0, 0.0), 1.45 if is_boss else 1.05)
 	BillboardVFX.spawn(parent, "dummy_stars", get_lock_point() + Vector3(0.0, 0.40, 0.0), 1.35 if is_boss else 1.15)
 	DamageNumber.spawn(parent, get_lock_point() + Vector3(0.0, 0.65, 0.0), "GUARD BROKEN!", "parry")
+	var gm_b: Node = get_node_or_null("/root/GameManager")
+	if gm_b != null:
+		gm_b.emit_signal("tutorial_event", "guard_break")
 	_update_break_visuals()
 
 
@@ -1153,6 +1157,19 @@ func _die() -> void:
 			var sm: Node = get_node_or_null("/root/SaveManager")
 			if sm != null:
 				sm.call("save_game")
+			gm.call("add_bag_item", "iron_ingot", 2)
+			gm.call("add_bag_item", "ember_shard", 2)
+		elif not ignore_outpost_safe_zone:
+			var roll: float = randf()
+			if roll < 0.24:
+				gm.call("add_bag_item", "iron_ingot", 1)
+				DamageNumber.spawn(parent, global_position + Vector3(0.0, 2.45, 0.0), "+1 Iron Ingot", "normal")
+			elif roll < 0.44:
+				gm.call("add_bag_item", "sunleaf_herb", 1)
+				DamageNumber.spawn(parent, global_position + Vector3(0.0, 2.45, 0.0), "+1 Sunleaf Herb", "heal")
+			elif enemy_level >= 3 and roll < 0.56:
+				gm.call("add_bag_item", "ember_shard", 1)
+				DamageNumber.spawn(parent, global_position + Vector3(0.0, 2.45, 0.0), "+1 Ember Shard", "crit")
 
 	# Spawn physical 3D Loot Drops!
 	_spawn_loot_drops()
@@ -1232,7 +1249,7 @@ func _can_aggro_player(player_node: Node3D) -> bool:
 		return false
 	if player_node.has_method("is_dead") and bool(player_node.call("is_dead")):
 		return false
-	if Vector2(player_node.global_position.x, player_node.global_position.z).length() < OUTPOST_SAFE_RADIUS:
+	if not ignore_outpost_safe_zone and Vector2(player_node.global_position.x, player_node.global_position.z).length() < OUTPOST_SAFE_RADIUS:
 		return false
 	return global_position.distance_to(player_node.global_position) <= float(_cfg.get("aggro_range", 15.0))
 
@@ -1242,7 +1259,7 @@ func _should_leash(player_node: Node3D) -> bool:
 		return true
 	if player_node.has_method("is_dead") and bool(player_node.call("is_dead")):
 		return true
-	if Vector2(player_node.global_position.x, player_node.global_position.z).length() < OUTPOST_SAFE_RADIUS:
+	if not ignore_outpost_safe_zone and Vector2(player_node.global_position.x, player_node.global_position.z).length() < OUTPOST_SAFE_RADIUS:
 		return true
 	if global_position.distance_to(camp_origin) > LEASH_DISTANCE:
 		return true

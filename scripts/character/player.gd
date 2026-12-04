@@ -12,6 +12,7 @@ extends CharacterBody3D
 signal pause_toggled(is_paused: bool)
 signal map_toggled(is_open: bool)
 signal loadout_toggled(is_open: bool)
+signal inventory_requested
 signal torch_state_changed(enabled: bool)
 signal stamina_exhausted_changed(exhausted: bool)
 signal parry_state_updated(parry_cd: float, parry_active: bool, riposte_ready: bool)
@@ -56,7 +57,10 @@ var _walk_slow_mode: bool = false
 var _is_paused: bool = false
 var _is_map_open: bool = false
 var _is_loadout_open: bool = false
+var _is_rpg_modal_open: bool = false
 var _is_dead: bool = false
+var _move_tut_accum: float = 0.0
+var _encumbrance_warn_cd: float = 0.0
 var _using_gamepad: bool = false
 var _lt_held: bool = false
 var _rt_latched: bool = false
@@ -143,6 +147,43 @@ func _ready() -> void:
 			gm.connect("offhand_changed", _on_offhand_changed)
 		if gm.has_signal("loadout_changed") and not gm.is_connected("loadout_changed", _on_loadout_changed):
 			gm.connect("loadout_changed", _on_loadout_changed)
+		if gm.has_signal("item_dropped_in_world") and not gm.is_connected("item_dropped_in_world", _on_item_dropped_in_world):
+			gm.connect("item_dropped_in_world", _on_item_dropped_in_world)
+
+
+func _on_item_dropped_in_world(payload: Dictionary) -> void:
+	var fwd: Vector3 = _get_facing_forward()
+	var drop_origin: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + fwd * 0.50
+	DroppedItem.spawn(get_parent(), drop_origin, fwd, payload)
+	var am: Node = _am()
+	if am != null:
+		am.call("play_sfx", "dodge", -8.0)
+
+
+func refresh_hero_appearance() -> void:
+	var gm: Node = _gm()
+	if gm == null or hero_rig == null:
+		return
+	var was_sheathed: bool = hero_rig.is_weapons_sheathed()
+	hero_rig.apply_profile(
+		gm.get("hero_profile") as Dictionary,
+		str(gm.get("equipped_weapon_id")),
+		str(gm.get("equipped_offhand_id"))
+	)
+	if was_sheathed:
+		hero_rig.set_weapons_sheathed(true)
+
+
+func set_rpg_modal_open(open: bool) -> void:
+	if open:
+		if _is_paused:
+			set_paused(false)
+		if _is_map_open:
+			set_map_open(false)
+		if _is_loadout_open:
+			set_loadout_open(false)
+	_is_rpg_modal_open = open
+	_sync_mouse_mode()
 
 
 func _on_equipment_changed(_wdata: Dictionary) -> void:
@@ -289,11 +330,15 @@ func is_loadout_open() -> bool:
 
 
 func _sync_mouse_mode() -> void:
-	var menu_open: bool = _is_paused or _is_map_open or _is_loadout_open or _is_dead
+	var menu_open: bool = _is_paused or _is_map_open or _is_loadout_open or _is_rpg_modal_open or _is_dead
 	if menu_open:
 		_pad_sprint_toggled = false
 		_pad_sprint_moved = false
 		_pad_sprint_idle_timer = 0.0
+	else:
+		var vp: Viewport = get_viewport()
+		if vp != null:
+			vp.gui_release_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu_open else Input.MOUSE_MODE_CAPTURED
 
 
@@ -429,6 +474,7 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 		gm.set("stamina", minf(max_st, st_now + 55.0))
 		gm.set("mana", minf(max_mn, mn_now + 30.0))
 		gm.emit_signal("stats_changed")
+		gm.emit_signal("tutorial_event", "parry")
 
 		if kind == "projectile" or kind == "fire" or kind == "arcane" or kind == "starlight":
 			# Reflect incoming projectile straight back at the caster for 2x damage!
@@ -521,6 +567,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey or event is InputEventMouseButton:
 		_set_using_gamepad(false)
 
+	if _is_rpg_modal_open:
+		return
+
 	# Pause / Back menu dismissal (Keyboard Esc + Xbox Start/B)
 	if event.is_action_pressed("pause"):
 		if _is_loadout_open:
@@ -534,6 +583,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton:
 		var jb: InputEventJoypadButton = event as InputEventJoypadButton
 		if jb.pressed:
+			var lt_open: bool = Input.get_joy_axis(jb.device, JOY_AXIS_TRIGGER_LEFT) >= 0.40
 			if jb.button_index == JOY_BUTTON_START:
 				if _is_loadout_open:
 					set_loadout_open(false)
@@ -543,7 +593,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					set_paused(not _is_paused)
 				return
 			elif jb.button_index == JOY_BUTTON_BACK and not _is_paused and not _is_dead:
-				set_map_open(not _is_map_open)
+				if lt_open:
+					inventory_requested.emit()
+				else:
+					set_map_open(not _is_map_open)
 				return
 			elif jb.button_index == JOY_BUTTON_B and (_is_loadout_open or _is_map_open or _is_paused):
 				if _is_loadout_open:
@@ -563,8 +616,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif mk.keycode == KEY_K and not _is_paused and not _is_dead:
 				set_loadout_open(not _is_loadout_open)
 				return
+			elif mk.keycode == KEY_I and not _is_paused and not _is_dead:
+				inventory_requested.emit()
+				return
 
-	if _is_paused or _is_map_open or _is_loadout_open or _is_dead:
+	if _is_paused or _is_map_open or _is_loadout_open or _is_rpg_modal_open or _is_dead:
 		return
 
 	# Native Xbox Controller Combat & Exploration Controls!
@@ -800,7 +856,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if _is_paused or _is_map_open or _is_loadout_open:
+	if _is_paused or _is_map_open or _is_loadout_open or _is_rpg_modal_open:
 		_pad_b_held = false
 		_pad_b_hold_time = 0.0
 		if _lt_held:
@@ -990,10 +1046,20 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, _attack_lunge_vel.z, 28.0 * delta)
 		_attack_lunge_vel = _attack_lunge_vel.move_toward(Vector3.ZERO, 24.0 * delta)
 	else:
+		var enc_tier: String = str(gm.call("get_encumbrance_tier")) if gm != null else "Light"
+		var is_overweight: bool = (enc_tier == "Overencumbered")
+		var weight_spd_mult: float = 0.58 if is_overweight else (0.88 if enc_tier == "Heavy" else 1.0)
+		if _encumbrance_warn_cd > 0.0:
+			_encumbrance_warn_cd = maxf(0.0, _encumbrance_warn_cd - delta)
+
 		var move_dir: Vector3 = _get_move_direction()
 		var moving: bool = move_dir.length() > 0.08
+		if moving and _move_tut_accum < 1.2:
+			_move_tut_accum += delta
+			if _move_tut_accum >= 1.2 and gm != null:
+				gm.emit_signal("tutorial_event", "move")
 		if _pad_sprint_toggled:
-			if _is_blocking or _stamina_exhausted:
+			if _is_blocking or _stamina_exhausted or is_overweight:
 				_pad_sprint_toggled = false
 				_pad_sprint_moved = false
 				_pad_sprint_idle_timer = 0.0
@@ -1009,8 +1075,13 @@ func _physics_process(delta: float) -> void:
 					_pad_sprint_idle_timer = 0.0
 		var stam_now: float = float(gm.get("stamina")) if gm != null else 100.0
 		var pad_sprint: bool = _pad_sprint_toggled or (_pad_b_held and _pad_b_hold_time >= 0.24)
-		is_sprinting = moving and (Input.is_action_pressed("sprint") or pad_sprint) and not _is_blocking and not _stamina_exhausted and stam_now > 0.1
+		var want_sprint: bool = Input.is_action_pressed("sprint") or pad_sprint
+		if is_overweight and moving and want_sprint and _encumbrance_warn_cd <= 0.0 and gm != null:
+			_encumbrance_warn_cd = 3.0
+			gm.call("notify", "Overencumbered! Drop items in Inventory to sprint & roll.")
+		is_sprinting = moving and want_sprint and not is_overweight and not _is_blocking and not _stamina_exhausted and stam_now > 0.1
 		if is_sprinting and gm != null:
+			gm.emit_signal("tutorial_event", "sprint")
 			var next_stam: float = maxf(0.0, stam_now - SPRINT_STAM_RATE * delta)
 			gm.set("stamina", next_stam)
 			gm.emit_signal("stats_changed")
@@ -1022,7 +1093,7 @@ func _physics_process(delta: float) -> void:
 
 		var haste_move: float = 1.35 if _haste_timer > 0.0 else 1.0
 		var analog_walk: bool = _walk_slow_mode or (_move_analog_mag < 0.52)
-		var target_speed: float = (block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if analog_walk else jog_speed))) * haste_move
+		var target_speed: float = (block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if analog_walk else jog_speed))) * haste_move * weight_spd_mult
 		var block_strafe: bool = _is_blocking and _locked_target != null and is_instance_valid(_locked_target)
 		if moving:
 			velocity.x = move_toward(velocity.x, move_dir.x * target_speed, 34.0 * delta)
@@ -1129,17 +1200,27 @@ func _try_dodge_roll() -> void:
 	if _is_dodging or _coyote_timer <= 0.0 or _stamina_exhausted:
 		return
 	var gm: Node = _gm()
+	if gm != null:
+		var tier: String = str(gm.call("get_encumbrance_tier"))
+		if tier == "Overencumbered":
+			gm.call("notify", "Too heavy to Dodge Roll! Drop items in Inventory.")
+			var am_w: Node = _am()
+			if am_w != null:
+				am_w.call("play_ui", "error", -8.0)
+			return
+	var roll_cost: float = DODGE_STAM_COST * (1.20 if (gm != null and str(gm.call("get_encumbrance_tier")) == "Heavy") else 1.0)
 	var cur_stam: float = float(gm.get("stamina")) if gm != null else 100.0
-	if cur_stam < DODGE_STAM_COST:
+	if cur_stam < roll_cost:
 		var am_e: Node = _am()
 		if am_e != null:
 			am_e.call("play_ui", "error", -9.0)
 		return
 	if gm != null:
-		gm.set("stamina", maxf(0.0, cur_stam - DODGE_STAM_COST))
+		gm.set("stamina", maxf(0.0, cur_stam - roll_cost))
 		gm.emit_signal("stats_changed")
+		gm.emit_signal("tutorial_event", "dodge")
 	_stamina_regen_delay = 0.82
-	if cur_stam - DODGE_STAM_COST <= 0.1:
+	if cur_stam - roll_cost <= 0.1:
 		_set_stamina_exhausted(true)
 	_attack_lock_timer = 0.0
 	_pending_hit_timer = -1.0
@@ -1192,6 +1273,7 @@ func _try_light_attack() -> void:
 	var aim_fwd: Vector3 = _get_attack_forward()
 	_pending_hit_2_timer = -1.0
 	_pending_attack_2 = {}
+	gm.emit_signal("tutorial_event", "light_attack")
 
 	if style == "bow" or arch == "ranged":
 		if not _spend_stamina(16.0):
@@ -1423,6 +1505,7 @@ func _try_heavy_attack() -> void:
 	var aim_fwd: Vector3 = _get_attack_forward()
 	_pending_hit_2_timer = -1.0
 	_pending_attack_2 = {}
+	gm.emit_signal("tutorial_event", "heavy_attack")
 
 	# Shield Dash Bash when pressing Heavy while Blocking with a Shield!
 	if _is_blocking and hero_rig.has_shield_equipped():
@@ -1854,6 +1937,7 @@ func _cast_skill_by_id(sid: String) -> void:
 			gm.call("notify", "Aegis Blessing (20s): Shield, HP Regen, +35% ATK & Wide Parry!")
 
 	_emit_attuned_skills_state()
+	gm.emit_signal("tutorial_event", "skill_cast")
 
 
 func _try_use_potion() -> void:
@@ -1875,6 +1959,7 @@ func _try_use_potion() -> void:
 			am.call("play_sfx", "heal", -3.0)
 		BillboardVFX.spawn(get_parent(), "heal_aura", global_position + Vector3(0.0, 1.1, 0.0), 1.25)
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.0, 0.0), "+%d HP" % gained, "heal")
+		gm.emit_signal("tutorial_event", "flask_or_rest")
 	else:
 		if am != null:
 			am.call("play_ui", "error", -7.0)

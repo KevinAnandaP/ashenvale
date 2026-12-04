@@ -8,6 +8,8 @@ const ALAGARD_PATH := "res://assets/fonts/alagard.ttf"
 
 var npc_name: String = "Villager"
 var npc_role: String = "Outpost Resident"
+var interact_action: String = "" # "" | "forge" | "alchemy" | "bounty" | "scout"
+var interact_prompt_text: String = ""
 var profile: Dictionary = {}
 var weapon_id: String = ""
 var offhand_id: String = ""
@@ -19,6 +21,8 @@ var _rig: ModularCharacterRig = null
 
 
 func _ready() -> void:
+	if not interact_action.is_empty():
+		add_to_group("interactables")
 	_rig = RIG_SCENE.instantiate() as ModularCharacterRig
 	add_child(_rig)
 	_rig.apply_profile(profile, weapon_id, offhand_id)
@@ -54,3 +58,29 @@ func _ready() -> void:
 	col.position = Vector3(0.0, 0.875, 0.0)
 	body.add_child(col)
 	add_child(body)
+
+
+func can_interact() -> bool:
+	return not interact_action.is_empty()
+
+
+func get_interact_prompt() -> String:
+	if not interact_prompt_text.is_empty():
+		return interact_prompt_text
+	return "Talk to %s (%s)" % [npc_name, npc_role]
+
+
+func interact(_player_node: Node) -> void:
+	if interact_action.is_empty():
+		return
+	var am: Node = get_node_or_null("/root/AudioManager")
+	if am != null:
+		am.call("play_ui", "select", -6.0)
+	var hud: Node = get_tree().get_first_node_in_group("exploration_hud")
+	if interact_action == "forge" or interact_action == "alchemy" or interact_action == "bounty":
+		if hud != null and hud.has_method("open_rpg_modal"):
+			hud.call("open_rpg_modal", interact_action)
+	elif interact_action == "scout":
+		var gm: Node = get_node_or_null("/root/GameManager")
+		if gm != null:
+			gm.call("notify", "Elara: 'Follow the crossroads North to Ruins & Twisted Grove, West to Badlands, or check Rowan's Bounties!'")

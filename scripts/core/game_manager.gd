@@ -38,7 +38,7 @@ const CLASS_CATALOG: Dictionary = {
 		"name": "Arcanist",
 		"description": "Wielder of elemental fire and lightning from ancient woods.",
 		"starter_weapon": "staff_a",
-		"starter_offhand": "",
+		"starter_offhand": "grimoire_a",
 		"starter_outfit": "peasant",
 		"base_hp": 85.0,
 		"base_stamina": 90.0,
@@ -109,9 +109,12 @@ const WEAPON_CATALOG: Dictionary = {
 }
 
 const SHIELD_CATALOG: Dictionary = {
-	"shield_a": {"id": "shield_a", "name": "Oak Buckler", "model": "res://assets/models/weapons/shield_A.gltf", "defense": 6, "cost": 0},
-	"shield_b": {"id": "shield_b", "name": "Iron Kite Shield", "model": "res://assets/models/weapons/shield_B.gltf", "defense": 12, "cost": 70},
-	"shield_c": {"id": "shield_c", "name": "Warden Heater Shield", "model": "res://assets/models/weapons/shield_C.gltf", "defense": 18, "cost": 140},
+	"shield_a": {"id": "shield_a", "name": "Oak Buckler", "kind": "shield", "model": "res://assets/models/weapons/shield_A.gltf", "defense": 6, "cost": 0},
+	"shield_b": {"id": "shield_b", "name": "Iron Kite Shield", "kind": "shield", "model": "res://assets/models/weapons/shield_B.gltf", "defense": 12, "cost": 70},
+	"shield_c": {"id": "shield_c", "name": "Warden Heater Shield", "kind": "shield", "model": "res://assets/models/weapons/shield_C.gltf", "defense": 18, "cost": 140},
+	"shield_wood": {"id": "shield_wood", "name": "Outpost Round Shield", "kind": "shield", "model": "res://assets/models/props/Shield_Wooden.gltf", "defense": 9, "cost": 45},
+	"grimoire_a": {"id": "grimoire_a", "name": "Wildwood Grimoire", "kind": "book", "model": "res://assets/models/props/Book_5.gltf", "defense": 2, "cost": 0},
+	"dagger_off": {"id": "dagger_off", "name": "Off-Hand Dirk", "kind": "weapon", "model": "res://assets/models/weapons/dagger_B.gltf", "defense": 4, "cost": 60},
 }
 
 ## Hero appearance & class profile (configured in Character Creator, persisted by SaveManager).

@@ -59,6 +59,9 @@ var _right_hand_socket: BoneAttachment3D = null
 var _left_hand_socket: BoneAttachment3D = null
 var _right_weapon_node: Node3D = null
 var _left_weapon_node: Node3D = null
+var _torch_node: Node3D = null
+var _torch_light: OmniLight3D = null
+var _torch_enabled: bool = false
 
 var _current_profile: Dictionary = {}
 var _current_weapon_id: String = ""
@@ -91,6 +94,9 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_left_hand_socket = null
 	_right_weapon_node = null
 	_left_weapon_node = null
+	_torch_node = null
+	_torch_light = null
+	_torch_enabled = false
 
 	var is_female: bool = str(profile.get("body_type", "male")) == "female"
 	var skin_tone: String = str(profile.get("skin_tone", "light"))
@@ -205,20 +211,69 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 					inst.scale = Vector3(sc, sc, sc)
 					_right_weapon_node = inst
 
-	# Offhand shield (in left hand, front crest facing outward away from forearm)
-	if _left_weapon_node == null and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
+	# Offhand shield / grimoire / dual-wield dagger (when not holding a bow or torch)
+	if _left_weapon_node == null and not _torch_enabled and not offhand_id.is_empty() and shield_catalog.has(offhand_id):
 		var sdata: Dictionary = shield_catalog[offhand_id] as Dictionary
 		var spath: String = str(sdata.get("model", ""))
+		var skind: String = str(sdata.get("kind", "shield"))
 		if ResourceLoader.exists(spath):
 			var spacked: PackedScene = load(spath) as PackedScene
 			if spacked != null:
 				var sinst: Node3D = spacked.instantiate() as Node3D
 				_left_hand_socket.add_child(sinst)
-				sinst.position = Vector3(0.0, 0.06, -0.02)
-				sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
-				sinst.scale = Vector3(0.60, 0.60, 0.60)
-				sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
+				if skind == "book":
+					sinst.position = Vector3(0.0, 0.08, 0.04)
+					sinst.rotation_degrees = Vector3(0.0, 90.0, 90.0)
+					sinst.scale = Vector3(0.85, 0.85, 0.85)
+				elif skind == "weapon":
+					sinst.position = Vector3(0.0, 0.08, 0.02)
+					sinst.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+					sinst.scale = Vector3(0.55, 0.55, 0.55)
+				else:
+					sinst.position = Vector3(0.0, 0.06, -0.02)
+					sinst.rotation_degrees = Vector3(-90.0, 0.0, 180.0)
+					sinst.scale = Vector3(0.60, 0.60, 0.60)
+					sinst.translate_object_local(Vector3(0.0, 0.0, -0.07))
 				_left_weapon_node = sinst
+
+
+## Toggles an illuminated exploration Torch in the left hand (great for dusk/night & Twisted Grove!).
+func toggle_torch() -> bool:
+	_torch_enabled = not _torch_enabled
+	if _torch_node != null:
+		_torch_node.queue_free()
+		_torch_node = null
+		_torch_light = null
+	if _torch_enabled and _left_hand_socket != null:
+		if _left_weapon_node != null:
+			_left_weapon_node.visible = false
+		var tpath: String = "res://assets/models/props/Torch_Metal.gltf"
+		if ResourceLoader.exists(tpath):
+			var tp: PackedScene = load(tpath) as PackedScene
+			if tp != null:
+				_torch_node = tp.instantiate() as Node3D
+				_left_hand_socket.add_child(_torch_node)
+				_torch_node.position = Vector3(0.0, 0.08, 0.02)
+				_torch_node.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+				_torch_node.scale = Vector3(0.72, 0.72, 0.72)
+
+				_torch_light = OmniLight3D.new()
+				_torch_light.position = Vector3(0.0, 0.65, 0.0)
+				_torch_light.light_color = Color(1.0, 0.68, 0.28)
+				_torch_light.light_energy = 2.4
+				_torch_light.omni_range = 12.0
+				_torch_light.shadow_enabled = false
+				_torch_node.add_child(_torch_light)
+	else:
+		if _left_weapon_node != null:
+			_left_weapon_node.visible = true
+	return _torch_enabled
+
+
+func _process(_delta: float) -> void:
+	if _torch_light != null:
+		var t: float = float(Time.get_ticks_msec()) * 0.008
+		_torch_light.light_energy = 2.25 + sin(t) * 0.22 + sin(t * 2.1) * 0.12
 
 
 ## Smoothly switches between Idle, Walk, Jog, and Sprint based on 0..1 speed.

@@ -1,0 +1,42 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/open_world.gd" id="1_world"]
+[ext_resource type="PackedScene" path="res://scenes/character/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/ui/exploration_hud.tscn" id="3_hud"]
+
+[sub_resource type="Environment" id="Environment_open"]
+background_mode = 1
+background_color = Color(0.48, 0.72, 0.94, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.76, 0.85, 0.94, 1)
+ambient_light_energy = 0.65
+tonemap_mode = 2
+ssao_enabled = true
+glow_enabled = true
+glow_intensity = 0.3
+glow_bloom = 0.12
+fog_enabled = true
+fog_light_color = Color(0.8, 0.89, 0.94, 1)
+fog_density = 0.0042
+
+[node name="OpenWorld" type="Node3D"]
+script = ExtResource("1_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_open")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.32899, 0.473021, 0, 0.819152, 0.573576, -0.573576, -0.469846, 0.67101, 0, 40, 0)
+light_color = Color(1, 0.95, 0.84, 1)
+light_energy = 1.5
+shadow_enabled = true
+directional_shadow_max_distance = 135.0
+
+[node name="TerrainHolder" type="Node3D" parent="."]
+
+[node name="Landmarks" type="Node3D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 5.5)
+
+[node name="ExplorationHUD" parent="." instance=ExtResource("3_hud")]

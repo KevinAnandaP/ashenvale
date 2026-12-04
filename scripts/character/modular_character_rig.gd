@@ -40,6 +40,8 @@ const STATE_CLIP_CANDIDATES: Dictionary = {
 	"Walk": ["ual/Walk", "ual/Walk_Loop", "ual/Walk_Formal", "ual/Walk_Formal_Loop"],
 	"Jog": ["ual/Jog_Fwd", "ual/Jog_Fwd_Loop", "ual/Walk", "ual/Walk_Loop"],
 	"Sprint": ["ual/Sprint", "ual/Sprint_Loop", "ual/Jog_Fwd", "ual/Jog_Fwd_Loop"],
+	"Block_Shield": ["ual/Idle_Shield", "ual/Idle_Shield_Loop", "ual/Shield_OneShot", "ual/Sword_Block"],
+	"Block_Sword": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
 	"Block": ["ual/Sword_Block", "ual/Idle_Shield", "ual/Idle_Shield_Loop"],
 	"Jump": ["ual/Jump", "ual/Jump_Loop", "ual/Jump_Start"],
 	"Roll": ["ual/Roll"],
@@ -67,6 +69,7 @@ var _anim_player: AnimationPlayer = null
 var _right_hand_socket: BoneAttachment3D = null
 var _left_hand_socket: BoneAttachment3D = null
 var _back_socket: BoneAttachment3D = null
+var _head_socket: BoneAttachment3D = null
 var _right_weapon_node: Node3D = null
 var _left_weapon_node: Node3D = null
 var _torch_node: Node3D = null
@@ -105,6 +108,7 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_right_hand_socket = null
 	_left_hand_socket = null
 	_back_socket = null
+	_head_socket = null
 	_right_weapon_node = null
 	_left_weapon_node = null
 	_torch_node = null
@@ -159,14 +163,12 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	var outfit_file: String = gender_prefix + ("Ranger.gltf" if outfit_name == "ranger" else "Peasant.gltf")
 	_attach_outfit_meshes(OUTFIT_DIR + outfit_file, outfit_name, outfit_variant, show_hood, show_pauldrons, skin_tex)
 
-	# 3. Attach Rigged Hairstyle & Beard onto the SAME master Skeleton3D
-	var effective_hood: bool = show_hood and outfit_name == "ranger"
-	if not effective_hood and hairstyle_id != "None" and not hairstyle_id.is_empty():
-		_attach_hair_mesh(HAIR_DIR + hairstyle_id + ".gltf", hair_color)
-	if has_beard and not is_female:
-		_attach_hair_mesh(HAIR_DIR + "Hair_Beard.gltf", hair_color)
+	# 3. Create Head, Hand & Back Sockets
+	_head_socket = BoneAttachment3D.new()
+	_head_socket.name = "HeadSocket"
+	_head_socket.bone_name = "Head"
+	_skeleton.add_child(_head_socket)
 
-	# 4. Create Hand & Back Weapon/Shield Sockets
 	_right_hand_socket = BoneAttachment3D.new()
 	_right_hand_socket.name = "RightHandSocket"
 	_right_hand_socket.bone_name = "hand_r"
@@ -181,6 +183,13 @@ func apply_profile(profile: Dictionary, weapon_id: String = "", offhand_id: Stri
 	_back_socket.name = "BackSocket"
 	_back_socket.bone_name = "spine_03"
 	_skeleton.add_child(_back_socket)
+
+	# 4. Attach Hairstyle & Beard cleanly to HeadSocket (exact skull alignment for BOTH Male & Female!)
+	var effective_hood: bool = show_hood and outfit_name == "ranger"
+	if not effective_hood and hairstyle_id != "None" and not hairstyle_id.is_empty():
+		_attach_hair_mesh(HAIR_DIR + hairstyle_id + ".gltf", hair_color, is_female)
+	if has_beard and not is_female:
+		_attach_hair_mesh(HAIR_DIR + "Hair_Beard.gltf", hair_color, is_female)
 
 	equip_weapons(weapon_id, offhand_id)
 
@@ -229,10 +238,12 @@ func equip_weapons(weapon_id: String, offhand_id: String = "") -> void:
 						inst.scale = Vector3(bsc, bsc, bsc)
 					_right_weapon_node = inst
 				elif archetype == "ranged":
-					# Bows held vertically in left hand
+					# Bows held vertically in left hand:
+					# Local X (limbs) -> hand_l +Z (vertical), Local +Z (curved belly) -> hand_l +Y (forward past knuckles),
+					# Local -Z (bowstring) -> hand_l -Y (cleanly alongside inner forearm!)
 					_left_hand_socket.add_child(inst)
-					inst.position = Vector3(0.0, 0.08, 0.02)
-					inst.rotation_degrees = Vector3(90.0, 0.0, 90.0)
+					inst.position = Vector3(0.0, 0.08, 0.01)
+					inst.basis = Basis(Vector3(0.0, 0.0, 1.0), Vector3(1.0, 0.0, 0.0), Vector3(0.0, 1.0, 0.0))
 					inst.scale = Vector3(0.58, 0.58, 0.58)
 					_left_weapon_node = inst
 				elif archetype == "magic":
@@ -299,6 +310,18 @@ func set_weapons_sheathed(sheathed: bool) -> void:
 
 func is_weapons_sheathed() -> bool:
 	return _weapons_sheathed
+
+
+## Returns true when the character is actively holding a shield in their left hand.
+func has_shield_equipped() -> bool:
+	if _weapons_sheathed or _torch_enabled or _current_offhand_id.is_empty():
+		return false
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var shield_catalog: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary if gm != null else {}
+	if not shield_catalog.has(_current_offhand_id):
+		return false
+	var sdata: Dictionary = shield_catalog[_current_offhand_id] as Dictionary
+	return str(sdata.get("kind", "shield")) == "shield"
 
 
 ## Toggles a dedicated, stylized Hand-Held Explorer's Torch in the left hand
@@ -478,9 +501,14 @@ func set_locomotion_speed(normalized_speed: float) -> void:
 
 
 func _resolve_clip(state_name: String) -> String:
-	if _anim_player == null or not STATE_CLIP_CANDIDATES.has(state_name):
+	if _anim_player == null:
 		return ""
-	var candidates: Array = STATE_CLIP_CANDIDATES[state_name] as Array
+	var effective_state: String = state_name
+	if state_name == "Block":
+		effective_state = "Block_Shield" if has_shield_equipped() else "Block_Sword"
+	if not STATE_CLIP_CANDIDATES.has(effective_state):
+		return ""
+	var candidates: Array = STATE_CLIP_CANDIDATES[effective_state] as Array
 	for c in candidates:
 		var cname: String = str(c)
 		if _anim_player.has_animation(cname):
@@ -678,19 +706,50 @@ func _attach_outfit_meshes(gltf_path: String, outfit_name: String, variant: int,
 	temp_inst.free()
 
 
-func _attach_hair_mesh(gltf_path: String, tint: Color) -> void:
-	if not ResourceLoader.exists(gltf_path):
+func _attach_hair_mesh(gltf_path: String, tint: Color, is_female: bool) -> void:
+	if not ResourceLoader.exists(gltf_path) or _head_socket == null:
 		return
 	var packed: PackedScene = load(gltf_path) as PackedScene
 	if packed == null:
 		return
 	var temp_inst: Node = packed.instantiate()
+	var anim_hub: Node = get_node_or_null("/root/AnimationHub")
+	var hair_skel: Skeleton3D = anim_hub.call("find_skeleton", temp_inst) as Skeleton3D if anim_hub != null else null
+
+	# Read the hairstyle's native Head rest transform so we remove all cross-gender IBM mismatch!
+	var hair_head_rest := Transform3D.IDENTITY
+	var native_female: bool = is_female
+	if hair_skel != null:
+		var h_idx: int = hair_skel.find_bone("Head")
+		if h_idx != -1:
+			hair_head_rest = hair_skel.get_bone_global_rest(h_idx)
+			# Male-exported hairs have Head Y ~ 1.600m; Female-exported hairs have Head Y ~ 1.550m
+			native_female = hair_head_rest.origin.y <= 1.575
+
+	# Mount hair rigidly on HeadSocket with exact Male/Female skull alignment
+	var hair_pivot := Node3D.new()
+	hair_pivot.name = "HairPivot"
+	if is_female and not native_female:
+		# Male-sculpted hair (e.g. SimpleParted, Buzzed) on Female skull:
+		# Female crown is +6.7mm higher and skull center is -11.6mm further back relative to Head bone
+		hair_pivot.position = Vector3(0.0, 0.006, -0.011)
+		hair_pivot.scale = Vector3(1.0, 1.015, 1.04)
+	elif not is_female and native_female:
+		# Female-sculpted hair (e.g. Long, Buns, Pixie) on Male skull:
+		# Male crown is -6.7mm lower, temples slightly wider, and skull center +11.6mm further forward
+		hair_pivot.position = Vector3(0.0, -0.006, 0.011)
+		hair_pivot.scale = Vector3(1.025, 1.0, 1.0)
+	_head_socket.add_child(hair_pivot)
+
+	var inv_head: Transform3D = hair_head_rest.affine_inverse()
 	var meshes: Array[MeshInstance3D] = []
 	_collect_meshes(temp_inst, meshes)
 	for mi in meshes:
 		mi.get_parent().remove_child(mi)
-		_skeleton.add_child(mi)
-		mi.skeleton = NodePath("..")
+		mi.skin = null
+		mi.skeleton = NodePath("")
+		mi.transform = inv_head
+		hair_pivot.add_child(mi)
 		_tint_all_surfaces(mi, tint)
 		_enhance_character_mesh_hd(mi, "hair", null)
 	temp_inst.free()

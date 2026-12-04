@@ -223,19 +223,23 @@ func _build_chunk_at(coord: Vector2i) -> void:
 
 	var boss_center := Vector2(terrain.get_trail_center_x(-440.0), -440.0)
 
-	# 2. Stepping stones along any main road passing through this chunk
-	for step_i in range(0, 20):
-		var rz: float = oz + float(step_i) * 4.0 + rng.randf_range(-0.6, 0.6)
+	# 2. Terrain-aligned stone stepping paths following the exact slope & curve of both roads!
+	for step_i in range(0, 22):
+		var rz: float = oz + float(step_i) * 3.6 + rng.randf_range(-0.4, 0.4)
 		var rx: float = terrain.get_trail_center_x(rz)
 		if rx >= ox and rx < ox + CHUNK_SIZE and Vector2(rx, rz).length() > 14.0:
-			var pm: String = "RockPath_Round_Wide.gltf" if step_i % 2 == 0 else "RockPath_Square_Wide.gltf"
-			_place_in(chunk_node, "res://assets/models/nature/" + pm, Vector3(rx + rng.randf_range(-0.7, 0.7), terrain.get_height(rx, rz) + 0.02, rz), rng.randf_range(0.0, 360.0), Vector3(1.3, 1.0, 1.3), false)
+			var sx: float = rx + rng.randf_range(-0.55, 0.55)
+			var road_tan := Vector3(terrain.get_trail_center_x(rz + 1.5) - terrain.get_trail_center_x(rz - 1.5), 0.0, 3.0).normalized()
+			var pm: String = "RockPath_Round_Small_%d.gltf" % ((step_i % 3) + 1) if step_i % 2 == 0 else "RockPath_Square_Small_%d.gltf" % ((step_i % 3) + 1)
+			_place_slope_aligned(chunk_node, "res://assets/models/nature/" + pm, sx, rz, road_tan, Vector3(1.25, 1.8, 1.25), -0.05)
 
-		var ex: float = ox + float(step_i) * 4.0 + rng.randf_range(-0.6, 0.6)
+		var ex: float = ox + float(step_i) * 3.6 + rng.randf_range(-0.4, 0.4)
 		var ez: float = terrain.get_crossroad_center_z(ex)
 		if ez >= oz and ez < oz + CHUNK_SIZE and Vector2(ex, ez).length() > 15.0:
+			var sz: float = ez + rng.randf_range(-0.55, 0.55)
+			var cross_tan := Vector3(3.0, 0.0, terrain.get_crossroad_center_z(ex + 1.5) - terrain.get_crossroad_center_z(ex - 1.5)).normalized()
 			var pms: String = "RockPath_Round_Small_%d.gltf" % ((step_i % 3) + 1)
-			_place_in(chunk_node, "res://assets/models/nature/" + pms, Vector3(ex, terrain.get_height(ex, ez) + 0.02, ez + rng.randf_range(-0.7, 0.7)), rng.randf_range(0.0, 360.0), Vector3(1.35, 1.0, 1.35), false)
+			_place_slope_aligned(chunk_node, "res://assets/models/nature/" + pms, ex, sz, cross_tan, Vector3(1.25, 1.8, 1.25), -0.05)
 
 	# 3. Stacked Cliff Outcrops / Desert Sandstone Mesas (2-4 per chunk!)
 	var rock_count: int = rng.randi_range(2, 4)
@@ -801,6 +805,32 @@ func _get_packed(path: String) -> PackedScene:
 	if pk != null:
 		_packed_cache[path] = pk
 	return pk
+
+
+## Places a stone path tile tilted cleanly to match the exact terrain slope normal & road direction
+## and slightly embedded into the dirt so edges NEVER float above hilly slopes!
+func _place_slope_aligned(
+	parent: Node3D,
+	path: String,
+	x: float,
+	z: float,
+	forward_hint: Vector3,
+	sc: Vector3,
+	y_embed: float = -0.05
+) -> Node3D:
+	var packed: PackedScene = _get_packed(path)
+	if packed == null:
+		return null
+	var inst: Node3D = packed.instantiate() as Node3D
+	var up: Vector3 = terrain.get_terrain_normal(x, z).normalized()
+	var right: Vector3 = up.cross(forward_hint).normalized()
+	if right.length_squared() < 0.001:
+		right = Vector3.RIGHT
+	var fwd: Vector3 = right.cross(up).normalized()
+	inst.basis = Basis(right, up, fwd).scaled(sc)
+	inst.position = Vector3(x, terrain.get_height(x, z) + y_embed, z)
+	parent.add_child(inst)
+	return inst
 
 
 func _place_grounded(

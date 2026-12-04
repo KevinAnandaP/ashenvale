@@ -73,13 +73,19 @@ func _build_landscape_landmarks() -> void:
 		pos.y += _terrain.get_height(pos.x, pos.z)
 		_place("res://assets/models/nature/" + str(c[0]), pos, float(c[2]), c[3] as Vector3)
 
-	# --- Stepping stones along the winding sculpted dirt path ---
+	# --- Slope-aligned stepping stones along the winding sculpted dirt path ---
 	for i in range(-4, 14):
 		var z: float = 5.0 - float(i) * 2.1
-		var x: float = _terrain.get_trail_center_x(z) + rng.randf_range(-0.65, 0.65)
-		var y: float = _terrain.get_height(x, z) + 0.03
-		var model: String = "RockPath_Round_Small_%d.gltf" % ((i % 3) + 1)
-		_place("res://assets/models/nature/" + model, Vector3(x, y, z), rng.randf_range(0.0, 360.0), Vector3(1.15, 1.0, 1.15))
+		var x: float = _terrain.get_trail_center_x(z) + rng.randf_range(-0.55, 0.55)
+		var y: float = _terrain.get_height(x, z) - 0.04
+		var model: String = "RockPath_Round_Small_%d.gltf" % ((absi(i) % 3) + 1)
+		var stone: Node3D = _place("res://assets/models/nature/" + model, Vector3(x, y, z), 0.0, Vector3.ONE)
+		if stone != null:
+			var up: Vector3 = _terrain.get_terrain_normal(x, z).normalized()
+			var fwd_hint := Vector3(_terrain.get_trail_center_x(z - 1.5) - _terrain.get_trail_center_x(z + 1.5), 0.0, -3.0).normalized()
+			var right: Vector3 = up.cross(fwd_hint).normalized()
+			var fwd: Vector3 = right.cross(up).normalized()
+			stone.basis = Basis(right, up, fwd).scaled(Vector3(1.15, 1.7, 1.15))
 
 	# --- Focal Landmark beside the path (Mossy Boulder + Planted Runeblade + Warm Lantern) ---
 	var rock_pos := Vector3(3.6, _terrain.get_height(3.6, -2.0) - 0.15, -2.0)

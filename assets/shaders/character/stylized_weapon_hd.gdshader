@@ -68,7 +68,6 @@ void fragment() {
 	float max_c = max(base_col.r, max(base_col.g, base_col.b));
 	float min_c = min(base_col.r, min(base_col.g, base_col.b));
 	float sat = (max_c > 0.001) ? ((max_c - min_c) / max_c) : 0.0;
-	float luma = dot(base_col, vec3(0.299, 0.587, 0.114));
 
 	// 1. Steel / Iron / Blued Steel: neutral grays or cool steel blues
 	float cool_bias = clamp((base_col.b - base_col.r) * 2.8 + 0.5, 0.0, 1.0);
@@ -124,9 +123,6 @@ void fragment() {
 	ROUGHNESS = rough_val;
 	SPECULAR = mix(0.48, 0.78, clamp(is_steel + is_gold + is_gem, 0.0, 1.0));
 
-	// Enchanted crystals & runes softly bloom in Forward+!
-	vec3 gem_glow = base_col * base_col * is_gem * gem_emission_strength;
-	// Very subtle metallic sun-edge glint
-	vec3 glint = rim_tint * pow(fresnel, 2.2) * (is_steel * 0.10 + is_gold * 0.16) * smoothstep(0.45, 0.95, luma);
-	EMISSION = gem_glow + glint;
+	// Only genuine enchanted crystals/gems emit faint glow in darkness (steel & gold reflect real lights only!)
+	EMISSION = base_col * base_col * is_gem * gem_emission_strength;
 }

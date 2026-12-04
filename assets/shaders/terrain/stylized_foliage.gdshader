@@ -31,7 +31,7 @@ void fragment() {
 	}
 	vec3 col = mix(color_bottom, color_top, v_height_grad);
 	ALBEDO = col;
-	ROUGHNESS = 0.82;
-	SPECULAR = 0.1;
-	BACKLIGHT = col * 0.35;
+	ROUGHNESS = 0.88;
+	SPECULAR = 0.06;
+	BACKLIGHT = col * 0.14;
 }

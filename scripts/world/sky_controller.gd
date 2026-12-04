@@ -62,12 +62,15 @@ static func apply_to_environment(world_env: WorldEnvironment, cloud_density: flo
 
 	var sky := Sky.new()
 	sky.sky_material = mat
+	# Incremental sky radiance updates ensure ambient IBL shifts smoothly from sunlit day to dark night!
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 
 	var env: Environment = world_env.environment
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.62
+	env.ambient_light_sky_contribution = 0.48
+	env.ambient_light_color = Color(0.58, 0.76, 0.94)
 
 	# Balanced ACES Tonemapping + Subtle HDR Bloom (ONLY true light sources bloom, never grass/armor/sky!)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -175,30 +178,48 @@ static func update_day_night(
 	# Orbit sun cleanly around X so LIGHT0_DIRECTION.y goes -1 (midnight) -> 0 (sunrise) -> +1 (noon) -> 0 (sunset)
 	var orbit_deg: float = 90.0 - time_0_to_1 * 360.0
 	sun.rotation_degrees = Vector3(orbit_deg, -38.0, 0.0)
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
 
 	# In Godot DirectionalLight3D, LIGHT0_DIRECTION in sky shader = +sun.basis.z
 	var sun_elev: float = sun.global_transform.basis.z.y
-	var day_amt: float = clampf((sun_elev + 0.08) * 1.4, 0.0, 1.0)
+	# Strictly zero sunlight when the sun dips below the horizon so it NEVER shines upward through terrain/trees!
+	var sun_above: float = clampf(sun_elev * 3.8, 0.0, 1.0)
+	var day_amt: float = clampf((sun_elev + 0.05) * 1.45, 0.0, 1.0)
+	var moon_amt: float = clampf((-sun_elev - 0.04) * 2.4, 0.0, 1.0)
 	var sunset_amt: float = clampf(1.0 - absf(sun_elev) * 3.4, 0.0, 1.0)
-	var is_night: bool = sun_elev < -0.08
+	var is_night: bool = sun_elev < -0.06
 
-	sun.light_energy = lerpf(0.24, 1.38, day_amt)
+	sun.light_energy = lerpf(0.0, 1.38, pow(sun_above, 0.75))
+	sun.shadow_enabled = sun_above > 0.02
 	var day_sun := Color(1.0, 0.96, 0.86)
-	var sunset_sun := Color(1.0, 0.56, 0.24)
-	var night_moon := Color(0.42, 0.56, 0.88)
-	sun.light_color = night_moon.lerp(day_sun, day_amt).lerp(sunset_sun, sunset_amt * 0.78)
+	var sunset_sun := Color(1.0, 0.54, 0.22)
+	sun.light_color = sunset_sun.lerp(day_sun, clampf(sun_elev * 2.4, 0.0, 1.0))
+
+	# Dedicated downward Moon DirectionalLight3D (LIGHT_ONLY so it never disrupts sky shader's LIGHT0!)
+	var moon: DirectionalLight3D = _get_or_create_moon_light(sun)
+	if moon != null:
+		moon.basis = sun.basis * Basis(Vector3.RIGHT, PI)
+		moon.light_color = Color(0.32, 0.48, 0.86)
+		moon.light_energy = lerpf(0.0, 0.24, moon_amt)
+		moon.shadow_enabled = moon_amt > 0.05
 
 	var env: Environment = world_env.environment
 	if env != null:
-		env.ambient_light_energy = lerpf(0.28, 0.66, day_amt)
-		var base_fog_col: Color = Color(0.08, 0.14, 0.28).lerp(Color(0.62, 0.80, 0.94), day_amt).lerp(Color(0.92, 0.56, 0.32), sunset_amt * 0.72)
-		var lit_biome_fog: Color = biome_fog_color * lerpf(0.32, 0.94, day_amt)
+		# Dynamically grade ambient light color & energy all the way down to deep midnight blue!
+		var night_amb := Color(0.04, 0.07, 0.15)
+		var sunset_amb := Color(0.56, 0.38, 0.28)
+		var day_amb := Color(0.58, 0.76, 0.94)
+		env.ambient_light_color = night_amb.lerp(day_amb, day_amt).lerp(sunset_amb, sunset_amt * 0.65)
+		env.ambient_light_energy = lerpf(0.14, 0.58, day_amt)
+
+		var base_fog_col: Color = Color(0.04, 0.07, 0.16).lerp(Color(0.62, 0.80, 0.94), day_amt).lerp(Color(0.92, 0.56, 0.32), sunset_amt * 0.72)
+		var lit_biome_fog: Color = biome_fog_color * lerpf(0.14, 0.94, day_amt)
 		env.fog_light_color = base_fog_col.lerp(lit_biome_fog, clampf(biome_fog_weight, 0.0, 0.65))
 		apply_graphics_settings(world_env, day_amt, sunset_amt, biome_fog_range_mult)
 
 	if sky_mat != null:
 		sky_mat.set_shader_parameter("day_night_mix", clampf(sun_elev, -1.0, 1.0))
-		var cloud_col: Color = Color(0.28, 0.34, 0.48).lerp(Color(1.0, 0.99, 0.96), day_amt).lerp(Color(1.0, 0.72, 0.52), sunset_amt * 0.75)
+		var cloud_col: Color = Color(0.07, 0.10, 0.19).lerp(Color(0.96, 0.97, 0.99), day_amt).lerp(Color(0.98, 0.68, 0.46), sunset_amt * 0.75)
 		sky_mat.set_shader_parameter("cloud_color", cloud_col)
 
 	var label: String = "Midday"
@@ -214,6 +235,24 @@ static func update_day_night(
 		label = "Sunset"
 
 	return {"label": label, "is_night": is_night, "day_amt": day_amt}
+
+
+static func _get_or_create_moon_light(sun: DirectionalLight3D) -> DirectionalLight3D:
+	if sun == null or sun.get_parent() == null:
+		return null
+	var parent: Node = sun.get_parent()
+	var existing: DirectionalLight3D = parent.get_node_or_null("MoonLight") as DirectionalLight3D
+	if existing != null:
+		return existing
+	var moon := DirectionalLight3D.new()
+	moon.name = "MoonLight"
+	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	moon.light_color = Color(0.32, 0.48, 0.86)
+	moon.light_energy = 0.0
+	moon.shadow_enabled = false
+	moon.directional_shadow_max_distance = 120.0
+	parent.add_child(moon)
+	return moon
 
 
 static func _make_star_noise(seed_val: int, freq: float) -> NoiseTexture2D:

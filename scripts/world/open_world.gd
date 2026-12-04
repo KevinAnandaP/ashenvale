@@ -835,11 +835,12 @@ func _make_smoke_particles() -> GPUParticles3D:
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.75, 0.75)
 	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.albedo_texture = _make_soft_circle_tex()
-	mat.albedo_color = Color(0.88, 0.88, 0.90, 0.36)
+	mat.albedo_color = Color(0.76, 0.78, 0.82, 0.34)
+	mat.roughness = 1.0
 	quad.material = mat
 	p.draw_pass_1 = quad
 	return p

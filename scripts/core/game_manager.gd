@@ -22,8 +22,8 @@ const CLASS_CATALOG: Dictionary = {
 		"starter_offhand": "shield_a",
 		"starter_outfit": "ranger",
 		"base_hp": 120.0,
-		"base_stamina": 100.0,
-		"base_mana": 50.0,
+		"base_stamina": 500.0,
+		"base_mana": 200.0,
 	},
 	"ranger": {
 		"name": "Ranger",
@@ -32,8 +32,8 @@ const CLASS_CATALOG: Dictionary = {
 		"starter_offhand": "",
 		"starter_outfit": "ranger",
 		"base_hp": 95.0,
-		"base_stamina": 120.0,
-		"base_mana": 65.0,
+		"base_stamina": 500.0,
+		"base_mana": 200.0,
 	},
 	"arcanist": {
 		"name": "Arcanist",
@@ -42,8 +42,8 @@ const CLASS_CATALOG: Dictionary = {
 		"starter_offhand": "grimoire_a",
 		"starter_outfit": "peasant",
 		"base_hp": 85.0,
-		"base_stamina": 90.0,
-		"base_mana": 110.0,
+		"base_stamina": 500.0,
+		"base_mana": 200.0,
 	},
 	"warden": {
 		"name": "Warden",
@@ -52,8 +52,8 @@ const CLASS_CATALOG: Dictionary = {
 		"starter_offhand": "",
 		"starter_outfit": "peasant",
 		"base_hp": 115.0,
-		"base_stamina": 110.0,
-		"base_mana": 45.0,
+		"base_stamina": 500.0,
+		"base_mana": 200.0,
 	},
 }
 
@@ -183,10 +183,10 @@ var hero_profile: Dictionary = {
 ## Runtime ARPG stats & inventory
 var max_hp: float = 120.0
 var hp: float = 120.0
-var max_stamina: float = 100.0
-var stamina: float = 100.0
-var max_mana: float = 50.0
-var mana: float = 50.0
+var max_stamina: float = 500.0
+var stamina: float = 500.0
+var max_mana: float = 200.0
+var mana: float = 200.0
 
 var level: int = 1
 var xp: int = 0
@@ -219,9 +219,9 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 
 	max_hp = float(cls.get("base_hp", 100.0))
 	hp = max_hp
-	max_stamina = float(cls.get("base_stamina", 100.0))
+	max_stamina = float(cls.get("base_stamina", 500.0))
 	stamina = max_stamina
-	max_mana = float(cls.get("base_mana", 60.0))
+	max_mana = float(cls.get("base_mana", 200.0))
 	mana = max_mana
 
 	level = 1
@@ -447,10 +447,14 @@ func from_save_dict(data: Dictionary) -> void:
 	xp_to_next = int(data.get("xp_to_next", 100))
 	max_hp = float(data.get("max_hp", 100.0))
 	hp = clampf(float(data.get("hp", max_hp)), 1.0, max_hp)
-	max_stamina = float(data.get("max_stamina", 100.0))
-	stamina = clampf(float(data.get("stamina", max_stamina)), 0.0, max_stamina)
-	max_mana = float(data.get("max_mana", 60.0))
-	mana = clampf(float(data.get("mana", max_mana)), 0.0, max_mana)
+	var saved_max_st: float = float(data.get("max_stamina", 500.0))
+	max_stamina = maxf(saved_max_st, 500.0)
+	var saved_st: float = float(data.get("stamina", max_stamina))
+	stamina = max_stamina if saved_max_st < 500.0 else clampf(saved_st, 0.0, max_stamina)
+	var saved_max_mn: float = float(data.get("max_mana", 200.0))
+	max_mana = maxf(saved_max_mn, 200.0)
+	var saved_mn: float = float(data.get("mana", max_mana))
+	mana = max_mana if saved_max_mn < 200.0 else clampf(saved_mn, 0.0, max_mana)
 	gold = int(data.get("gold", 25))
 	potions = int(data.get("potions", 3))
 	enemies_defeated = int(data.get("enemies_defeated", 0))

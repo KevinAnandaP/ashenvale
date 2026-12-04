@@ -541,14 +541,14 @@ func _physics_process(delta: float) -> void:
 		var mn: float = float(gm.get("mana"))
 		var max_mn: float = float(gm.get("max_mana"))
 		if not is_sprinting and not _is_dodging and _attack_lock_timer <= 0.0 and _stamina_regen_delay <= 0.0 and st < max_st:
-			var regen_rate: float = 20.0 if _stamina_exhausted else 26.0
+			var regen_rate: float = 48.0 if _stamina_exhausted else 65.0
 			var next_st: float = minf(max_st, st + regen_rate * delta)
 			gm.set("stamina", next_st)
 			changed = true
 			if _stamina_exhausted and next_st >= max_st * 0.28:
 				_set_stamina_exhausted(false)
 		if mn < max_mn:
-			gm.set("mana", minf(max_mn, mn + 8.5 * delta))
+			gm.set("mana", minf(max_mn, mn + 24.0 * delta))
 			changed = true
 		if changed:
 			gm.emit_signal("stats_changed")

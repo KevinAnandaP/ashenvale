@@ -481,8 +481,8 @@ size_flags_vertical = 8
 [node name="Label" type="Label" parent="Root/Margin/ControlsHint"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-text = "WASD: Move | Alt: Walk | Shift: Sprint | Q: Roll | E: Open
-LMB/RMB: Atk | V: Block | R/T: Skills | M: Map | L: Torch"
+text = "WASD: Move | Shift: Sprint | Q: Roll | G/MMB: Lock | E: Use
+LMB/RMB: Atk | V: Block/Parry | R/T: Skills | M: Map | L: Torch"
 horizontal_alignment = 2
 
 [node name="BiomeBanner" type="VBoxContainer" parent="Root"]
@@ -1076,3 +1076,102 @@ text = "Clear Waypoint"
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "Show Full World"
+
+[node name="BossBarPanel" type="PanelContainer" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -245.0
+offset_top = 66.0
+offset_right = 245.0
+offset_bottom = 132.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/BossBarPanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="HeaderRow" type="HBoxContainer" parent="Root/BossBarPanel/Box"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BossName" type="Label" parent="Root/BossBarPanel/Box/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.46, 1)
+theme_override_font_sizes/font_size = 18
+text = "THORNHIDE"
+
+[node name="BossTitle" type="Label" parent="Root/BossBarPanel/Box/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.86, 0.78, 0.72, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "Puglin Warlord"
+vertical_alignment = 2
+
+[node name="BossHpVal" type="Label" parent="Root/BossBarPanel/Box/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.99, 0.88, 0.84, 0.95)
+theme_override_font_sizes/font_size = 13
+text = "580 / 580"
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="BossHpBar" type="ProgressBar" parent="Root/BossBarPanel/Box"]
+texture_filter = 1
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+max_value = 580.0
+value = 580.0
+show_percentage = false
+
+[node name="DeathOverlay" type="ColorRect" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.14, 0.02, 0.03, 0.78)
+
+[node name="Center" type="CenterContainer" parent="Root/DeathOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="DeathPanel" type="PanelContainer" parent="Root/DeathOverlay/Center"]
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Root/DeathOverlay/Center/DeathPanel"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="Title" type="Label" parent="Root/DeathOverlay/Center/DeathPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.30, 0.24, 1)
+theme_override_font_sizes/font_size = 34
+text = "YOU HAVE FALLEN"
+horizontal_alignment = 1
+
+[node name="Sub" type="Label" parent="Root/DeathOverlay/Center/DeathPanel/Box"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.90, 0.86, 0.78, 0.95)
+theme_override_font_sizes/font_size = 15
+text = "The Rangers of Ashenvale recover your gear and bring you back to safety."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RespawnBtn" type="Button" parent="Root/DeathOverlay/Center/DeathPanel/Box"]
+custom_minimum_size = Vector2(260, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+text = "Respawn at Outpost"

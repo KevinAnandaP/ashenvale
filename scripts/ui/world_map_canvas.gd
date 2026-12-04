@@ -137,6 +137,17 @@ func set_waypoint(active: bool, world_pos: Vector2) -> void:
 	queue_redraw()
 
 
+func mark_boss_cleared(boss_id: String) -> void:
+	var dirty: bool = false
+	for mk in _markers:
+		if str(mk.get("boss_id", "")) == boss_id:
+			mk["kind"] = "boss_cleared"
+			mk["subtitle"] = "Vanquished — Approach Shrine [E] for Rematch"
+			dirty = true
+	if dirty:
+		queue_redraw()
+
+
 func center_on_player() -> void:
 	_view_center_world = _player_pos
 	_clamp_view_center()
@@ -493,6 +504,18 @@ func _draw_marker_icon(pos: Vector2, kind: String, hovered: bool, sc: float) -> 
 			pts.append(pts[0])
 			draw_polyline(pts, Color(0.15, 0.03, 0.04), 2.0, true)
 			draw_circle(pos, r * 0.32, Color(1.0, 0.82, 0.35))
+		"boss_cleared":
+			# Emerald-gold cleared sanctuary star (optional shrine rematch!)
+			var pts := PackedVector2Array([
+				pos + Vector2(0.0, -r * 1.18),
+				pos + Vector2(r * 1.08, 0.0),
+				pos + Vector2(0.0, r * 1.18),
+				pos + Vector2(-r * 1.08, 0.0),
+			])
+			draw_colored_polygon(pts, Color(0.26, 0.84, 0.44))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0.06, 0.16, 0.08), 1.8, true)
+			draw_circle(pos, r * 0.30, Color(1.0, 0.92, 0.48))
 		"tower":
 			# Amber watchtower square
 			var sq := Rect2(pos - Vector2(r * 0.78, r * 0.78), Vector2(r * 1.56, r * 1.56))

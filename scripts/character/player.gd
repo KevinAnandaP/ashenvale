@@ -56,6 +56,8 @@ var _was_on_floor: bool = true
 var _walk_slow_mode: bool = false
 var _is_paused: bool = false
 var _is_map_open: bool = false
+var _is_dead: bool = false
+var _locked_target: Node3D = null
 var _stamina_exhausted: bool = false
 var _stamina_regen_delay: float = 0.0
 
@@ -228,7 +230,35 @@ func trigger_hitstop(duration: float = 0.045) -> void:
 	_hitstop_timer = maxf(_hitstop_timer, duration)
 
 
-func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, _kind: String = "normal") -> void:
+func is_dead() -> bool:
+	return _is_dead
+
+
+func respawn_at(pos: Vector3) -> void:
+	_is_dead = false
+	_clear_lock_on()
+	_attack_lock_timer = 0.0
+	_pending_hit_timer = -1.0
+	_pending_hit_2_timer = -1.0
+	_pending_attack = {}
+	_pending_attack_2 = {}
+	_buffered_action = ""
+	_buffered_timer = 0.0
+	_is_blocking = false
+	_is_dodging = false
+	velocity = Vector3.ZERO
+	global_position = pos
+	var gm: Node = _gm()
+	if gm != null and gm.has_method("restore_full_vitals"):
+		gm.call("restore_full_vitals")
+	if hero_rig != null:
+		hero_rig.travel("Idle", 0.0)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "normal", attacker: Node = null) -> void:
+	if _is_dead:
+		return
 	var gm: Node = _gm()
 	var am: Node = _am()
 	if gm == null:
@@ -237,29 +267,43 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, _kind: String = "
 	if _is_dodging and _dodge_timer > 0.14:
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "DODGE", "parry")
 		return
-	# Perfect Parry window!
+	# Perfect Parry window — staggers melee attackers & restores +25 Stamina!
 	if _is_blocking and _parry_window_timer > 0.0:
 		if am != null:
 			am.call("play_sfx", "parry", -2.0)
-		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 1.25)
+		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 1.35)
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.95, 0.0), "PARRY!", "parry")
-		add_camera_shake(0.14)
-		trigger_hitstop(0.055)
+		add_camera_shake(0.16)
+		trigger_hitstop(0.06)
+		var st_now: float = float(gm.get("stamina"))
+		var max_st: float = float(gm.get("max_stamina"))
+		gm.set("stamina", minf(max_st, st_now + 25.0))
+		gm.emit_signal("stats_changed")
+		if attacker != null and is_instance_valid(attacker) and kind == "melee" and attacker.has_method("on_parried_by_player"):
+			attacker.call("on_parried_by_player")
 		return
 
 	var final_dmg: float = float(amount)
 	if _is_blocking:
-		final_dmg *= 0.25 if hero_rig.has_shield_equipped() else 0.45
+		var has_sh: bool = hero_rig.has_shield_equipped()
+		final_dmg *= 0.22 if has_sh else 0.45
+		if has_sh:
+			var sc: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary
+			var off_id: String = str(gm.get("equipped_offhand_id"))
+			var sh_def: float = float((sc.get(off_id, {}) as Dictionary).get("defense", 6))
+			final_dmg = maxf(1.0, final_dmg - sh_def * 0.25)
+		_spend_stamina(12.0 if has_sh else 18.0)
 		if am != null:
 			am.call("play_sfx", "block", -3.0)
-		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 0.85)
+		BillboardVFX.spawn(get_parent(), "parry_spark", hero_rig.get_left_hand_world_pos(), 0.9)
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "BLOCK -%d" % int(ceil(final_dmg)), "normal")
 	else:
 		if _electric_shield_timer > 0.0:
 			final_dmg *= 0.65
 		if am != null:
 			am.call("play_sfx", "player_hurt", -4.0)
-		hero_rig.play_action("Hurt", 0.06)
+		if _attack_lock_timer <= 0.05:
+			hero_rig.play_action("Hurt", 0.06)
 		DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 1.85, 0.0), "-%d" % int(ceil(final_dmg)), "crit")
 		add_camera_shake(0.18)
 
@@ -267,10 +311,21 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, _kind: String = "
 	gm.set("hp", next_hp)
 	gm.emit_signal("stats_changed")
 	if hit_dir.length_squared() > 0.01:
-		velocity.x += hit_dir.x * 4.0
-		velocity.z += hit_dir.z * 4.0
+		var push_scale: float = 1.6 if _is_blocking else 4.2
+		velocity.x += hit_dir.x * push_scale
+		velocity.z += hit_dir.z * push_scale
 	if next_hp <= 0.0:
+		_is_dead = true
+		_clear_lock_on()
+		_is_blocking = false
+		_attack_lock_timer = 0.0
+		_pending_hit_timer = -1.0
+		_pending_hit_2_timer = -1.0
+		_buffered_action = ""
 		hero_rig.play_action("Death", 0.1)
+		if am != null:
+			am.call("play_sfx", "enemy_death", -3.0)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		gm.emit_signal("player_died")
 
 
@@ -288,7 +343,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_map_open(not _is_map_open)
 			return
 
-	if _is_paused or _is_map_open:
+	if _is_paused or _is_map_open or _is_dead:
 		return
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -296,12 +351,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sm: Node = _sm()
 		var settings_dict: Dictionary = sm.get("settings") as Dictionary if sm != null else {}
 		var sens: float = float(settings_dict.get("mouse_sensitivity", 0.0028))
-		_yaw -= mm.relative.x * sens
+		if _locked_target == null:
+			_yaw -= mm.relative.x * sens
 		_pitch = clampf(_pitch - mm.relative.y * sens, -1.10, 0.55)
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed:
-			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			if mb.button_index == MOUSE_BUTTON_MIDDLE and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				_toggle_lock_on()
+				return
+			elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_target_spring_len = clampf(_target_spring_len - 0.45, 2.8, 8.0)
 				return
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -348,6 +407,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif key.keycode == KEY_3:
 					_try_grimoire_spell_3()
 					return
+				elif key.keycode == KEY_G:
+					_toggle_lock_on()
+					return
 			if key.keycode == KEY_L:
 				toggle_torch()
 			elif key.keycode == KEY_C:
@@ -370,6 +432,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Soft Target Lock-On camera tracking (auto-clears on death or distance > 30m)
+	if _locked_target != null:
+		if not is_instance_valid(_locked_target) or (_locked_target.has_method("is_alive") and not bool(_locked_target.call("is_alive"))) or global_position.distance_to(_locked_target.global_position) > 30.0:
+			_clear_lock_on()
+		else:
+			var lock_pt: Vector3 = _locked_target.call("get_lock_point") as Vector3 if _locked_target.has_method("get_lock_point") else (_locked_target.global_position + Vector3(0.0, 1.1, 0.0))
+			var to_t: Vector3 = lock_pt - (global_position + Vector3(0.0, 1.4, 0.0))
+			var flat_d: float = Vector2(to_t.x, to_t.z).length()
+			if flat_d > 0.35:
+				var desired_yaw: float = atan2(-to_t.x, -to_t.z)
+				_yaw = lerp_angle(_yaw, desired_yaw, 10.0 * delta)
+				var desired_pitch: float = clampf(atan2(to_t.y, flat_d) - 0.14, -0.68, 0.24)
+				_pitch = lerpf(_pitch, desired_pitch, 6.0 * delta)
+
 	# Damped camera shake + smooth spring orbit
 	camera_pivot.rotation.y = _yaw
 	camera_pivot.rotation.x = _pitch
@@ -381,6 +457,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		camera.h_offset = 0.0
 		camera.v_offset = 0.0
+
+	if _is_dead:
+		velocity.x = move_toward(velocity.x, 0.0, 18.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 18.0 * delta)
+		if not is_on_floor():
+			velocity.y -= _gravity * delta
+		move_and_slide()
+		return
 
 	if _is_paused or _is_map_open:
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
@@ -1574,6 +1658,8 @@ func _find_lightning_target_pos() -> Vector3:
 
 
 func _find_spell_target_pos(max_lock_dist: float = 16.0, fallback_dist: float = 8.0) -> Vector3:
+	if _locked_target != null and is_instance_valid(_locked_target) and global_position.distance_to(_locked_target.global_position) <= max_lock_dist + 4.0:
+		return _locked_target.global_position
 	# Lock onto nearest enemy/dummy in front within max_lock_dist, or raycast ground along camera aim!
 	var fwd: Vector3 = _get_flat_aim_forward()
 	var best_pos: Vector3 = global_position + fwd * fallback_dist
@@ -1607,6 +1693,9 @@ func _get_flat_aim_forward() -> Vector3:
 
 
 func _get_3d_aim_direction(from_pos: Vector3) -> Vector3:
+	if _locked_target != null and is_instance_valid(_locked_target):
+		var lock_pt: Vector3 = _locked_target.call("get_lock_point") as Vector3 if _locked_target.has_method("get_lock_point") else (_locked_target.global_position + Vector3(0.0, 1.05, 0.0))
+		return (lock_pt - from_pos).normalized()
 	# Raycast straight out of camera center so arrows & fireballs fly accurately to where you look!
 	if camera != null:
 		var cam_pos: Vector3 = camera.global_position
@@ -1623,6 +1712,45 @@ func _get_3d_aim_direction(from_pos: Vector3) -> Vector3:
 			return aim_v
 		return cam_fwd.normalized()
 	return _get_flat_aim_forward()
+
+
+func _toggle_lock_on() -> void:
+	if _locked_target != null:
+		_clear_lock_on()
+		return
+	var best: Node3D = null
+	var best_score: float = 9999.0
+	var fwd: Vector3 = _get_flat_aim_forward()
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		if n.has_method("is_alive") and not bool(n.call("is_alive")):
+			continue
+		var n3: Node3D = n as Node3D
+		var delta_v: Vector3 = n3.global_position - global_position
+		var dist: float = delta_v.length()
+		if dist > 26.0 or dist < 0.3:
+			continue
+		var dot_f: float = Vector3(delta_v.x, 0.0, delta_v.z).normalized().dot(fwd)
+		if dot_f < 0.20:
+			continue
+		var score: float = dist * (1.65 - dot_f)
+		if score < best_score:
+			best_score = score
+			best = n3
+	if best != null:
+		_locked_target = best
+		if best.has_method("set_locked_on"):
+			best.call("set_locked_on", true)
+		var am: Node = _am()
+		if am != null:
+			am.call("play_ui", "select", -7.0)
+
+
+func _clear_lock_on() -> void:
+	if _locked_target != null and is_instance_valid(_locked_target) and _locked_target.has_method("set_locked_on"):
+		_locked_target.call("set_locked_on", false)
+	_locked_target = null
 
 
 func _spend_stamina(cost: float) -> bool:

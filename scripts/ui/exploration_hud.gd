@@ -106,6 +106,16 @@ const MAIN_MENU_SCENE := "res://scenes/ui/main_menu.tscn"
 @onready var reset_settings_btn: Button = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BtnRow/ResetBtn
 @onready var back_settings_btn: Button = $Root/PauseOverlay/SettingsMargin/SettingsPanel/Box/BtnRow/BackBtn
 
+@onready var boss_bar_panel: PanelContainer = $Root/BossBarPanel
+@onready var boss_name_lbl: Label = $Root/BossBarPanel/Box/HeaderRow/BossName
+@onready var boss_title_lbl: Label = $Root/BossBarPanel/Box/HeaderRow/BossTitle
+@onready var boss_hp_val_lbl: Label = $Root/BossBarPanel/Box/HeaderRow/BossHpVal
+@onready var boss_hp_bar: ProgressBar = $Root/BossBarPanel/Box/BossHpBar
+
+@onready var death_overlay: ColorRect = $Root/DeathOverlay
+@onready var death_panel: PanelContainer = $Root/DeathOverlay/Center/DeathPanel
+@onready var respawn_btn: Button = $Root/DeathOverlay/Center/DeathPanel/Box/RespawnBtn
+
 var _world: Node = null
 var _player: PlayerController = null
 var _toast_timer: float = 0.0
@@ -130,6 +140,8 @@ func _ready() -> void:
 	pause_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	settings_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 	map_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
+	boss_bar_panel.add_theme_stylebox_override("panel", compact_hud_style)
+	death_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_bronze_panel_style())
 
 	var slot_style := StyleBoxFlat.new()
 	slot_style.bg_color = Color(0.08, 0.08, 0.11, 0.90)
@@ -174,6 +186,11 @@ func _ready() -> void:
 	xp_bar.add_theme_stylebox_override("background", steel_bar_bg)
 	xp_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("xp"))
 
+	boss_hp_bar.add_theme_stylebox_override("background", bronze_bar_bg)
+	boss_hp_bar.add_theme_stylebox_override("fill", UIThemeFactory.make_pixel_bar_fill("red"))
+	boss_bar_panel.visible = false
+	death_overlay.visible = false
+
 	pause_overlay.visible = false
 	settings_margin.visible = false
 	map_overlay.visible = false
@@ -188,6 +205,12 @@ func _ready() -> void:
 	GameManager.level_up.connect(_on_level_up)
 	GameManager.interact_prompt_changed.connect(_on_interact_prompt_changed)
 	GameManager.notification_requested.connect(_show_toast)
+	GameManager.boss_encounter_started.connect(_on_boss_started)
+	GameManager.boss_hp_updated.connect(_on_boss_hp_updated)
+	GameManager.boss_encounter_ended.connect(_on_boss_ended)
+	GameManager.boss_defeated_changed.connect(_on_boss_defeated_map)
+	GameManager.player_died.connect(_on_player_died)
+	respawn_btn.pressed.connect(_on_respawn_pressed)
 
 	resume_btn.pressed.connect(_on_resume)
 	settings_btn.pressed.connect(_on_open_settings)
@@ -738,3 +761,54 @@ func _on_grimoire_state_updated(g1_cd: float, g2_cd: float, g3_cd: float, haste_
 	else:
 		slot_g3_lbl.text = "Vortex"
 		slot_g3.modulate = Color.WHITE
+
+
+func _on_boss_started(b_name: String, b_title: String, hp_val: float, max_hp_val: float) -> void:
+	boss_name_lbl.text = b_name.to_upper()
+	boss_title_lbl.text = b_title
+	boss_hp_bar.max_value = maxf(1.0, max_hp_val)
+	boss_hp_bar.value = hp_val
+	boss_hp_val_lbl.text = "%d / %d" % [int(ceil(hp_val)), int(round(max_hp_val))]
+	boss_bar_panel.modulate = Color.WHITE
+	boss_bar_panel.visible = true
+
+
+func _on_boss_hp_updated(hp_val: float, max_hp_val: float, phase: int) -> void:
+	boss_hp_bar.max_value = maxf(1.0, max_hp_val)
+	boss_hp_bar.value = hp_val
+	boss_hp_val_lbl.text = "%d / %d" % [int(ceil(hp_val)), int(round(max_hp_val))]
+	if phase >= 2:
+		boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.45, 0.24))
+		boss_bar_panel.modulate = Color(1.12, 0.96, 0.92)
+	else:
+		boss_name_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.46))
+
+
+func _on_boss_ended(victory: bool, b_name: String) -> void:
+	boss_bar_panel.visible = false
+	if victory:
+		_on_biome_changed("BOSS VANQUISHED", "%s has fallen — Shrine Rematch unlocked!" % b_name)
+
+
+func _on_boss_defeated_map(boss_id: String) -> void:
+	if minimap_canvas != null and minimap_canvas.has_method("mark_boss_cleared"):
+		minimap_canvas.call("mark_boss_cleared", boss_id)
+	if full_map_canvas != null and full_map_canvas.has_method("mark_boss_cleared"):
+		full_map_canvas.call("mark_boss_cleared", boss_id)
+
+
+func _on_player_died() -> void:
+	boss_bar_panel.visible = false
+	pause_overlay.visible = false
+	map_overlay.visible = false
+	crosshair_dot.visible = false
+	death_overlay.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_respawn_pressed() -> void:
+	AudioManager.play_ui("select", -5.0)
+	death_overlay.visible = false
+	crosshair_dot.visible = true
+	if _world != null and _world.has_method("respawn_player_at_outpost"):
+		_world.call("respawn_player_at_outpost")

@@ -1,22 +1,26 @@
 class_name StylizedTerrain
 extends Node3D
-## Open-World Stylized Terrain Engine supporting both single-region vistas (Menu/Creator)
-## and large multi-chunk Open Worlds (e.g. 480m x 480m+ across 4 distinct biomes)
-## with seamless edge normals, per-chunk trimesh collision, exact height sampling,
-## and batched MultiMeshInstance3D foliage carpets.
+## Open-World Stylized Terrain Engine supporting:
+## - Single-region vistas (Menu Diorama / Character Creator)
+## - Massive 1,280m x 1,280m+ chunk-streamed Open Worlds with on-demand build_single_chunk(),
+##   analytical cross-chunk normals (zero seams), cached MultiMesh source meshes (zero stutter),
+##   and a low-res distant mountain horizon backdrop!
 
 const TERRAIN_SHADER_PATH := "res://assets/shaders/terrain/stylized_terrain.gdshader"
 const FOLIAGE_SHADER_PATH := "res://assets/shaders/terrain/stylized_foliage.gdshader"
 
-@export var terrain_size: Vector2 = Vector2(160.0, 160.0)
-@export var chunk_grid: Vector2i = Vector2i(1, 1) # e.g. (4, 4) for 480x480 open world!
-@export var subdivisions_per_chunk: int = 64
+@export var terrain_size: Vector2 = Vector2(180.0, 180.0)
+@export var chunk_grid: Vector2i = Vector2i(2, 2)
+@export var subdivisions_per_chunk: int = 48
 @export var generate_collision: bool = false
 @export var hill_amplitude: float = 4.6
 @export var open_world_mode: bool = false
 
 var _chunks_root: Node3D = null
 var _shared_material: ShaderMaterial = null
+var _foliage_shader: Shader = null
+var _mesh_cache: Dictionary = {} # key: gltf_path + tint_hex -> Mesh
+
 var _noise_macro := FastNoiseLite.new()
 var _noise_detail := FastNoiseLite.new()
 var _noise_biome := FastNoiseLite.new()
@@ -26,34 +30,40 @@ var _path_curve_offset: float = 0.0
 func configure_noise(seed_val: int = 1337) -> void:
 	_noise_macro.seed = seed_val
 	_noise_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_noise_macro.frequency = 0.011 if open_world_mode else 0.024
+	_noise_macro.frequency = 0.0055 if open_world_mode else 0.024
 	_noise_macro.fractal_octaves = 4
 
 	_noise_detail.seed = seed_val + 99
 	_noise_detail.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_noise_detail.frequency = 0.055
+	_noise_detail.frequency = 0.032 if open_world_mode else 0.055
 	_noise_detail.fractal_octaves = 2
 
 	_noise_biome.seed = seed_val + 777
 	_noise_biome.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	_noise_biome.frequency = 0.008
+	_noise_biome.frequency = 0.004 if open_world_mode else 0.008
 	_noise_biome.fractal_octaves = 2
+
+	if _shared_material == null and ResourceLoader.exists(TERRAIN_SHADER_PATH):
+		_shared_material = ShaderMaterial.new()
+		_shared_material.shader = load(TERRAIN_SHADER_PATH) as Shader
+	if _foliage_shader == null and ResourceLoader.exists(FOLIAGE_SHADER_PATH):
+		_foliage_shader = load(FOLIAGE_SHADER_PATH) as Shader
 
 
 ## Returns the main North-South road X-center for any Z coordinate.
 func get_trail_center_x(z: float) -> float:
 	if open_world_mode:
-		return sin(z * 0.028 + _path_curve_offset) * 18.0 + cos(z * 0.013) * 9.0
+		return sin(z * 0.011 + _path_curve_offset) * 32.0 + cos(z * 0.0055) * 16.0
 	return sin(z * 0.12 + _path_curve_offset) * 3.0 + cos(z * 0.055) * 1.6
 
 
-## Returns the East-West crossroad Z-center (used in Open World mode to link Desert <-> Glade <-> Autumn Ridge).
+## Returns the East-West crossroad Z-center linking Desert Badlands <-> Emerald Glade <-> Autumn Ridge.
 func get_crossroad_center_z(x: float) -> float:
-	return sin(x * 0.025 + 1.2) * 14.0
+	return sin(x * 0.010 + 1.2) * 28.0 + cos(x * 0.0048) * 12.0
 
 
 ## Returns 1.0 directly on a sculpted dirt trail, fading smoothly to 0.0 off-trail.
-func get_trail_mask(x: float, z: float, half_width: float = 2.6) -> float:
+func get_trail_mask(x: float, z: float, half_width: float = 3.2) -> float:
 	var ns_dist: float = absf(x - get_trail_center_x(z))
 	var ns_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, ns_dist), 0.0, 1.0)
 	if not open_world_mode:
@@ -66,25 +76,23 @@ func get_trail_mask(x: float, z: float, half_width: float = 2.6) -> float:
 ## Computes smooth rolling hills, mountain rims, and walkable carved roads/glade hub.
 func get_height(x: float, z: float) -> float:
 	var macro_h: float = _noise_macro.get_noise_2d(x, z) * hill_amplitude
-	var detail_h: float = _noise_detail.get_noise_2d(x, z) * (hill_amplitude * 0.18)
+	var detail_h: float = _noise_detail.get_noise_2d(x, z) * (hill_amplitude * 0.16)
 
 	if open_world_mode:
 		var half_x: float = terrain_size.x * 0.5
 		var half_z: float = terrain_size.y * 0.5
 		var edge_ratio: float = maxf(absf(x) / half_x, absf(z) / half_z)
-		# Natural mountain rim around the outer border of the open world
-		var rim_rise: float = smoothstep(0.74, 1.0, edge_ratio) * 26.0
-		# Gentle elevated Autumn Ridge in the East (+X) and Mesa Hills in the West (-X)
-		var ridge_boost: float = smoothstep(40.0, 140.0, absf(x)) * 5.5
+		# Dramatic natural mountain rim around the 1,280m outer boundary
+		var rim_rise: float = smoothstep(0.82, 1.0, edge_ratio) * 58.0
+		var ridge_boost: float = smoothstep(95.0, 340.0, absf(x)) * 10.0
 		var raw_h: float = macro_h + detail_h + ridge_boost + rim_rise
-		# Keep the central Ranger Outpost Glade (radius 24m) gently flat for cottages & camp
-		var hub_flat: float = 1.0 - smoothstep(14.0, 32.0, Vector2(x, z).length())
-		raw_h = lerpf(raw_h, 0.25, hub_flat * 0.85)
-		# Soften slope along main roads
-		var trail: float = get_trail_mask(x, z, 4.5)
-		return lerpf(raw_h, macro_h * 0.45 + rim_rise * 0.5, trail * 0.55)
+		# Keep the central Ranger Outpost Glade gently flat for cottages & camp
+		var hub_flat: float = 1.0 - smoothstep(18.0, 40.0, Vector2(x, z).length())
+		raw_h = lerpf(raw_h, 0.3, hub_flat * 0.88)
+		# Soften slope along main roads so travel is scenic and walkable
+		var trail: float = get_trail_mask(x, z, 5.5)
+		return lerpf(raw_h, macro_h * 0.48 + rim_rise * 0.5, trail * 0.52)
 
-	# Vista / Diorama mode: dramatic rolling flanks & distant mountain horizon
 	var flank_rise: float = clampf((absf(x - get_trail_center_x(z)) - 4.0) * 0.15, 0.0, 11.0)
 	var back_hill: float = clampf((-z - 10.0) * 0.20, 0.0, 16.0)
 	var raw_d: float = macro_h + detail_h + flank_rise + back_hill
@@ -93,9 +101,9 @@ func get_height(x: float, z: float) -> float:
 	return lerpf(raw_d, trail_base, trail_d * 0.72)
 
 
-## Analytical gradient normal so chunk seams are 100% invisible across the entire open world!
+## Analytical gradient normal so chunk seams are 100% invisible across all streamed chunks!
 func get_terrain_normal(x: float, z: float) -> Vector3:
-	var eps: float = 0.45
+	var eps: float = 0.6
 	var hL: float = get_height(x - eps, z)
 	var hR: float = get_height(x + eps, z)
 	var hD: float = get_height(x, z - eps)
@@ -105,28 +113,25 @@ func get_terrain_normal(x: float, z: float) -> Vector3:
 
 ## Returns vertex weights: R = dirt trail, G = autumn golden grass, B = desert sand.
 func get_biome_weights(x: float, z: float) -> Color:
-	var dirt: float = get_trail_mask(x, z, 3.2 if open_world_mode else 2.5)
-	var warp: float = _noise_biome.get_noise_2d(x, z) * (24.0 if open_world_mode else 4.5)
+	var dirt: float = get_trail_mask(x, z, 3.8 if open_world_mode else 2.5)
+	var warp: float = _noise_biome.get_noise_2d(x, z) * (65.0 if open_world_mode else 4.5)
 
 	if open_world_mode:
-		var autumn_w: float = smoothstep(35.0, 95.0, x + warp)
-		var desert_w: float = smoothstep(-35.0, -95.0, x + warp)
+		var autumn_w: float = smoothstep(85.0, 210.0, x + warp)
+		var desert_w: float = smoothstep(-85.0, -210.0, x + warp)
 		return Color(dirt, autumn_w, desert_w, 1.0)
 
 	var autumn_grad: float = smoothstep(1.5, 11.5, x + warp)
 	return Color(dirt, autumn_grad, 0.0, 1.0)
 
 
+## Builds all chunks at once (used by MenuDiorama and fixed vistas).
 func build_terrain() -> void:
 	if _chunks_root != null:
 		_chunks_root.queue_free()
 	_chunks_root = Node3D.new()
 	_chunks_root.name = "TerrainChunks"
 	add_child(_chunks_root)
-
-	if ResourceLoader.exists(TERRAIN_SHADER_PATH):
-		_shared_material = ShaderMaterial.new()
-		_shared_material.shader = load(TERRAIN_SHADER_PATH) as Shader
 
 	var chunk_w: float = terrain_size.x / float(maxi(1, chunk_grid.x))
 	var chunk_d: float = terrain_size.y / float(maxi(1, chunk_grid.y))
@@ -137,17 +142,28 @@ func build_terrain() -> void:
 		for cx in maxi(1, chunk_grid.x):
 			var ox: float = start_x + float(cx) * chunk_w
 			var oz: float = start_z + float(cz) * chunk_d
-			_build_chunk(cx, cz, ox, oz, chunk_w, chunk_d)
+			var node: Node3D = build_region_mesh(ox, oz, chunk_w, chunk_d, subdivisions_per_chunk, generate_collision)
+			node.name = "Chunk_%d_%d" % [cx, cz]
+			_chunks_root.add_child(node)
 
 
-func _build_chunk(cx: int, cz: int, ox: float, oz: float, w: float, d: float) -> void:
+## Builds one seamless streamed chunk covering [ox..ox+w] x [oz..oz+d] with optional trimesh collision.
+func build_region_mesh(
+	ox: float,
+	oz: float,
+	w: float,
+	d: float,
+	subs: int,
+	with_collision: bool,
+	y_offset: float = 0.0
+) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var subs: int = maxi(8, subdivisions_per_chunk)
-	var row_len: int = subs + 1
-	var step_x: float = w / float(subs)
-	var step_z: float = d / float(subs)
+	var clamped_subs: int = maxi(8, subs)
+	var row_len: int = clamped_subs + 1
+	var step_x: float = w / float(clamped_subs)
+	var step_z: float = d / float(clamped_subs)
 
 	var verts: Array[Vector3] = []
 	var norms: Array[Vector3] = []
@@ -158,13 +174,13 @@ func _build_chunk(cx: int, cz: int, ox: float, oz: float, w: float, d: float) ->
 		var z: float = oz + float(iz) * step_z
 		for ix in row_len:
 			var x: float = ox + float(ix) * step_x
-			verts.append(Vector3(x, get_height(x, z), z))
+			verts.append(Vector3(x, get_height(x, z) + y_offset, z))
 			norms.append(get_terrain_normal(x, z))
 			colors.append(get_biome_weights(x, z))
-			uvs.append(Vector2(float(ix) / float(subs), float(iz) / float(subs)))
+			uvs.append(Vector2(float(ix) / float(clamped_subs), float(iz) / float(clamped_subs)))
 
-	for iz in subs:
-		for ix in subs:
+	for iz in clamped_subs:
+		for ix in clamped_subs:
 			var i00: int = iz * row_len + ix
 			var i10: int = i00 + 1
 			var i01: int = (iz + 1) * row_len + ix
@@ -181,21 +197,32 @@ func _build_chunk(cx: int, cz: int, ox: float, oz: float, w: float, d: float) ->
 	var arr_mesh: ArrayMesh = st.commit()
 
 	var mi := MeshInstance3D.new()
-	mi.name = "Chunk_%d_%d" % [cx, cz]
 	mi.mesh = arr_mesh
 	if _shared_material != null:
 		mi.material_override = _shared_material
-	_chunks_root.add_child(mi)
 
-	if generate_collision:
+	if with_collision:
 		var body := StaticBody3D.new()
-		body.name = "Col_%d_%d" % [cx, cz]
 		body.collision_layer = 1
 		body.collision_mask = 0
 		var col := CollisionShape3D.new()
 		col.shape = arr_mesh.create_trimesh_shape()
 		body.add_child(col)
 		mi.add_child(body)
+
+	return mi
+
+
+## Builds a lightweight low-res full-map horizon terrain skirt sitting slightly below active chunks
+## so distant mountains and valleys are ALWAYS visible across the entire 1,280m open world!
+func build_horizon_backdrop(subdivisions: int = 64) -> MeshInstance3D:
+	var half_x: float = terrain_size.x * 0.5
+	var half_z: float = terrain_size.y * 0.5
+	var mi: MeshInstance3D = build_region_mesh(-half_x, -half_z, terrain_size.x, terrain_size.y, subdivisions, false, -0.55)
+	mi.name = "DistantHorizonBackdrop"
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
 
 
 func _push_vert(st: SurfaceTool, v: Vector3, n: Vector3, c: Color, uv: Vector2) -> void:
@@ -205,13 +232,40 @@ func _push_vert(st: SurfaceTool, v: Vector3, n: Vector3, c: Color, uv: Vector2) 
 	st.add_vertex(v)
 
 
-## Extracts the first Mesh from a glTF PackedScene and scatters instances in a single draw call.
+## Creates a batched MultiMeshInstance3D parented to target_parent (or self), using a cached mesh copy
+## so streaming chunks never stall reloading glTFs from disk!
 func scatter_multimesh(
 	gltf_path: String,
 	transforms: Array[Transform3D],
-	tint: Color = Color.WHITE
+	tint: Color = Color.WHITE,
+	target_parent: Node = null
 ) -> MultiMeshInstance3D:
-	if transforms.is_empty() or not ResourceLoader.exists(gltf_path):
+	if transforms.is_empty():
+		return null
+	var mesh_copy: Mesh = _get_cached_foliage_mesh(gltf_path, tint)
+	if mesh_copy == null:
+		return null
+
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh_copy
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
+
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var parent_node: Node = target_parent if target_parent != null else self
+	parent_node.add_child(mmi)
+	return mmi
+
+
+func _get_cached_foliage_mesh(gltf_path: String, tint: Color) -> Mesh:
+	var key: String = gltf_path + "|" + tint.to_html()
+	if _mesh_cache.has(key):
+		return _mesh_cache[key] as Mesh
+	if not ResourceLoader.exists(gltf_path):
 		return null
 	var packed: PackedScene = load(gltf_path) as PackedScene
 	if packed == null:
@@ -225,11 +279,10 @@ func scatter_multimesh(
 	temp.free()
 
 	if tint != Color.WHITE:
-		var foliage_shader: Shader = load(FOLIAGE_SHADER_PATH) as Shader
 		for s in mesh_copy.get_surface_count():
-			if foliage_shader != null:
+			if _foliage_shader != null:
 				var sh_mat := ShaderMaterial.new()
-				sh_mat.shader = foliage_shader
+				sh_mat.shader = _foliage_shader
 				sh_mat.set_shader_parameter("use_alpha_mask", false)
 				sh_mat.set_shader_parameter("color_top", tint)
 				sh_mat.set_shader_parameter("color_bottom", tint.darkened(0.42))
@@ -243,18 +296,8 @@ func scatter_multimesh(
 					mdup.albedo_color = tint
 					mesh_copy.surface_set_material(s, mdup)
 
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh_copy
-	mm.instance_count = transforms.size()
-	for i in transforms.size():
-		mm.set_instance_transform(i, transforms[i])
-
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
-	return mmi
+	_mesh_cache[key] = mesh_copy
+	return mesh_copy
 
 
 func _find_first_mesh_instance(node: Node) -> MeshInstance3D:

@@ -434,7 +434,7 @@ func take_damage(amount: int, hit_dir: Vector3 = Vector3.ZERO, kind: String = "n
 			# Reflect incoming projectile straight back at the caster for 2x damage!
 			DamageNumber.spawn(get_parent(), global_position + Vector3(0.0, 2.0, 0.0), "DEFLECT!", "parry")
 			var refl_kind: String = "fireball" if kind == "fire" else ("star_bolt" if kind == "starlight" else ("arcane_bolt" if kind == "arcane" else "arrow_b"))
-			var refl_dir: Vector3 = -hit_dir.normalized() if hit_dir.length_squared() > 0.01 else _get_flat_aim_forward()
+			var refl_dir: Vector3 = -hit_dir.normalized() if hit_dir.length_squared() > 0.01 else _get_facing_forward()
 			if attacker != null and is_instance_valid(attacker) and attacker is Node3D:
 				var target_pt: Vector3 = (attacker as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
 				refl_dir = (target_pt - spark_pos).normalized()
@@ -1023,15 +1023,16 @@ func _physics_process(delta: float) -> void:
 		var haste_move: float = 1.35 if _haste_timer > 0.0 else 1.0
 		var analog_walk: bool = _walk_slow_mode or (_move_analog_mag < 0.52)
 		var target_speed: float = (block_speed if _is_blocking else (sprint_speed if is_sprinting else (walk_speed if analog_walk else jog_speed))) * haste_move
+		var block_strafe: bool = _is_blocking and _locked_target != null and is_instance_valid(_locked_target)
 		if moving:
 			velocity.x = move_toward(velocity.x, move_dir.x * target_speed, 34.0 * delta)
 			velocity.z = move_toward(velocity.z, move_dir.z * target_speed, 34.0 * delta)
-			var target_yaw: float = _yaw if _is_blocking else atan2(-move_dir.x, -move_dir.z)
+			var target_yaw: float = _yaw if block_strafe else atan2(-move_dir.x, -move_dir.z)
 			rig_pivot.rotation.y = lerp_angle(rig_pivot.rotation.y, target_yaw, turn_speed * delta)
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 32.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 32.0 * delta)
-			if _is_blocking:
+			if block_strafe:
 				rig_pivot.rotation.y = lerp_angle(rig_pivot.rotation.y, _yaw, turn_speed * delta)
 
 		# Jump with coyote time
@@ -1186,9 +1187,9 @@ func _try_light_attack() -> void:
 	var wid: String = str(w.get("id", "sword_a"))
 	var w_range: float = float(w.get("range", 2.5))
 
-	# Smoothly whip-turn toward camera aim direction over swing windup
-	_attack_target_yaw = _yaw
-	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	# Attack in the direction the character is facing (or steering / locked target), never forced to camera front!
+	_attack_target_yaw = _resolve_attack_yaw()
+	var aim_fwd: Vector3 = _get_attack_forward()
 	_pending_hit_2_timer = -1.0
 	_pending_attack_2 = {}
 
@@ -1418,8 +1419,8 @@ func _try_heavy_attack() -> void:
 	if hero_rig.is_weapons_sheathed():
 		hero_rig.set_weapons_sheathed(false)
 
-	_attack_target_yaw = _yaw
-	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	_attack_target_yaw = _resolve_attack_yaw()
+	var aim_fwd: Vector3 = _get_attack_forward()
 	_pending_hit_2_timer = -1.0
 	_pending_attack_2 = {}
 
@@ -1697,8 +1698,8 @@ func _cast_skill_by_id(sid: String) -> void:
 
 	_is_blocking = false
 	_skill_cds[sid] = cd_val
-	_attack_target_yaw = _yaw
-	var aim_fwd: Vector3 = _get_flat_aim_forward()
+	_attack_target_yaw = _resolve_attack_yaw()
+	var aim_fwd: Vector3 = _get_attack_forward()
 	_pending_hit_2_timer = -1.0
 	_pending_attack_2 = {}
 
@@ -1935,13 +1936,13 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 	if mode == "projectile":
 		var pkind: String = str(payload.get("proj_kind", "arrow_a"))
 		var origin: Vector3 = hero_rig.get_left_hand_world_pos() if pkind.begins_with("arrow") else hero_rig.get_right_hand_world_pos()
-		origin += _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
+		origin += _get_attack_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
 		var dir: Vector3 = _get_3d_aim_direction(origin)
 		CombatProjectile.launch(world_node, pkind, origin, dir, dmg, self)
 		return
 
 	if mode == "star_twin":
-		var origin: Vector3 = hero_rig.get_right_hand_world_pos() + _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.14, 0.0)
+		var origin: Vector3 = hero_rig.get_right_hand_world_pos() + _get_attack_forward() * 0.45 + Vector3(0.0, 0.14, 0.0)
 		var base_dir: Vector3 = _get_3d_aim_direction(origin)
 		for ang_deg in [-2.4, 2.4]:
 			var sdir: Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
@@ -1950,7 +1951,7 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		return
 
 	if mode == "magma_wave":
-		var origin: Vector3 = hero_rig.get_right_hand_world_pos() + _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.14, 0.0)
+		var origin: Vector3 = hero_rig.get_right_hand_world_pos() + _get_attack_forward() * 0.45 + Vector3(0.0, 0.14, 0.0)
 		var base_dir: Vector3 = _get_3d_aim_direction(origin)
 		base_dir = (base_dir + Vector3(0.0, 0.14, 0.0)).normalized()
 		for ang_deg in [-11.0, 0.0, 11.0]:
@@ -2021,7 +2022,7 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		return
 
 	if mode == "volley":
-		var origin: Vector3 = hero_rig.get_left_hand_world_pos() + _get_flat_aim_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
+		var origin: Vector3 = hero_rig.get_left_hand_world_pos() + _get_attack_forward() * 0.45 + Vector3(0.0, 0.12, 0.0)
 		var base_dir: Vector3 = _get_3d_aim_direction(origin)
 		for ang_deg in [-7.5, 0.0, 7.5]:
 			var spread_dir: Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
@@ -2051,11 +2052,12 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 	var is_riposte: bool = _riposte_timer > 0.0
 	var is_crit: bool = is_riposte or (randf() < crit_c)
 	var final_dmg: int = int(round(float(dmg) * (2.0 if is_riposte else (1.45 if is_crit else 1.0))))
-	var hit_center: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + _get_flat_aim_forward() * (reach * 0.48)
+	var atk_fwd: Vector3 = _get_attack_forward()
+	var hit_center: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + atk_fwd * (reach * 0.48)
 
 	# Heavy ground-slam shockwave burst + layered earth-impact boom even on empty ground!
 	if is_slam:
-		var slam_pos: Vector3 = global_position + _get_flat_aim_forward() * 1.85 + Vector3(0.0, 0.35, 0.0)
+		var slam_pos: Vector3 = global_position + atk_fwd * 1.85 + Vector3(0.0, 0.35, 0.0)
 		BillboardVFX.spawn(world_node, "heavy_hit", slam_pos, 1.40)
 		if custom_kind == "breaker":
 			BillboardVFX.spawn(world_node, "sanctuary_ring", slam_pos + Vector3(0.0, 0.15, 0.0), 1.45)
@@ -2064,7 +2066,7 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		if am_slam != null:
 			am_slam.call("play_ground_slam", str(payload.get("archetype", "heavy")))
 	if not extra_vfx.is_empty():
-		var vfx_pos: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + (_get_flat_aim_forward() * 1.4 if extra_vfx != "wheel_slash" else Vector3.ZERO)
+		var vfx_pos: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + (atk_fwd * 1.4 if extra_vfx != "wheel_slash" else Vector3.ZERO)
 		BillboardVFX.spawn(world_node, extra_vfx, vfx_pos, 1.35)
 
 	var out_dmg_kind: String = custom_kind if not custom_kind.is_empty() else ("crit" if is_crit else "normal")
@@ -2114,7 +2116,7 @@ func _damage_targets_in_sphere(
 	params.collision_mask = 4 # Layer 3 ("Enemy" / Training Dummy)
 	var hits: Array[Dictionary] = space.intersect_shape(params, 16)
 
-	var fwd: Vector3 = _get_flat_aim_forward()
+	var fwd: Vector3 = _get_attack_forward()
 	var damaged: Array[Node] = []
 	for res in hits:
 		var col: Object = res.get("collider", null)
@@ -2146,25 +2148,17 @@ func _find_lightning_target_pos() -> Vector3:
 func _find_spell_target_pos(max_lock_dist: float = 16.0, fallback_dist: float = 8.0) -> Vector3:
 	if _locked_target != null and is_instance_valid(_locked_target) and global_position.distance_to(_locked_target.global_position) <= max_lock_dist + 4.0:
 		return _locked_target.global_position
-	# Lock onto nearest enemy/dummy in front within max_lock_dist, or raycast ground along camera aim!
-	var fwd: Vector3 = _get_flat_aim_forward()
+	# Target nearest alive enemy/dummy in front of the character's facing direction, or ground ahead!
+	var fwd: Vector3 = _get_attack_forward()
 	var best_pos: Vector3 = global_position + fwd * fallback_dist
-	if camera != null:
-		var cam_pos: Vector3 = camera.global_position
-		var cam_fwd: Vector3 = -camera.global_transform.basis.z
-		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(cam_pos + cam_fwd * 2.5, cam_pos + cam_fwd * max_lock_dist)
-		q.collision_mask = 1 | 4
-		q.exclude = [get_rid()]
-		var hit: Dictionary = space.intersect_ray(q)
-		if not hit.is_empty():
-			best_pos = hit.get("position", best_pos) as Vector3
 	if terrain_ref != null:
 		best_pos.y = maxf(best_pos.y, terrain_ref.get_height(best_pos.x, best_pos.z))
 
 	var best_dist: float = max_lock_dist
 	for n in get_tree().get_nodes_in_group("damageable"):
 		if n is Node3D and is_instance_valid(n):
+			if n.has_method("is_alive") and not bool(n.call("is_alive")):
+				continue
 			var np: Vector3 = (n as Node3D).global_position
 			var delta_v: Vector3 = np - global_position
 			var d: float = delta_v.length()
@@ -2172,6 +2166,28 @@ func _find_spell_target_pos(max_lock_dist: float = 16.0, fallback_dist: float = 
 				best_dist = d
 				best_pos = np
 	return best_pos
+
+
+## Souls-like facing resolution: Locked Target -> Active Movement Stick/WASD -> Current Character Facing!
+func _resolve_attack_yaw() -> float:
+	if _locked_target != null and is_instance_valid(_locked_target):
+		var to_t: Vector3 = _locked_target.global_position - global_position
+		to_t.y = 0.0
+		if to_t.length_squared() > 0.01:
+			return atan2(-to_t.x, -to_t.z)
+	var move_dir: Vector3 = _get_move_direction()
+	if move_dir.length() > 0.12:
+		return atan2(-move_dir.x, -move_dir.z)
+	return get_facing_yaw()
+
+
+func _get_attack_forward() -> Vector3:
+	return Vector3(-sin(_attack_target_yaw), 0.0, -cos(_attack_target_yaw)).normalized()
+
+
+func _get_facing_forward() -> Vector3:
+	var fy: float = get_facing_yaw()
+	return Vector3(-sin(fy), 0.0, -cos(fy)).normalized()
 
 
 func _get_flat_aim_forward() -> Vector3:
@@ -2182,22 +2198,30 @@ func _get_3d_aim_direction(from_pos: Vector3) -> Vector3:
 	if _locked_target != null and is_instance_valid(_locked_target):
 		var lock_pt: Vector3 = _locked_target.call("get_lock_point") as Vector3 if _locked_target.has_method("get_lock_point") else (_locked_target.global_position + Vector3(0.0, 1.05, 0.0))
 		return (lock_pt - from_pos).normalized()
-	# Raycast straight out of camera center so arrows & fireballs fly accurately to where you look!
-	if camera != null:
-		var cam_pos: Vector3 = camera.global_position
-		var cam_fwd: Vector3 = -camera.global_transform.basis.z
-		var ray_end: Vector3 = cam_pos + cam_fwd * 65.0
-		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
-		var q := PhysicsRayQueryParameters3D.create(cam_pos + cam_fwd * 2.5, ray_end)
-		q.collision_mask = 1 | 4
-		q.exclude = [get_rid()]
-		var hit: Dictionary = space.intersect_ray(q)
-		var target_pt: Vector3 = (hit.get("position", ray_end) as Vector3) if not hit.is_empty() else ray_end
-		var aim_v: Vector3 = (target_pt - from_pos).normalized()
-		if aim_v.dot(cam_fwd) > 0.2:
-			return aim_v
-		return cam_fwd.normalized()
-	return _get_flat_aim_forward()
+	# Shoot along the character's attack facing direction, with subtle vertical assist onto aligned targets!
+	var fwd: Vector3 = _get_attack_forward()
+	var best_pt := Vector3.ZERO
+	var best_score: float = 9999.0
+	for n in get_tree().get_nodes_in_group("damageable"):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		if n.has_method("is_alive") and not bool(n.call("is_alive")):
+			continue
+		var n3: Node3D = n as Node3D
+		var delta_flat := Vector3(n3.global_position.x - global_position.x, 0.0, n3.global_position.z - global_position.z)
+		var dist: float = delta_flat.length()
+		if dist < 1.2 or dist > 34.0:
+			continue
+		var align: float = delta_flat.normalized().dot(fwd)
+		if align < 0.86:
+			continue
+		var score: float = dist * (1.5 - align)
+		if score < best_score:
+			best_score = score
+			best_pt = n3.call("get_lock_point") as Vector3 if n3.has_method("get_lock_point") else (n3.global_position + Vector3(0.0, 1.05, 0.0))
+	if best_score < 9000.0:
+		return (best_pt - from_pos).normalized()
+	return fwd
 
 
 ## Dedicated Active Parry deflect ([B] key) — cancels late attack recovery for crisp Sekiro-style parries!
@@ -2215,7 +2239,7 @@ func _try_active_parry() -> void:
 	_pending_attack_2 = {}
 	_buffered_action = ""
 	_attack_lunge_vel = Vector3.ZERO
-	_attack_target_yaw = _yaw
+	_attack_target_yaw = _resolve_attack_yaw()
 	_parry_window_timer = _get_effective_parry_window()
 	_parry_cd_timer = PARRY_COOLDOWN
 	parry_state_updated.emit(_parry_cd_timer, true, _riposte_timer > 0.0)

@@ -24,6 +24,8 @@ var _grass_vis_range: float = 90.0
 var _light_update_timer: float = 0.0
 var _flicker_timer: float = 0.0
 var _autosave_timer: float = 0.0
+var _respawn_check_timer: float = 0.0
+var _camp_respawns: Array[Dictionary] = []
 var _last_cull_yaw: float = -999.0
 var _last_cull_pos := Vector2(99999.0, 99999.0)
 var _last_queue_yaw: float = -999.0
@@ -134,6 +136,7 @@ func _ready() -> void:
 	_build_ranger_outpost()
 	_spawn_outpost_npcs()
 	_build_major_world_landmarks()
+	_spawn_world_enemies_and_bosses()
 	_setup_ambient_world_particles()
 	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 256)
 
@@ -348,8 +351,14 @@ func _process(delta: float) -> void:
 	_autosave_timer += delta
 	if _autosave_timer >= 10.0:
 		_autosave_timer = 0.0
-		if player != null and player.is_on_floor():
+		if player != null and player.is_on_floor() and not player.is_dead():
 			SaveManager.save_game()
+
+	# Gently respawn cleared regular biome camps after 90s when hero is >65m away!
+	_respawn_check_timer += delta
+	if _respawn_check_timer >= 4.0:
+		_respawn_check_timer = 0.0
+		_tick_camp_respawns(4.0)
 
 
 ## Hides chunks strictly behind the camera frustum cone & outside Render Distance!
@@ -970,9 +979,10 @@ func _build_major_world_landmarks() -> void:
 		90, 2
 	)
 	_map_markers.append({
-		"name": "Overgrown Arch Ruins",
-		"subtitle": "Ancient Gateway — Contains Reliquary Chest",
-		"kind": "ruin",
+		"name": "Overgrown Arch Ruins (Thornhide)",
+		"subtitle": "Boss Cleared — Shrine Rematch Available" if GameManager.is_boss_defeated("boss_thornhide") else "Boss Arena: Thornhide, Puglin Warlord & Reliquary Chest",
+		"kind": "boss_cleared" if GameManager.is_boss_defeated("boss_thornhide") else "boss",
+		"boss_id": "boss_thornhide",
 		"pos": Vector2(ruin_x, -230.0),
 	})
 
@@ -993,9 +1003,10 @@ func _build_major_world_landmarks() -> void:
 		150, 3
 	)
 	_map_markers.append({
-		"name": "Cinderlord Sanctuary",
-		"subtitle": "Standing-Stone Boss Arena & Legendary Vault",
-		"kind": "boss",
+		"name": "Cinderlord Sanctuary (Malakor)",
+		"subtitle": "Boss Cleared — Shrine Rematch Available" if GameManager.is_boss_defeated("boss_malakor") else "Final Boss Arena: Malakor, Cinderlord of the Grove",
+		"kind": "boss_cleared" if GameManager.is_boss_defeated("boss_malakor") else "boss",
+		"boss_id": "boss_malakor",
 		"pos": Vector2(boss_x, -440.0),
 	})
 
@@ -1033,9 +1044,10 @@ func _build_major_world_landmarks() -> void:
 		75, 2
 	)
 	_map_markers.append({
-		"name": "Badlands Caravan Arch",
-		"subtitle": "Desert Outpost & Abandoned Raider Cache",
-		"kind": "ruin",
+		"name": "Badlands Mesa Arena (Skarok)",
+		"subtitle": "Boss Cleared — Shrine Rematch Available" if GameManager.is_boss_defeated("boss_skarok") else "Boss Arena: Skarok, Badlands Ironcrusher & Raider Cache",
+		"kind": "boss_cleared" if GameManager.is_boss_defeated("boss_skarok") else "boss",
+		"boss_id": "boss_skarok",
 		"pos": Vector2(-320.0, west_z),
 	})
 
@@ -1056,6 +1068,139 @@ func _build_major_world_landmarks() -> void:
 		"kind": "tower",
 		"pos": Vector2(south_x, 92.0),
 	})
+
+
+## Spawns 12 thematic Bestiary camps across all 4 biomes + 3 Boss Arenas with Rematch Shrines!
+func _spawn_world_enemies_and_bosses() -> void:
+	var n_x1: float = terrain.get_trail_center_x(-58.0)
+	var s_x1: float = terrain.get_trail_center_x(64.0)
+	var e_z1: float = terrain.get_crossroad_center_z(66.0)
+	var w_z1: float = terrain.get_crossroad_center_z(-68.0)
+	var n_x2: float = terrain.get_trail_center_x(-125.0)
+	var e_z2: float = terrain.get_crossroad_center_z(175.0)
+	var e_z3: float = terrain.get_crossroad_center_z(275.0)
+	var w_z2: float = terrain.get_crossroad_center_z(-175.0)
+	var w_z3: float = terrain.get_crossroad_center_z(-265.0)
+	var n_x3: float = terrain.get_trail_center_x(-180.0)
+	var n_x4: float = terrain.get_trail_center_x(-315.0)
+	var n_x5: float = terrain.get_trail_center_x(-385.0)
+
+	# 12 Handcrafted Biome Enemy Camps (all safely outside the 36m Outpost Sanctuary!)
+	_spawn_enemy_camp(Vector2(n_x1 + 3.0, -58.0), PackedStringArray(["puglin_scout", "puglin_scout", "forest_imp"]))
+	_spawn_enemy_camp(Vector2(s_x1 - 4.0, 64.0), PackedStringArray(["forest_imp", "forest_imp", "puglin_scout"]))
+	_spawn_enemy_camp(Vector2(66.0, e_z1 + 3.0), PackedStringArray(["puglin_scout", "puglin_scout", "puglin_marksman"]))
+	_spawn_enemy_camp(Vector2(-68.0, w_z1 - 3.0), PackedStringArray(["puglin_scout", "puglin_marksman", "forest_imp"]))
+	_spawn_enemy_camp(Vector2(n_x2 - 4.0, -125.0), PackedStringArray(["forest_imp", "forest_imp", "puglin_brute"]))
+	_spawn_enemy_camp(Vector2(175.0, e_z2 + 4.0), PackedStringArray(["puglin_marksman", "puglin_marksman", "forest_imp", "puglin_scout"]))
+	_spawn_enemy_camp(Vector2(275.0, e_z3 - 5.0), PackedStringArray(["puglin_marksman", "puglin_marksman", "puglin_brute"]))
+	_spawn_enemy_camp(Vector2(-175.0, w_z2 + 4.0), PackedStringArray(["puglin_brute", "puglin_marksman", "puglin_marksman"]))
+	_spawn_enemy_camp(Vector2(-265.0, w_z3 - 4.0), PackedStringArray(["puglin_brute", "ember_imp", "ember_imp"]))
+	_spawn_enemy_camp(Vector2(n_x3 + 4.0, -180.0), PackedStringArray(["ember_imp", "ember_imp", "astral_imp"]))
+	_spawn_enemy_camp(Vector2(n_x4 - 3.0, -315.0), PackedStringArray(["astral_imp", "astral_imp", "puglin_brute"]))
+	_spawn_enemy_camp(Vector2(n_x5 + 2.0, -385.0), PackedStringArray(["ember_imp", "ember_imp", "astral_imp", "astral_imp"]))
+
+	# 3 Biome Boss Arenas with Permanent Clear + Optional [E] Rematch Shrines!
+	var ruin_x: float = terrain.get_trail_center_x(-230.0)
+	_spawn_boss_arena(
+		"boss_thornhide", "boss_thornhide", "Thornhide",
+		Vector2(ruin_x, -238.0),
+		Vector2(ruin_x - 4.4, -228.5)
+	)
+	var west_z: float = terrain.get_crossroad_center_z(-320.0) + 10.0
+	_spawn_boss_arena(
+		"boss_skarok", "boss_skarok", "Skarok",
+		Vector2(-334.0, west_z),
+		Vector2(-315.0, west_z - 5.5)
+	)
+	var boss_x: float = terrain.get_trail_center_x(-440.0)
+	_spawn_boss_arena(
+		"boss_malakor", "boss_malakor", "Malakor",
+		Vector2(boss_x, -440.0),
+		Vector2(boss_x, -427.5)
+	)
+
+
+func _spawn_enemy_camp(center_xz: Vector2, arch_ids: PackedStringArray) -> void:
+	var n: int = arch_ids.size()
+	for i in n:
+		var ang: float = (float(i) / maxf(1.0, float(n))) * TAU + randf_range(-0.35, 0.35)
+		var rad: float = 2.6 if n <= 2 else 3.8
+		var ex: float = center_xz.x + cos(ang) * rad
+		var ez: float = center_xz.y + sin(ang) * rad
+		var ey: float = terrain.get_height(ex, ez) + 0.12
+		var epos := Vector3(ex, ey, ez)
+		var camp_pos := Vector3(center_xz.x, terrain.get_height(center_xz.x, center_xz.y), center_xz.y)
+		_spawn_camp_enemy(arch_ids[i], epos, camp_pos)
+
+
+func _spawn_camp_enemy(arch_id: String, spawn_pos: Vector3, camp_pos: Vector3) -> void:
+	var enemy := EnemyBase.new()
+	enemy.configure(arch_id, camp_pos, terrain, false)
+	add_child(enemy)
+	enemy.global_position = spawn_pos
+	enemy.enemy_died.connect(func(_e: EnemyBase) -> void:
+		_camp_respawns.append({
+			"arch": arch_id,
+			"spawn_pos": spawn_pos,
+			"camp_pos": camp_pos,
+			"timer": 90.0,
+		})
+	)
+
+
+func _tick_camp_respawns(dt: float) -> void:
+	if _camp_respawns.is_empty() or player == null:
+		return
+	var ppos: Vector3 = player.global_position
+	var remaining: Array[Dictionary] = []
+	for entry in _camp_respawns:
+		var t: float = float(entry.get("timer", 90.0)) - dt
+		entry["timer"] = t
+		var spos: Vector3 = entry.get("spawn_pos", Vector3.ZERO) as Vector3
+		if t <= 0.0 and spos.distance_to(ppos) > 65.0:
+			_spawn_camp_enemy(str(entry.get("arch", "puglin_scout")), spos, entry.get("camp_pos", spos) as Vector3)
+		else:
+			remaining.append(entry)
+	_camp_respawns = remaining
+
+
+func _spawn_boss_arena(
+	boss_id: String,
+	arch_id: String,
+	display_name: String,
+	boss_xz: Vector2,
+	shrine_xz: Vector2
+) -> void:
+	var boss_pos := Vector3(boss_xz.x, terrain.get_height(boss_xz.x, boss_xz.y) + 0.15, boss_xz.y)
+	var shrine_pos := Vector3(shrine_xz.x, terrain.get_height(shrine_xz.x, shrine_xz.y), shrine_xz.y)
+	var shrine := BossShrine.new()
+	shrine.configure(boss_id, arch_id, display_name, boss_pos, terrain)
+	add_child(shrine)
+	shrine.global_position = shrine_pos
+
+
+## Smoothly transitions & respawns a fallen hero safely at Ashenvale Outpost with full vitals!
+func respawn_player_at_outpost() -> void:
+	await SceneTransition.wipe_in(0.38)
+	var min_c: int = -int(HALF_WORLD / CHUNK_SIZE)
+	var max_c: int = int(HALF_WORLD / CHUNK_SIZE) - 1
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var c := Vector2i(dx, dz)
+			if c.x >= min_c and c.x <= max_c and c.y >= min_c and c.y <= max_c:
+				if not _streamed_chunks.has(c):
+					_build_chunk_at(c)
+	_last_player_chunk = Vector2i(0, 0)
+	var spawn_pos := Vector3(0.0, terrain.get_height(0.0, 5.5) + 0.18, 5.5)
+	if player != null:
+		player.respawn_at(spawn_pos)
+	_queue_surrounding_chunks(Vector2i(0, 0))
+	_update_horizon_cutout()
+	_update_camera_facing_culling(true)
+	_check_player_biome(true)
+	SaveManager.save_game()
+	await SceneTransition.wipe_out(0.45)
+	GameManager.notify("Recovered safely at Ashenvale Outpost!")
 
 
 func _spawn_loot_chest(

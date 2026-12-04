@@ -91,6 +91,10 @@ func play_ui(key: String, volume_db: float = -6.0, pitch_scale: float = 1.0) -> 
 
 
 func play_sfx(key: String, volume_db: float = -5.0, pitch_jitter: float = 0.08) -> void:
+	play_sfx_pitched(key, volume_db, 1.0, pitch_jitter)
+
+
+func play_sfx_pitched(key: String, volume_db: float = -5.0, base_pitch: float = 1.0, pitch_jitter: float = 0.06) -> void:
 	if not _sfx_cache.has(key):
 		return
 	var list: Array = _sfx_cache[key] as Array
@@ -101,8 +105,30 @@ func play_sfx(key: String, volume_db: float = -5.0, pitch_jitter: float = 0.08) 
 		return
 	var vol_gain: float = float(SaveManager.settings.get("master_volume", 0.9)) * float(SaveManager.settings.get("sfx_volume", 0.9))
 	var final_db: float = volume_db + linear_to_db(maxf(0.001, vol_gain))
-	var pitch: float = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+	var pitch: float = maxf(0.25, base_pitch + randf_range(-pitch_jitter, pitch_jitter))
 	_play_stream(chosen, final_db, pitch)
+
+
+## Heavy multi-layered ground impact boom for Halberd Cleave, Ashen Runeblade Slam,
+## War Axe Split, Warhammer Quake, and Iron Knuckles Slam!
+func play_ground_slam(style: String = "heavy") -> void:
+	play_sfx_pitched("player_hurt", -1.5, 0.58, 0.05)
+	play_sfx_pitched("fire_hit", -5.0, 0.68, 0.05)
+	if style == "hammer":
+		play_sfx_pitched("enemy_death", -7.0, 0.72, 0.04)
+	elif style == "fist":
+		play_sfx_pitched("hit_impact", -4.5, 0.78, 0.05)
+	else:
+		# Halberd, Ashen Runeblade, War Axes — heavy earth thud + ringing steel cleave!
+		play_sfx_pitched("crit_impact", -7.0, 0.76, 0.05)
+
+
+## Animation-synced footstep with natural Left/Right cadence & Walk/Jog/Sprint weight.
+func play_footstep(is_stone: bool, intensity: float = 0.8, is_left: bool = true) -> void:
+	var key: String = "step_stone" if is_stone else "step_grass"
+	var vol_db: float = lerpf(-16.5, -10.0, clampf(intensity, 0.0, 1.0))
+	var base_p: float = (0.94 if is_left else 1.01) + lerpf(-0.04, 0.05, clampf(intensity, 0.0, 1.0))
+	play_sfx_pitched(key, vol_db, base_p, 0.04)
 
 
 func _play_stream(stream: AudioStream, volume_db: float, pitch_scale: float) -> void:

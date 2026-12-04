@@ -42,6 +42,24 @@ const LOOPING_ANIMS: PackedStringArray = [
 	"Idle_Torch_Loop",
 	"Pistol_Idle",
 	"Pistol_Idle_Loop",
+	"Block_Shield_Walk",
+	"Block_Sword_Walk",
+]
+
+## Lower-body bones driven by Walk_Loop when compositing Block-Walk clips!
+const LOWER_BODY_BONES: PackedStringArray = [
+	"root",
+	"pelvis",
+	"thigh_l",
+	"calf_l",
+	"foot_l",
+	"ball_l",
+	"ball_leaf_l",
+	"thigh_r",
+	"calf_r",
+	"foot_r",
+	"ball_r",
+	"ball_leaf_r",
 ]
 
 ## Repeatable one-shot action clips get a "_Alt" alias so ModularCharacterRig can
@@ -59,7 +77,6 @@ const REPEATABLE_ALT_CLIPS: PackedStringArray = [
 	"Heavy_Overhead_Smash",
 	"Axe_Overhead_Chop",
 	"Claw_Rip",
-	"Polearm_Sweep",
 	"Shield_Dash",
 	"Shield_OneShot",
 	"Roll",
@@ -107,15 +124,22 @@ func _synthesize_weapon_clips() -> void:
 		var src_claw: Animation = _master_library.get_animation("Zombie_Scratch")
 		_add_sliced_clip("Claw_Rip", src_claw, 0.24, 1.32, false)
 
-	# Sweeping long-reach halberd / polearm cleave from Farm_Harvest
-	if _master_library.has_animation("Farm_Harvest"):
-		var src_harv: Animation = _master_library.get_animation("Farm_Harvest")
-		_add_sliced_clip("Polearm_Sweep", src_harv, 0.12, 1.38, false)
-
 	# Dramatic multi-arrow bow draw & release from Pistol_Reload
 	if _master_library.has_animation("Pistol_Reload"):
 		var src_rel: Animation = _master_library.get_animation("Pistol_Reload")
 		_add_sliced_clip("Bow_Volley_Draw", src_rel, 0.12, 1.24, false)
+
+	# Upper/Lower-body composite Block-Walk clips so feet actively stride while holding shield/sword guard!
+	if _master_library.has_animation("Walk_Loop"):
+		var walk_src: Animation = _master_library.get_animation("Walk_Loop")
+		if _master_library.has_animation("Idle_Shield_Loop"):
+			var bw_shield: Animation = _composite_lower_upper(walk_src, _master_library.get_animation("Idle_Shield_Loop"), true)
+			if bw_shield != null:
+				_master_library.add_animation("Block_Shield_Walk", bw_shield)
+		if _master_library.has_animation("Sword_Block"):
+			var bw_sword: Animation = _composite_lower_upper(walk_src, _master_library.get_animation("Sword_Block"), true)
+			if bw_sword != null:
+				_master_library.add_animation("Block_Sword_Walk", bw_sword)
 
 	# Register zero-pop "_Alt" aliases for rapid repeat crossfades
 	for clip_name in REPEATABLE_ALT_CLIPS:
@@ -126,6 +150,78 @@ func _synthesize_weapon_clips() -> void:
 				if dup != null:
 					dup.loop_mode = Animation.LOOP_NONE
 					_master_library.add_animation(alt_name, dup)
+
+
+## Composites lower-body stride tracks from lower_src with upper-body guard/pose tracks from upper_src.
+## Upper-body breathing is sampled smoothly in a seamless ping-pong across lower_src's loop length!
+func _composite_lower_upper(lower_src: Animation, upper_src: Animation, should_loop: bool) -> Animation:
+	if lower_src == null or upper_src == null:
+		return null
+	var dur: float = lower_src.length
+	var dst := Animation.new()
+	dst.length = dur
+	dst.step = lower_src.step
+	dst.loop_mode = Animation.LOOP_LINEAR if should_loop else Animation.LOOP_NONE
+
+	# 1. Copy all lower-body bone tracks verbatim from Walk_Loop
+	for t in lower_src.get_track_count():
+		var ttype: Animation.TrackType = lower_src.track_get_type(t)
+		if ttype != Animation.TYPE_POSITION_3D and ttype != Animation.TYPE_ROTATION_3D and ttype != Animation.TYPE_SCALE_3D:
+			continue
+		var bone_name: String = _extract_bone_name(String(lower_src.track_get_path(t)))
+		if not LOWER_BODY_BONES.has(bone_name):
+			continue
+		if lower_src.track_get_key_count(t) == 0:
+			continue
+		var dt: int = dst.add_track(ttype)
+		dst.track_set_path(dt, lower_src.track_get_path(t))
+		dst.track_set_interpolation_type(dt, lower_src.track_get_interpolation_type(t))
+		dst.track_set_interpolation_loop_wrap(dt, true)
+		for k in lower_src.track_get_key_count(t):
+			var kt: float = lower_src.track_get_key_time(t, k)
+			if ttype == Animation.TYPE_POSITION_3D:
+				dst.position_track_insert_key(dt, kt, lower_src.track_get_key_value(t, k) as Vector3)
+			elif ttype == Animation.TYPE_ROTATION_3D:
+				dst.rotation_track_insert_key(dt, kt, lower_src.track_get_key_value(t, k) as Quaternion)
+			elif ttype == Animation.TYPE_SCALE_3D:
+				dst.scale_track_insert_key(dt, kt, lower_src.track_get_key_value(t, k) as Vector3)
+
+	# 2. Sample all upper-body bone tracks from upper_src with seamless ping-pong across dur
+	var sample_steps: int = 16
+	var upper_span: float = minf(upper_src.length * 0.45, 0.65)
+	for t in upper_src.get_track_count():
+		var ttype: Animation.TrackType = upper_src.track_get_type(t)
+		if ttype != Animation.TYPE_POSITION_3D and ttype != Animation.TYPE_ROTATION_3D and ttype != Animation.TYPE_SCALE_3D:
+			continue
+		var bone_name: String = _extract_bone_name(String(upper_src.track_get_path(t)))
+		if bone_name.is_empty() or LOWER_BODY_BONES.has(bone_name):
+			continue
+		if upper_src.track_get_key_count(t) == 0:
+			continue
+		var dt: int = dst.add_track(ttype)
+		dst.track_set_path(dt, upper_src.track_get_path(t))
+		dst.track_set_interpolation_type(dt, upper_src.track_get_interpolation_type(t))
+		dst.track_set_interpolation_loop_wrap(dt, true)
+		for s in range(sample_steps + 1):
+			var frac: float = float(s) / float(sample_steps)
+			var dst_t: float = frac * dur
+			# Smooth cosine ping-pong: starts & ends at exact same t=0 guard pose for zero loop seam!
+			var ping: float = 0.5 - 0.5 * cos(frac * TAU)
+			var src_t: float = clampf(ping * upper_span, 0.0, upper_src.length)
+			if ttype == Animation.TYPE_POSITION_3D:
+				dst.position_track_insert_key(dt, dst_t, upper_src.position_track_interpolate(t, src_t))
+			elif ttype == Animation.TYPE_ROTATION_3D:
+				dst.rotation_track_insert_key(dt, dst_t, upper_src.rotation_track_interpolate(t, src_t))
+			elif ttype == Animation.TYPE_SCALE_3D:
+				dst.scale_track_insert_key(dt, dst_t, upper_src.scale_track_interpolate(t, src_t))
+	return dst
+
+
+func _extract_bone_name(track_path: String) -> String:
+	var colon_idx: int = track_path.find(":")
+	if colon_idx == -1:
+		return ""
+	return track_path.substr(colon_idx + 1)
 
 
 func _add_sliced_clip(clip_name: String, src: Animation, start_t: float, end_t: float, should_loop: bool) -> void:

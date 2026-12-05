@@ -27,6 +27,25 @@ var _noise_macro := FastNoiseLite.new()
 var _noise_detail := FastNoiseLite.new()
 var _noise_biome := FastNoiseLite.new()
 var _path_curve_offset: float = 0.0
+var road_network: WorldRoadNetwork = null
+
+
+func set_road_network(net: WorldRoadNetwork) -> void:
+	road_network = net
+	_sync_road_uniforms(_shared_material)
+	_sync_road_uniforms(_horizon_material)
+
+
+func _sync_road_uniforms(mat: ShaderMaterial) -> void:
+	if mat == null:
+		return
+	if open_world_mode and road_network != null and road_network.road_texture != null:
+		mat.set_shader_parameter("use_road_field", true)
+		mat.set_shader_parameter("road_field_tex", road_network.road_texture)
+		mat.set_shader_parameter("road_field_size", terrain_size.x)
+		mat.set_shader_parameter("road_field_max_dist", WorldRoadNetwork.MAX_DIST)
+	else:
+		mat.set_shader_parameter("use_road_field", false)
 
 
 func configure_noise(seed_val: int = 1337) -> void:
@@ -76,6 +95,8 @@ func get_ring_road_radius(angle: float, outer: bool = false) -> float:
 ## Returns 1.0 directly on any carved road (N-S Highway, E-W Trade Road, Inner & Outer Ring Roads,
 ## and 4 Diagonal Frontier Trails), fading smoothly to 0.0 off-trail. Matches stylized_terrain.gdshader 1:1!
 func get_trail_mask(x: float, z: float, half_width: float = 3.2) -> float:
+	if open_world_mode and road_network != null:
+		return road_network.sample_road_mask(x, z, half_width)
 	var ns_dist: float = absf(x - get_trail_center_x(z))
 	var ns_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, ns_dist), 0.0, 1.0)
 	if not open_world_mode:
@@ -132,19 +153,32 @@ func get_height(x: float, z: float) -> float:
 		var trail: float = get_trail_mask(x, z, 5.8)
 		var road_h: float = lerpf(raw_h, macro_h * 0.48 + ridge_boost * 0.72 + rim_rise * 0.5, trail * 0.52)
 		var final_h: float = lerpf(road_h, 0.3, hub_flat)
-		# Gently level frontier hamlet pads (22m flat inner radius) so every enterable cottage sits flush!
-		var settlements: Array[Vector2] = [
-			Vector2(18.0, 296.0),   # Willowbrook Farmstead (South)
-			Vector2(465.0, 14.0),   # Goldleaf Hamlet (East)
-			Vector2(-465.0, 14.0),  # Sunscar Oasis Post (West)
-			Vector2(495.0, 495.0),  # Harvest Valley Mill (SE)
-		]
-		for sc in settlements:
-			var sd: float = Vector2(x, z).distance_to(sc)
-			if sd < 46.0:
-				var sf: float = 1.0 - smoothstep(22.0, 46.0, sd)
-				var pad_h: float = _noise_macro.get_noise_2d(sc.x, sc.y) * hill_amplitude * 0.52 + smoothstep(200.0, 740.0, absf(sc.x)) * 9.0
-				final_h = lerpf(final_h, pad_h, sf)
+		# Gently level every settlement & major landmark pad so enterable buildings sit 100% flush!
+		if road_network != null:
+			var pads: Array[Vector3] = road_network.get_settlement_pads()
+			for pad in pads:
+				if absf(pad.x) < 1.0 and absf(pad.y) < 1.0:
+					continue # Central Outpost already leveled cleanly by hub_flat
+				var inner_r: float = pad.z
+				var outer_r: float = inner_r + 22.0
+				var sd: float = Vector2(x, z).distance_to(Vector2(pad.x, pad.y))
+				if sd < outer_r:
+					var sf: float = 1.0 - smoothstep(inner_r, outer_r, sd)
+					var pad_h: float = _noise_macro.get_noise_2d(pad.x, pad.y) * hill_amplitude * 0.52 + smoothstep(200.0, 740.0, absf(pad.x)) * 9.0
+					final_h = lerpf(final_h, pad_h, sf)
+		else:
+			var settlements: Array[Vector2] = [
+				Vector2(18.0, 296.0),
+				Vector2(465.0, 14.0),
+				Vector2(-465.0, 14.0),
+				Vector2(495.0, 495.0),
+			]
+			for sc in settlements:
+				var sd: float = Vector2(x, z).distance_to(sc)
+				if sd < 46.0:
+					var sf: float = 1.0 - smoothstep(22.0, 46.0, sd)
+					var pad_h: float = _noise_macro.get_noise_2d(sc.x, sc.y) * hill_amplitude * 0.52 + smoothstep(200.0, 740.0, absf(sc.x)) * 9.0
+					final_h = lerpf(final_h, pad_h, sf)
 		return final_h
 
 	var flank_rise: float = clampf((absf(x - get_trail_center_x(z)) - 4.0) * 0.15, 0.0, 11.0)
@@ -281,6 +315,7 @@ func build_horizon_backdrop(subdivisions: int = 64) -> MeshInstance3D:
 		_horizon_material.set_shader_parameter("is_open_world", open_world_mode)
 		_horizon_material.set_shader_parameter("is_horizon_backdrop", true)
 		_horizon_material.set_shader_parameter("active_bounds", Vector4(-80.0, -80.0, 80.0, 80.0))
+		_sync_road_uniforms(_horizon_material)
 		mi.material_override = _horizon_material
 	add_child(mi)
 	return mi

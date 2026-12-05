@@ -34,6 +34,10 @@ uniform vec3 alpine_peak_col : source_color = vec3(0.68, 0.72, 0.78);
 uniform bool is_open_world = false;
 uniform bool is_horizon_backdrop = false;
 uniform vec4 active_bounds = vec4(-80.0, -80.0, 80.0, 80.0);
+uniform bool use_road_field = false;
+uniform sampler2D road_field_tex : filter_linear, repeat_clamp;
+uniform float road_field_size = 2560.0;
+uniform float road_field_max_dist = 14.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -115,7 +119,12 @@ vec2 voronoi_pebble(vec2 p) {
 }
 
 float eval_road_mask(vec2 xz, float edge_warp) {
-	float half_w = is_open_world ? 4.05 : 2.55;
+	float half_w = is_open_world ? 4.15 : 2.55;
+	if (is_open_world && use_road_field) {
+		vec2 ruv = (xz / road_field_size) + vec2(0.5);
+		float d_m = texture(road_field_tex, ruv).r * road_field_max_dist;
+		return clamp(1.0 - smoothstep(half_w * 0.45, half_w, d_m + edge_warp), 0.0, 1.0);
+	}
 	float ns_center = is_open_world
 		? (sin(xz.y * 0.0075) * 44.0 + sin(xz.y * 0.0036) * 22.0)
 		: (sin(xz.y * 0.12) * 3.0 + cos(xz.y * 0.055) * 1.6);

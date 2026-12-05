@@ -82,11 +82,11 @@ static func bake_terrain_map_texture(terrain: StylizedTerrain, resolution: int =
 			base_c = base_c.lerp(col_autumn, clampf(w.g, 0.0, 1.0))
 			base_c = base_c.lerp(col_desert, clampf(w.b, 0.0, 1.0))
 
-			# Multi-route Roads & central outpost / hamlet squares
-			var road_w: float = clampf(w.r, 0.0, 1.0)
-			if Vector2(wx, wz).length() < 20.0:
+			# Multi-route Organic Roads & central outpost / hamlet squares (5.5m road width for crisp cartography!)
+			var road_w: float = maxf(clampf(w.r, 0.0, 1.0), terrain.get_trail_mask(wx, wz, 5.5))
+			if Vector2(wx, wz).length() < 22.0:
 				road_w = maxf(road_w, 0.88)
-			base_c = base_c.lerp(col_road, road_w * 0.86)
+			base_c = base_c.lerp(col_road, road_w * 0.88)
 
 			# Steep cliff slopes & towering mountain rim peaks
 			var slope: float = 1.0 - clampf(nrm.y, 0.0, 1.0)
@@ -513,9 +513,11 @@ func _draw_full_map() -> void:
 		var spos: Vector2 = _world_to_screen(mpos)
 		var is_hov: bool = (i == _hovered_marker_idx)
 		_draw_marker_icon(spos, kind, is_hov, 1.15)
-		if font != null and (kind != "npc" or _zoom >= 1.8 or is_hov):
+		var is_major_label: bool = (kind == "outpost" or kind == "village" or kind == "boss" or kind == "boss_cleared")
+		var show_label: bool = is_hov or (is_major_label and _zoom >= 0.95) or (kind != "npc" and _zoom >= 1.32) or (kind == "npc" and _zoom >= 2.2)
+		if font != null and show_label:
 			var lbl: String = str(mk.get("name", ""))
-			var fsize: int = 14 if is_hov else 12
+			var fsize: int = 14 if is_hov else (12 if is_major_label else 11)
 			var col: Color = Color(1.0, 0.92, 0.56) if is_hov else Color(0.95, 0.92, 0.84, 0.92)
 			_draw_outlined_text(font, spos + Vector2(0.0, -14.0), lbl, fsize, col)
 

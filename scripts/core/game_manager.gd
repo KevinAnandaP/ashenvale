@@ -27,8 +27,8 @@ signal boss_defeated_changed(boss_id: String)
 const BASE_MAX_FLASKS := 5
 const MAX_FLASK_CAP := 7
 const MAX_WEAPON_UPGRADE := 5
-const BASE_CARRY_WEIGHT := 38.0
-const CARRY_WEIGHT_PER_LEVEL := 3.0
+const BASE_CARRY_WEIGHT := 85.0
+const CARRY_WEIGHT_PER_LEVEL := 8.0
 
 ## Stackable RPG Inventory Items (Consumables, Alchemy Brews, Forging Materials, Relics)
 ## Every item renders its real 3D prop .gltf when dropped onto the ground!

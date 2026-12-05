@@ -54,30 +54,65 @@ func configure_noise(seed_val: int = 1337) -> void:
 		_foliage_shader = load(FOLIAGE_SHADER_PATH) as Shader
 
 
-## Returns the main North-South road X-center for any Z coordinate.
+## Returns the main North-South highway X-center for any Z coordinate (passes cleanly through Outpost 0,0).
 func get_trail_center_x(z: float) -> float:
 	if open_world_mode:
-		return sin(z * 0.011 + _path_curve_offset) * 32.0 + cos(z * 0.0055) * 16.0
+		return sin(z * 0.0075 + _path_curve_offset) * 44.0 + sin(z * 0.0036) * 22.0
 	return sin(z * 0.12 + _path_curve_offset) * 3.0 + cos(z * 0.055) * 1.6
 
 
-## Returns the East-West crossroad Z-center linking Desert Badlands <-> Emerald Glade <-> Autumn Ridge.
+## Returns the East-West trade road Z-center linking Badlands <-> Outpost <-> Autumn Ridge.
 func get_crossroad_center_z(x: float) -> float:
-	return sin(x * 0.010 + 1.2) * 28.0 + cos(x * 0.0048) * 12.0
+	return sin(x * 0.0070) * 38.0 + sin(x * 0.0034) * 18.0
 
 
-## Returns 1.0 directly on a sculpted dirt trail, fading smoothly to 0.0 off-trail.
+## Returns the organic radius of the Inner Ring Road (~290m) or Outer Frontier Ring Road (~680m).
+func get_ring_road_radius(angle: float, outer: bool = false) -> float:
+	if outer:
+		return 680.0 + cos(angle * 4.0 - 0.5) * 34.0 + sin(angle * 2.0 + 0.8) * 20.0
+	return 290.0 + sin(angle * 3.0 + 0.4) * 24.0 + cos(angle * 5.0) * 12.0
+
+
+## Returns 1.0 directly on any carved road (N-S Highway, E-W Trade Road, Inner & Outer Ring Roads,
+## and 4 Diagonal Frontier Trails), fading smoothly to 0.0 off-trail. Matches stylized_terrain.gdshader 1:1!
 func get_trail_mask(x: float, z: float, half_width: float = 3.2) -> float:
 	var ns_dist: float = absf(x - get_trail_center_x(z))
 	var ns_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, ns_dist), 0.0, 1.0)
 	if not open_world_mode:
 		return ns_mask
+
+	var r: float = sqrt(x * x + z * z)
+	var rim_fade: float = 1.0 - smoothstep(980.0, 1080.0, r)
+	ns_mask *= rim_fade
+
 	var ew_dist: float = absf(z - get_crossroad_center_z(x))
-	var ew_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, ew_dist), 0.0, 1.0)
-	return maxf(ns_mask, ew_mask)
+	var ew_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, ew_dist), 0.0, 1.0) * rim_fade
+
+	# Concentric Ring Roads (Inner ~290m + Outer Frontier ~680m)
+	var ang: float = atan2(z, x)
+	var r1_dist: float = absf(r - get_ring_road_radius(ang, false))
+	var r1_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, r1_dist), 0.0, 1.0)
+	var r2_dist: float = absf(r - get_ring_road_radius(ang, true))
+	var r2_mask: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, r2_dist), 0.0, 1.0)
+
+	# Four Diagonal Frontier Trails branching from the Inner Ring Road out to r ~ 940m!
+	var diag_gate: float = smoothstep(235.0, 275.0, r) * (1.0 - smoothstep(910.0, 970.0, r))
+	var diag_mask: float = 0.0
+	if diag_gate > 0.005:
+		var u1: float = (x + z) * 0.70710678
+		var s1: float = (x - z) * 0.70710678
+		var d1_dist: float = absf(u1 - sin(s1 * 0.0085) * 28.0)
+		var d1_m: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, d1_dist), 0.0, 1.0)
+		var u2: float = (x - z) * 0.70710678
+		var s2: float = (x + z) * 0.70710678
+		var d2_dist: float = absf(u2 - sin(s2 * 0.0085 + 0.9) * 28.0)
+		var d2_m: float = clampf(1.0 - smoothstep(half_width * 0.45, half_width, d2_dist), 0.0, 1.0)
+		diag_mask = maxf(d1_m, d2_m) * diag_gate
+
+	return maxf(maxf(ns_mask, ew_mask), maxf(maxf(r1_mask, r2_mask), diag_mask))
 
 
-## Computes smooth rolling hills, mountain rims, and walkable carved roads/glade hub.
+## Computes smooth rolling hills, mountain rims, flat settlement plateaus, and walkable carved roads.
 func get_height(x: float, z: float) -> float:
 	var macro_h: float = _noise_macro.get_noise_2d(x, z) * hill_amplitude
 	var detail_h: float = _noise_detail.get_noise_2d(x, z) * (hill_amplitude * 0.16)
@@ -86,17 +121,31 @@ func get_height(x: float, z: float) -> float:
 		var half_x: float = terrain_size.x * 0.5
 		var half_z: float = terrain_size.y * 0.5
 		var edge_ratio: float = maxf(absf(x) / half_x, absf(z) / half_z)
-		# Dramatic natural mountain rim around the 1,280m outer boundary
-		var rim_rise: float = smoothstep(0.82, 1.0, edge_ratio) * 58.0
-		var ridge_boost: float = smoothstep(95.0, 340.0, absf(x)) * 10.0
+		# Dramatic natural mountain rim around the 2,560m outer boundary
+		var rim_rise: float = smoothstep(0.84, 1.0, edge_ratio) * 68.0
+		var ridge_boost: float = smoothstep(200.0, 740.0, absf(x)) * 12.0
 		var raw_h: float = macro_h + detail_h + ridge_boost + rim_rise
-		# Keep the central Ranger Outpost Glade (r < 19m) 100% flat at y=0.30 so courtyard bricks never clip grass!
-		var hub_flat: float = 1.0 - smoothstep(19.0, 44.0, Vector2(x, z).length())
+		# Keep the central Ranger Outpost Glade (r < 20m) 100% flat at y=0.30 so courtyard bricks never clip grass!
+		var hub_flat: float = 1.0 - smoothstep(20.0, 48.0, Vector2(x, z).length())
 		raw_h = lerpf(raw_h, 0.3, hub_flat)
-		# Soften slope along main roads so travel is scenic and walkable
-		var trail: float = get_trail_mask(x, z, 5.5)
-		var road_h: float = lerpf(raw_h, macro_h * 0.48 + rim_rise * 0.5, trail * 0.52)
-		return lerpf(road_h, 0.3, hub_flat)
+		# Soften slope along the entire multi-route road network so travel is scenic and smooth
+		var trail: float = get_trail_mask(x, z, 5.8)
+		var road_h: float = lerpf(raw_h, macro_h * 0.48 + ridge_boost * 0.72 + rim_rise * 0.5, trail * 0.52)
+		var final_h: float = lerpf(road_h, 0.3, hub_flat)
+		# Gently level frontier hamlet pads around their natural elevation so cottages sit cleanly!
+		var settlements: Array[Vector2] = [
+			Vector2(18.0, 296.0),   # Willowbrook Farmstead (South)
+			Vector2(465.0, 14.0),   # Goldleaf Hamlet (East)
+			Vector2(-465.0, 14.0),  # Sunscar Oasis Post (West)
+			Vector2(495.0, 495.0),  # Harvest Valley Mill (SE)
+		]
+		for sc in settlements:
+			var sd: float = Vector2(x, z).distance_to(sc)
+			if sd < 42.0:
+				var sf: float = 1.0 - smoothstep(18.0, 42.0, sd)
+				var pad_h: float = _noise_macro.get_noise_2d(sc.x, sc.y) * hill_amplitude * 0.52 + smoothstep(200.0, 740.0, absf(sc.x)) * 9.0
+				final_h = lerpf(final_h, pad_h, sf)
+		return final_h
 
 	var flank_rise: float = clampf((absf(x - get_trail_center_x(z)) - 4.0) * 0.15, 0.0, 11.0)
 	var back_hill: float = clampf((-z - 10.0) * 0.20, 0.0, 16.0)
@@ -118,12 +167,12 @@ func get_terrain_normal(x: float, z: float) -> Vector3:
 
 ## Returns vertex weights: R = dirt trail, G = autumn golden grass, B = desert sand.
 func get_biome_weights(x: float, z: float) -> Color:
-	var dirt: float = get_trail_mask(x, z, 3.8 if open_world_mode else 2.5)
-	var warp: float = _noise_biome.get_noise_2d(x, z) * (65.0 if open_world_mode else 4.5)
+	var dirt: float = get_trail_mask(x, z, 4.0 if open_world_mode else 2.5)
+	var warp: float = _noise_biome.get_noise_2d(x, z) * (115.0 if open_world_mode else 4.5)
 
 	if open_world_mode:
-		var autumn_w: float = smoothstep(85.0, 210.0, x + warp)
-		var desert_w: float = smoothstep(-85.0, -210.0, x + warp)
+		var autumn_w: float = smoothstep(195.0, 410.0, x + warp)
+		var desert_w: float = smoothstep(-195.0, -410.0, x + warp)
 		return Color(dirt, autumn_w, desert_w, 1.0)
 
 	var autumn_grad: float = smoothstep(1.5, 11.5, x + warp)

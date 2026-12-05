@@ -12,7 +12,7 @@ signal hover_info_changed(title: String, detail: String, world_pos: Vector2, dis
 @export var minimap_world_span: float = 250.0 # Meters visible across minimap width
 
 var _map_tex: Texture2D = null
-var _world_size: float = 1280.0
+var _world_size: float = 2560.0
 var _markers: Array[Dictionary] = []
 
 var _player_pos := Vector2.ZERO
@@ -74,19 +74,19 @@ static func bake_terrain_map_texture(terrain: StylizedTerrain, resolution: int =
 
 			# Base biome color
 			var base_c: Color = col_emerald
-			# Twisted Grove in north (-z)
-			var grove_z: float = clampf((-wz - 95.0) / 60.0, 0.0, 1.0)
-			var grove_x: float = 1.0 - clampf((absf(wx) - 145.0) / 80.0, 0.0, 1.0)
+			# Twisted Grove in north (-z), scaled cleanly to 2,560m open world
+			var grove_z: float = clampf((-wz - 200.0) / 140.0, 0.0, 1.0)
+			var grove_x: float = 1.0 - clampf((absf(wx) - 340.0) / 180.0, 0.0, 1.0)
 			var grove_w: float = grove_z * grove_x
 			base_c = base_c.lerp(col_grove, grove_w)
 			base_c = base_c.lerp(col_autumn, clampf(w.g, 0.0, 1.0))
 			base_c = base_c.lerp(col_desert, clampf(w.b, 0.0, 1.0))
 
-			# Roads & central outpost courtyard
+			# Multi-route Roads & central outpost / hamlet squares
 			var road_w: float = clampf(w.r, 0.0, 1.0)
-			if Vector2(wx, wz).length() < 16.0:
+			if Vector2(wx, wz).length() < 20.0:
 				road_w = maxf(road_w, 0.88)
-			base_c = base_c.lerp(col_road, road_w * 0.82)
+			base_c = base_c.lerp(col_road, road_w * 0.86)
 
 			# Steep cliff slopes & towering mountain rim peaks
 			var slope: float = 1.0 - clampf(nrm.y, 0.0, 1.0)
@@ -170,7 +170,7 @@ func reset_full_view() -> void:
 
 
 func adjust_zoom(delta_zoom: float) -> void:
-	_zoom = clampf(_zoom + delta_zoom, 1.0, 3.6)
+	_zoom = clampf(_zoom + delta_zoom, 1.0, 6.5)
 	if _pad_cursor_active:
 		_view_center_world = _pad_cursor_world
 	_clamp_view_center()
@@ -199,7 +199,7 @@ func move_pad_cursor(stick_vec: Vector2, delta: float) -> void:
 	if is_minimap:
 		return
 	_pad_cursor_active = true
-	var speed: float = (440.0 / maxf(1.0, _zoom))
+	var speed: float = ((_world_size * 0.36) / maxf(1.0, _zoom))
 	_pad_cursor_world += stick_vec * speed * delta
 	var lim: float = _world_size * 0.47
 	_pad_cursor_world.x = clampf(_pad_cursor_world.x, -lim, lim)
@@ -394,14 +394,14 @@ func _update_hover(mouse_pos: Vector2) -> void:
 
 
 func _biome_name_at(wpos: Vector2) -> String:
-	if wpos.y < -125.0 and absf(wpos.x) < 190.0:
-		return "Shadowed Twisted Grove"
-	elif wpos.x > 115.0:
-		return "Amber Autumn Ridge"
-	elif wpos.x < -115.0:
-		return "Sunbleached Badlands"
-	elif wpos.length() < 28.0:
+	if wpos.length() < 34.0:
 		return "Ashenvale Outpost"
+	elif wpos.y < -240.0 and absf(wpos.x) < 460.0:
+		return "Shadowed Twisted Grove"
+	elif wpos.x > 250.0:
+		return "Amber Autumn Ridge"
+	elif wpos.x < -250.0:
+		return "Sunbleached Badlands"
 	return "Emerald Pine Glade"
 
 
@@ -487,9 +487,9 @@ func _draw_full_map() -> void:
 		var world_br: Vector2 = _world_to_screen(Vector2(half, half))
 		draw_texture_rect(_map_tex, Rect2(world_tl, world_br - world_tl), false)
 
-	# 2. Subtle cartographic coordinate grid lines every 160m
+	# 2. Subtle cartographic coordinate grid lines every 320m across the 2,560m kingdom
 	var grid_col := Color(0.95, 0.88, 0.68, 0.10)
-	for g in range(-480, 640, 160):
+	for g in range(-960, 1280, 320):
 		var p1: Vector2 = _world_to_screen(Vector2(float(g), -half))
 		var p2: Vector2 = _world_to_screen(Vector2(float(g), half))
 		draw_line(p1, p2, grid_col, 1.0)
@@ -497,13 +497,13 @@ func _draw_full_map() -> void:
 		var q2: Vector2 = _world_to_screen(Vector2(half, float(g)))
 		draw_line(q1, q2, grid_col, 1.0)
 
-	# 3. Biome Region Labels directly on the map
+	# 3. Biome Region Labels directly on the 2,560m map
 	var font: Font = get_theme_default_font()
 	if font != null:
-		_draw_region_label(font, _world_to_screen(Vector2(0.0, 210.0)), "EMERALD PINE GLADE", Color(0.82, 0.98, 0.72, 0.88))
-		_draw_region_label(font, _world_to_screen(Vector2(305.0, 110.0)), "AMBER AUTUMN RIDGE", Color(1.0, 0.84, 0.52, 0.90))
-		_draw_region_label(font, _world_to_screen(Vector2(-305.0, 115.0)), "SUNBLEACHED BADLANDS", Color(1.0, 0.88, 0.62, 0.90))
-		_draw_region_label(font, _world_to_screen(Vector2(0.0, -320.0)), "SHADOWED TWISTED GROVE", Color(0.78, 0.76, 0.98, 0.92))
+		_draw_region_label(font, _world_to_screen(Vector2(0.0, 440.0)), "EMERALD PINE GLADE", Color(0.82, 0.98, 0.72, 0.88))
+		_draw_region_label(font, _world_to_screen(Vector2(660.0, 220.0)), "AMBER AUTUMN RIDGE", Color(1.0, 0.84, 0.52, 0.90))
+		_draw_region_label(font, _world_to_screen(Vector2(-660.0, 220.0)), "SUNBLEACHED BADLANDS", Color(1.0, 0.88, 0.62, 0.90))
+		_draw_region_label(font, _world_to_screen(Vector2(0.0, -610.0)), "SHADOWED TWISTED GROVE", Color(0.78, 0.76, 0.98, 0.92))
 
 	# 4. Draw landmarks & NPCs
 	for i in _markers.size():
@@ -621,6 +621,18 @@ func _draw_marker_icon(pos: Vector2, kind: String, hovered: bool, sc: float) -> 
 			pts.append(pts[0])
 			draw_polyline(pts, Color(0.06, 0.16, 0.08), 1.8, true)
 			draw_circle(pos, r * 0.30, Color(1.0, 0.92, 0.48))
+		"village":
+			# Warm emerald-gold frontier hamlet house pentagon
+			var vpts := PackedVector2Array([
+				pos + Vector2(0.0, -r * 1.15),
+				pos + Vector2(r * 0.95, -r * 0.25),
+				pos + Vector2(r * 0.78, r * 0.95),
+				pos + Vector2(-r * 0.78, r * 0.95),
+				pos + Vector2(-r * 0.95, -r * 0.25),
+			])
+			draw_colored_polygon(vpts, Color(0.42, 0.92, 0.54))
+			vpts.append(vpts[0])
+			draw_polyline(vpts, Color(0.08, 0.16, 0.08), 1.8, true)
 		"tower":
 			# Amber watchtower square
 			var sq := Rect2(pos - Vector2(r * 0.78, r * 0.78), Vector2(r * 1.56, r * 1.56))

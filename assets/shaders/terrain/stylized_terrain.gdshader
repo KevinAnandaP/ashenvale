@@ -115,19 +115,43 @@ vec2 voronoi_pebble(vec2 p) {
 }
 
 float eval_road_mask(vec2 xz, float edge_warp) {
-	float half_w = is_open_world ? 3.85 : 2.55;
+	float half_w = is_open_world ? 4.05 : 2.55;
 	float ns_center = is_open_world
-		? (sin(xz.y * 0.011) * 32.0 + cos(xz.y * 0.0055) * 16.0)
+		? (sin(xz.y * 0.0075) * 44.0 + sin(xz.y * 0.0036) * 22.0)
 		: (sin(xz.y * 0.12) * 3.0 + cos(xz.y * 0.055) * 1.6);
 	float ns_dist = abs(xz.x - ns_center) + edge_warp;
 	float ns_mask = 1.0 - smoothstep(half_w * 0.42, half_w, ns_dist);
 	if (!is_open_world) {
 		return clamp(ns_mask, 0.0, 1.0);
 	}
-	float ew_center = sin(xz.x * 0.010 + 1.2) * 28.0 + cos(xz.x * 0.0048) * 12.0;
+	float r = length(xz);
+	float rim_fade = 1.0 - smoothstep(980.0, 1080.0, r);
+	ns_mask *= rim_fade;
+
+	float ew_center = sin(xz.x * 0.0070) * 38.0 + sin(xz.x * 0.0034) * 18.0;
 	float ew_dist = abs(xz.y - ew_center) + edge_warp;
-	float ew_mask = 1.0 - smoothstep(half_w * 0.42, half_w, ew_dist);
-	return clamp(max(ns_mask, ew_mask), 0.0, 1.0);
+	float ew_mask = (1.0 - smoothstep(half_w * 0.42, half_w, ew_dist)) * rim_fade;
+
+	// Inner Ring Road (~290m) & Outer Frontier Ring Road (~680m)
+	float ang = atan(xz.y, xz.x);
+	float ring1_r = 290.0 + sin(ang * 3.0 + 0.4) * 24.0 + cos(ang * 5.0) * 12.0;
+	float r1_mask = 1.0 - smoothstep(half_w * 0.42, half_w, abs(r - ring1_r) + edge_warp);
+	float ring2_r = 680.0 + cos(ang * 4.0 - 0.5) * 34.0 + sin(ang * 2.0 + 0.8) * 20.0;
+	float r2_mask = 1.0 - smoothstep(half_w * 0.42, half_w, abs(r - ring2_r) + edge_warp);
+
+	// 4 Diagonal Frontier Trails (NW, NE, SE, SW) branching cleanly from Inner Ring to r ~ 940m
+	float diag_gate = smoothstep(235.0, 275.0, r) * (1.0 - smoothstep(910.0, 970.0, r));
+	float diag_mask = 0.0;
+	if (diag_gate > 0.005) {
+		float u1 = (xz.x + xz.y) * 0.70710678;
+		float s1 = (xz.x - xz.y) * 0.70710678;
+		float d1_m = 1.0 - smoothstep(half_w * 0.42, half_w, abs(u1 - sin(s1 * 0.0085) * 28.0) + edge_warp);
+		float u2 = (xz.x - xz.y) * 0.70710678;
+		float s2 = (xz.x + xz.y) * 0.70710678;
+		float d2_m = 1.0 - smoothstep(half_w * 0.42, half_w, abs(u2 - sin(s2 * 0.0085 + 0.9) * 28.0) + edge_warp);
+		diag_mask = max(d1_m, d2_m) * diag_gate;
+	}
+	return clamp(max(max(ns_mask, ew_mask), max(max(r1_mask, r2_mask), diag_mask)), 0.0, 1.0);
 }
 
 // Fast close-range micro-height sampler (strictly branch-guarded by active surface weights!)
@@ -180,8 +204,8 @@ void fragment() {
 	vec3 ground = mix(grass_color_a, grass_color_b, patch_n);
 	ground = mix(grass_dark, ground, smoothstep(0.16, 0.84, fine_n * 0.48 + mid_n * 0.52));
 
-	if (is_open_world && v_world_pos.z < -95.0 && abs(v_world_pos.x) < 225.0) {
-		float grove_w = smoothstep(-95.0, -155.0, v_world_pos.z) * (1.0 - smoothstep(145.0, 225.0, abs(v_world_pos.x)));
+	if (is_open_world && v_world_pos.z < -200.0 && abs(v_world_pos.x) < 520.0) {
+		float grove_w = smoothstep(-200.0, -340.0, v_world_pos.z) * (1.0 - smoothstep(340.0, 520.0, abs(v_world_pos.x)));
 		vec3 col_grove = mix(grove_color_a, grove_color_b, patch_n);
 		col_grove = mix(grove_dark, col_grove, smoothstep(0.20, 0.85, fine_n * 0.5 + mid_n * 0.5));
 		ground = mix(ground, col_grove, grove_w);

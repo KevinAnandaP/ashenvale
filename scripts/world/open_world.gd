@@ -118,6 +118,7 @@ var _time_of_day: float = 0.36
 var _current_biome: String = ""
 var _biome_check_timer: float = 0.0
 var _last_time_label: String = ""
+var _cottage_theme_idx: int = 0
 
 var _fog_biome_color := Color(0.64, 0.84, 0.96)
 var _fog_biome_weight: float = 0.22
@@ -584,7 +585,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 		for k in clump:
 			var tx: float = clampf(gx + rng.randf_range(-8.0, 8.0), ox + 2.0, ox + CHUNK_SIZE - 2.0)
 			var tz: float = clampf(gz + rng.randf_range(-8.0, 8.0), oz + 2.0, oz + CHUNK_SIZE - 2.0)
-			if Vector2(tx, tz).length() < 28.0 or terrain.get_trail_mask(tx, tz, 5.4) > 0.25:
+			if Vector2(tx, tz).length() < 30.0 or terrain.get_trail_mask(tx, tz, 5.4) > 0.25:
 				continue
 			if _is_inside_landmark_clearing(tx, tz, 24.0) or Vector2(tx, tz).distance_to(boss_center) < 24.0:
 				continue
@@ -645,7 +646,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 	for patch in 112:
 		var px: float = ox + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
 		var pz: float = oz + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
-		if Vector2(px, pz).length() < 13.0:
+		if Vector2(px, pz).length() < 27.5 or _is_inside_building_footprint(px, pz):
 			continue
 		if terrain.get_trail_mask(px, pz, 3.2) > 0.35:
 			if patch % 3 == 0:
@@ -659,7 +660,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 		for k in clump_n:
 			var x: float = px + rng.randf_range(-2.3, 2.3)
 			var z: float = pz + rng.randf_range(-2.3, 2.3)
-			if terrain.get_trail_mask(x, z, 2.9) > 0.35:
+			if terrain.get_trail_mask(x, z, 2.9) > 0.35 or Vector2(x, z).length() < 27.5 or _is_inside_building_footprint(x, z):
 				continue
 			var y: float = terrain.get_height(x, z) - 0.05
 			var sc: float = rng.randf_range(0.95, 1.55)
@@ -736,15 +737,37 @@ func _apply_lighting_for_time() -> void:
 		time_of_day_updated.emit(label, is_night)
 
 
+func _is_inside_building_footprint(wx: float, wz: float) -> bool:
+	var pt := Vector2(wx, wz)
+	var bldgs: Array[Vector3] = [
+		Vector3(7.5, 292.0, 5.8),     # Willowbrook West Cottage
+		Vector3(29.0, 299.5, 5.8),    # Willowbrook East Cottage
+		Vector3(38.0, 308.0, 10.5),   # Willowbrook Covered Market Barn
+		Vector3(456.0, 5.0, 5.8),     # Goldleaf NW Cottage
+		Vector3(475.5, 21.5, 5.8),    # Goldleaf SE Cottage
+		Vector3(486.0, 26.0, 9.0),    # Goldleaf Terrace Pavilion
+		Vector3(-455.0, 6.0, 5.8),    # Sunscar Waystation Cottage
+		Vector3(488.5, 491.0, 5.8),   # Harvest Valley Mill Cottage
+		Vector3(525.0, -495.0, 26.0), # Suncrest Keep Compound
+	]
+	for b in bldgs:
+		if pt.distance_to(Vector2(b.x, b.y)) < b.z:
+			return true
+	return false
+
+
 func _is_inside_landmark_clearing(wx: float, wz: float, pad: float = 24.0) -> bool:
 	var pt := Vector2(wx, wz)
 	var hubs: Array[Vector2] = [
 		Vector2(18.0, 296.0),    # Willowbrook Farmstead
+		Vector2(38.0, 308.0),    # Willowbrook Market Barn
 		Vector2(465.0, 14.0),    # Goldleaf Hamlet
+		Vector2(486.0, 26.0),    # Goldleaf Terrace Pavilion
 		Vector2(-465.0, 14.0),   # Sunscar Oasis Post
 		Vector2(495.0, 495.0),   # Harvest Valley Mill
 		Vector2(-490.0, -490.0), # Whispering Monolith Circle
 		Vector2(505.0, -485.0),  # Suncrest Autumn Keep
+		Vector2(525.0, -495.0),  # Suncrest Keep Compound
 		Vector2(-500.0, 485.0),  # Redrock Canyon Stronghold
 		Vector2(terrain.get_trail_center_x(720.0), 720.0), # Deep Southern Elder Shrine
 		Vector2(860.0, terrain.get_crossroad_center_z(860.0)), # Highland Sovereign Arch
@@ -805,9 +828,39 @@ func _build_ranger_outpost() -> void:
 			var pz: float = float(z) * 2.0
 			_place_in(landmarks_root, "res://assets/models/village/Floor_Brick.gltf", Vector3(px, 0.34, pz), 0.0, Vector3.ONE, false)
 
-	# Two seamless 6m x 6m Medieval Cottages
+	# Two enterable 6m x 6m Medieval Cottages with swinging doors & furnished cozy interiors!
 	_build_complete_cottage(Vector3(-13.8, terrain.get_height(-13.8, 1.5), 1.5), 84.0)
 	_build_complete_cottage(Vector3(13.8, terrain.get_height(13.8, 1.5), 1.5), -84.0)
+
+	# Grand 2-Story Enterable Ashenvale Tavern & Guildhall (NE edge of Outpost facing the central square!)
+	var guildhall: Node3D = VillageArchitecture.build_enterable_guildhall(
+		landmarks_root,
+		Vector3(14.5, terrain.get_height(14.5, -15.0), -15.0),
+		-38.0
+	)
+	var gh_smoke_a: GPUParticles3D = _make_smoke_particles()
+	gh_smoke_a.position = Vector3(3.2, 9.6, -2.0)
+	guildhall.add_child(gh_smoke_a)
+	var gh_smoke_b: GPUParticles3D = _make_smoke_particles()
+	gh_smoke_b.position = Vector3(-3.2, 9.6, -2.0)
+	guildhall.add_child(gh_smoke_b)
+	# Rewarding Upstairs Loft Treasure Chest inside the 2nd floor of the Guildhall!
+	var loft_chest := LootChest.new()
+	loft_chest.chest_id = "chest_guildhall_loft"
+	loft_chest.chest_title = "Guildmaster's Loft Chest"
+	loft_chest.weapon_rewards = PackedStringArray(["sword_c", "spear_a", "wand_a"])
+	loft_chest.offhand_rewards = PackedStringArray(["shield_b", "grimoire_b"])
+	loft_chest.gold_reward = 75
+	loft_chest.potion_reward = 2
+	loft_chest.position = Vector3(-1.3, 3.04, -3.10)
+	loft_chest.rotation_degrees.y = 0.0
+	guildhall.add_child(loft_chest)
+	_map_markers.append({
+		"name": "Ashenvale Tavern & Guildhall",
+		"subtitle": "Enterable 2-Story Inn — Feast Hall, Upstairs Loft & Balcony",
+		"kind": "village",
+		"pos": Vector2(14.5, -15.0),
+	})
 
 	# Outpost wooden fences
 	for fx in [-10.0, -7.8, -5.6, 5.6, 7.8, 10.0]:
@@ -886,84 +939,11 @@ func _build_ranger_outpost() -> void:
 
 
 func _build_complete_cottage(origin: Vector3, yaw_deg: float) -> void:
-	var cottage := Node3D.new()
-	cottage.position = origin
-	cottage.rotation_degrees.y = yaw_deg
-	landmarks_root.add_child(cottage)
-
-	# Solid stone foundation plinth
-	var plinth := MeshInstance3D.new()
-	var plinth_box := BoxMesh.new()
-	plinth_box.size = Vector3(6.2, 1.3, 6.2)
-	var plinth_mat := StandardMaterial3D.new()
-	plinth_mat.albedo_color = Color(0.38, 0.36, 0.34)
-	plinth_mat.roughness = 0.95
-	plinth_box.material = plinth_mat
-	plinth.mesh = plinth_box
-	plinth.position = Vector3(0.0, -0.63, 0.0)
-	cottage.add_child(plinth)
-
-	# 3x3 Dark Wood Floor
-	for fx in [-2.0, 0.0, 2.0]:
-		for fz in [-2.0, 0.0, 2.0]:
-			_add_village_part(cottage, "Floor_WoodDark.gltf", Vector3(fx, 0.04, fz), 0.0)
-
-	# Front Wall (+Z = +3)
-	_add_village_part(cottage, "Wall_Plaster_Window_Wide_Round.gltf", Vector3(-2.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "Window_Wide_Round1.gltf", Vector3(-2.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "WindowShutters_Wide_Round_Open.gltf", Vector3(-2.0, 0.0, 3.0), 0.0)
-
-	_add_village_part(cottage, "Wall_Plaster_Door_Round.gltf", Vector3(0.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "DoorFrame_Round_WoodDark.gltf", Vector3(0.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "Door_1_Round.gltf", Vector3(-0.52, 0.0, 3.0), 0.0)
-
-	_add_village_part(cottage, "Wall_Plaster_Window_Wide_Round.gltf", Vector3(2.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "Window_Wide_Round1.gltf", Vector3(2.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "WindowShutters_Wide_Round_Open.gltf", Vector3(2.0, 0.0, 3.0), 0.0)
-
-	# Warm wall lantern beside front door!
-	_place_in(cottage, "res://assets/models/props/Lantern_Wall.gltf", Vector3(0.92, 1.75, 3.06), 0.0, Vector3(0.65, 0.65, 0.65), false)
-
-	# Back, Left, Right Walls (3 full 2m segments on every side -> zero gaps!)
-	_add_village_part(cottage, "Wall_Plaster_Straight.gltf", Vector3(-2.0, 0.0, -3.0), 180.0)
-	_add_village_part(cottage, "Wall_UnevenBrick_Straight.gltf", Vector3(0.0, 0.0, -3.0), 180.0)
-	_add_village_part(cottage, "Wall_Plaster_Straight.gltf", Vector3(2.0, 0.0, -3.0), 180.0)
-
-	_add_village_part(cottage, "Wall_Plaster_Straight.gltf", Vector3(-3.0, 0.0, -2.0), -90.0)
-	_add_village_part(cottage, "Wall_UnevenBrick_Straight.gltf", Vector3(-3.0, 0.0, 0.0), -90.0)
-	_add_village_part(cottage, "Wall_Plaster_Straight.gltf", Vector3(-3.0, 0.0, 2.0), -90.0)
-
-	_add_village_part(cottage, "Wall_Plaster_Straight.gltf", Vector3(3.0, 0.0, -2.0), 90.0)
-	_add_village_part(cottage, "Wall_UnevenBrick_Straight.gltf", Vector3(3.0, 0.0, 0.0), 90.0)
-	_add_village_part(cottage, "Wall_Plaster_Straight.gltf", Vector3(3.0, 0.0, 2.0), 90.0)
-
-	# 4 Wooden Exterior Corner Beams
-	_add_village_part(cottage, "Corner_Exterior_Wood.gltf", Vector3(-3.0, 0.0, 3.0), 0.0)
-	_add_village_part(cottage, "Corner_Exterior_Wood.gltf", Vector3(3.0, 0.0, 3.0), 90.0)
-	_add_village_part(cottage, "Corner_Exterior_Wood.gltf", Vector3(-3.0, 0.0, -3.0), -90.0)
-	_add_village_part(cottage, "Corner_Exterior_Wood.gltf", Vector3(3.0, 0.0, -3.0), 180.0)
-
-	# Roof + Gables + Chimney + Smoke
-	_add_village_part(cottage, "Roof_RoundTiles_6x6.gltf", Vector3(0.0, 3.0, 0.0), 0.0)
-	_add_village_part(cottage, "Roof_Front_Brick6.gltf", Vector3(0.0, 3.0, 2.95), 0.0)
-	_add_village_part(cottage, "Roof_Front_Brick6.gltf", Vector3(0.0, 3.0, -2.95), 180.0)
-	_add_village_part(cottage, "Prop_Chimney.gltf", Vector3(1.8, 4.4, -1.0), 0.0)
-	_add_village_part(cottage, "Prop_Vine2.gltf", Vector3(-2.95, 0.2, 1.5), -90.0)
-
-	var smoke := _make_smoke_particles()
+	var cottage: Node3D = VillageArchitecture.build_enterable_cottage(landmarks_root, origin, yaw_deg, _cottage_theme_idx)
+	_cottage_theme_idx += 1
+	var smoke: GPUParticles3D = _make_smoke_particles()
 	smoke.position = Vector3(1.8, 6.4, -1.0)
 	cottage.add_child(smoke)
-
-	var body := StaticBody3D.new()
-	body.collision_layer = 1
-	body.collision_mask = 0
-	var col := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(6.3, 4.5, 6.3)
-	col.shape = box
-	col.position = Vector3(0.0, 2.25, 0.0)
-	body.add_child(col)
-	cottage.add_child(body)
 
 
 func _add_village_part(parent: Node3D, filename: String, pos: Vector3, yaw_deg: float) -> void:
@@ -1312,6 +1292,9 @@ func _build_major_world_landmarks() -> void:
 		"boss_id": "boss_malakor",
 		"pos": Vector2(boss_x, -840.0),
 	})
+
+	# Frontier Modular Architecture Landmarks (Goldleaf Terrace, Willowbrook Barn & Suncrest Keep Compound)
+	VillageArchitecture.build_frontier_architecture_showcase(landmarks_root, terrain)
 
 
 ## Spawns 24 thematic Bestiary camps across all 4 biomes & outer frontiers + 3 Boss Arenas!

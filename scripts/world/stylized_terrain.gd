@@ -125,14 +125,14 @@ func get_height(x: float, z: float) -> float:
 		var rim_rise: float = smoothstep(0.84, 1.0, edge_ratio) * 68.0
 		var ridge_boost: float = smoothstep(200.0, 740.0, absf(x)) * 12.0
 		var raw_h: float = macro_h + detail_h + ridge_boost + rim_rise
-		# Keep the central Ranger Outpost Glade (r < 20m) 100% flat at y=0.30 so courtyard bricks never clip grass!
-		var hub_flat: float = 1.0 - smoothstep(20.0, 48.0, Vector2(x, z).length())
+		# Keep the central Ranger Outpost Glade + Tavern Guildhall (r < 28m) 100% flat at y=0.30 so floors never clip grass!
+		var hub_flat: float = 1.0 - smoothstep(28.0, 58.0, Vector2(x, z).length())
 		raw_h = lerpf(raw_h, 0.3, hub_flat)
 		# Soften slope along the entire multi-route road network so travel is scenic and smooth
 		var trail: float = get_trail_mask(x, z, 5.8)
 		var road_h: float = lerpf(raw_h, macro_h * 0.48 + ridge_boost * 0.72 + rim_rise * 0.5, trail * 0.52)
 		var final_h: float = lerpf(road_h, 0.3, hub_flat)
-		# Gently level frontier hamlet pads around their natural elevation so cottages sit cleanly!
+		# Gently level frontier hamlet pads (22m flat inner radius) so every enterable cottage sits flush!
 		var settlements: Array[Vector2] = [
 			Vector2(18.0, 296.0),   # Willowbrook Farmstead (South)
 			Vector2(465.0, 14.0),   # Goldleaf Hamlet (East)
@@ -141,8 +141,8 @@ func get_height(x: float, z: float) -> float:
 		]
 		for sc in settlements:
 			var sd: float = Vector2(x, z).distance_to(sc)
-			if sd < 42.0:
-				var sf: float = 1.0 - smoothstep(18.0, 42.0, sd)
+			if sd < 46.0:
+				var sf: float = 1.0 - smoothstep(22.0, 46.0, sd)
 				var pad_h: float = _noise_macro.get_noise_2d(sc.x, sc.y) * hill_amplitude * 0.52 + smoothstep(200.0, 740.0, absf(sc.x)) * 9.0
 				final_h = lerpf(final_h, pad_h, sf)
 		return final_h

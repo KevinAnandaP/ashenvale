@@ -98,6 +98,8 @@ const EXTRA_ROAD_STONES: PackedStringArray = [
 @onready var hud: CanvasLayer = $ExplorationHUD
 
 var terrain: StylizedTerrain = null
+var road_network: WorldRoadNetwork = null
+var _permanent_building_pads: Array[Vector3] = [] # Vector3(x, z, clear_radius)
 var _sky_mat: ShaderMaterial = null
 var _foliage_shader: Shader = null
 var _desert_rock_tex: Texture2D = null
@@ -148,6 +150,11 @@ func _ready() -> void:
 	var min_c: int = -int(HALF_WORLD / CHUNK_SIZE)
 	var max_c: int = int(HALF_WORLD / CHUNK_SIZE) - 1
 
+	# Build Outpost & all 27 world landmarks FIRST so _permanent_building_pads is populated before frame-1 chunks stream!
+	_build_ranger_outpost()
+	_spawn_outpost_npcs()
+	_build_major_world_landmarks()
+
 	# Build 3x3 chunks immediately around the actual spawn/continue chunk so ground collider is 100% solid on frame 1!
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
@@ -157,13 +164,10 @@ func _ready() -> void:
 	_last_player_chunk = spawn_chunk
 	_update_horizon_cutout()
 
-	_build_ranger_outpost()
-	_spawn_outpost_npcs()
-	_build_major_world_landmarks()
 	_spawn_world_enemies_and_bosses()
 	_spawn_traveling_npcs()
 	_setup_ambient_world_particles()
-	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 384)
+	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 512)
 
 	var ground_y: float = terrain.get_height(spawn_x, spawn_z)
 	var spawn_y: float = maxf(ground_y + 0.15, GameManager.saved_player_pos.y + 0.08) if restore_saved else (ground_y + 0.15)
@@ -428,6 +432,9 @@ func _init_open_world_terrain() -> void:
 	terrain.open_world_mode = true
 	terrain.generate_collision = true
 	terrain.configure_noise(4242)
+	road_network = WorldRoadNetwork.new()
+	road_network.generate(WORLD_SIZE, 84729)
+	terrain.set_road_network(road_network)
 	terrain_holder.add_child(terrain)
 	# Sweeping low-res distant horizon backdrop covering all 2,560m x 2,560m!
 	terrain.build_horizon_backdrop(96)
@@ -537,35 +544,20 @@ func _build_chunk_at(coord: Vector2i) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = (coord.x * 73856093) ^ (coord.y * 19349663) ^ 4242
 
-	var boss_center := Vector2(terrain.get_trail_center_x(-840.0), -840.0)
+	var boss_center: Vector2 = road_network.get_node_pos("boss_malakor") if road_network != null else Vector2(42.0, -842.0)
 
-	# 2. Terrain-aligned stone stepping paths following the exact slope & curve of both roads!
-	for step_i in range(0, 22):
-		var rz: float = oz + float(step_i) * 3.6 + rng.randf_range(-0.4, 0.4)
-		var rx: float = terrain.get_trail_center_x(rz)
-		if rx >= ox and rx < ox + CHUNK_SIZE and Vector2(rx, rz).length() > 14.0:
-			var sx: float = rx + rng.randf_range(-0.55, 0.55)
-			var road_tan := Vector3(terrain.get_trail_center_x(rz + 1.5) - terrain.get_trail_center_x(rz - 1.5), 0.0, 3.0).normalized()
-			var pm: String = "RockPath_Round_Small_%d.gltf" % ((step_i % 3) + 1) if step_i % 2 == 0 else "RockPath_Square_Small_%d.gltf" % ((step_i % 3) + 1)
-			var stone_path: String = EXTRA_ROAD_STONES[(step_i + absi(coord.x)) % EXTRA_ROAD_STONES.size()] if step_i % 5 == 0 else ("res://assets/models/nature/" + pm)
-			_place_slope_aligned(chunk_node, stone_path, sx, rz, road_tan, Vector3(1.25, 1.8, 1.25), -0.05)
+	# 2. Organic Road Stepping Stones, Milestones & 1-2 Randomized Wilderness Micro-POIs per chunk (ZERO empty land!)
+	var chunk_clear_zones: Array[Vector3] = []
+	WildernessContent.populate_chunk_content(chunk_node, terrain, road_network, coord, ox, oz, CHUNK_SIZE, rng, chunk_clear_zones)
 
-		var ex: float = ox + float(step_i) * 3.6 + rng.randf_range(-0.4, 0.4)
-		var ez: float = terrain.get_crossroad_center_z(ex)
-		if ez >= oz and ez < oz + CHUNK_SIZE and Vector2(ex, ez).length() > 15.0:
-			var sz: float = ez + rng.randf_range(-0.55, 0.55)
-			var cross_tan := Vector3(3.0, 0.0, terrain.get_crossroad_center_z(ex + 1.5) - terrain.get_crossroad_center_z(ex - 1.5)).normalized()
-			var pms: String = "RockPath_Round_Small_%d.gltf" % ((step_i % 3) + 1)
-			_place_slope_aligned(chunk_node, "res://assets/models/nature/" + pms, ex, sz, cross_tan, Vector3(1.25, 1.8, 1.25), -0.05)
-
-	# 3. Stacked Cliff Outcrops / Desert Sandstone Mesas (2-4 per chunk!)
-	var rock_count: int = rng.randi_range(2, 4)
+	# 3. Stacked Cliff Outcrops / Desert Sandstone Mesas (3-5 per chunk for varied rocky terrain!)
+	var rock_count: int = rng.randi_range(3, 5)
 	for r_i in rock_count:
 		var rx: float = ox + rng.randf_range(6.0, CHUNK_SIZE - 6.0)
 		var rz: float = oz + rng.randf_range(6.0, CHUNK_SIZE - 6.0)
 		if Vector2(rx, rz).length() < 34.0 or terrain.get_trail_mask(rx, rz, 7.5) > 0.25:
 			continue
-		if _is_inside_landmark_clearing(rx, rz, 28.0) or Vector2(rx, rz).distance_to(boss_center) < 26.0:
+		if _is_inside_landmark_clearing(rx, rz, 28.0) or _is_inside_clear_zones(rx, rz, chunk_clear_zones, 3.0) or Vector2(rx, rz).distance_to(boss_center) < 26.0:
 			continue
 		var r_sc: float = rng.randf_range(3.0, 7.6)
 		var r_h: float = rng.randf_range(0.95, 1.7)
@@ -587,7 +579,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 			var tz: float = clampf(gz + rng.randf_range(-8.0, 8.0), oz + 2.0, oz + CHUNK_SIZE - 2.0)
 			if Vector2(tx, tz).length() < 30.0 or terrain.get_trail_mask(tx, tz, 5.4) > 0.25:
 				continue
-			if _is_inside_landmark_clearing(tx, tz, 24.0) or Vector2(tx, tz).distance_to(boss_center) < 24.0:
+			if _is_inside_landmark_clearing(tx, tz, 24.0) or _is_inside_clear_zones(tx, tz, chunk_clear_zones, 1.5) or Vector2(tx, tz).distance_to(boss_center) < 24.0:
 				continue
 			tree_i += 1
 			var w: Color = terrain.get_biome_weights(tx, tz)
@@ -619,17 +611,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 				if tree_i % 6 == 0:
 					_place_in(chunk_node, "res://assets/models/nature/Mushroom_Laetiporus.gltf", Vector3(tx + 0.35, ty + 0.95, tz), rng.randf_range(0.0, 360.0), Vector3(0.9, 0.9, 0.9), false)
 
-	# 5. Occasional Roadside Wayfarer Campfire Rest Stop inside road chunks
-	var mid_z: float = oz + CHUNK_SIZE * 0.5
-	var road_x: float = terrain.get_trail_center_x(mid_z)
-	if road_x > ox + 10.0 and road_x < ox + CHUNK_SIZE - 10.0 and absf(mid_z) > 45.0 and absi(coord.y) % 2 == 1:
-		_build_roadside_camp_in(chunk_node, road_x + 6.5, mid_z)
-	var mid_x: float = ox + CHUNK_SIZE * 0.5
-	var road_z: float = terrain.get_crossroad_center_z(mid_x)
-	if road_z > oz + 10.0 and road_z < oz + CHUNK_SIZE - 10.0 and absf(mid_x) > 45.0 and absi(coord.x) % 2 == 1:
-		_build_roadside_camp_in(chunk_node, mid_x, road_z + 6.5)
-
-	# 6. Lush Clustered MultiMesh Foliage (optimized density + selective shadow casting for high FPS!)
+	# 5. Lush Clustered MultiMesh Foliage (cleanly avoids roads, Outpost, village cottages & wilderness cabins!)
 	var short_green: Array[Transform3D] = []
 	var tall_green: Array[Transform3D] = []
 	var short_autumn: Array[Transform3D] = []
@@ -646,7 +628,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 	for patch in 112:
 		var px: float = ox + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
 		var pz: float = oz + rng.randf_range(2.0, CHUNK_SIZE - 2.0)
-		if Vector2(px, pz).length() < 27.5 or _is_inside_building_footprint(px, pz):
+		if Vector2(px, pz).length() < 27.5 or _is_inside_building_footprint(px, pz) or _is_inside_clear_zones(px, pz, chunk_clear_zones, -1.0):
 			continue
 		if terrain.get_trail_mask(px, pz, 3.2) > 0.35:
 			if patch % 3 == 0:
@@ -660,7 +642,7 @@ func _build_chunk_at(coord: Vector2i) -> void:
 		for k in clump_n:
 			var x: float = px + rng.randf_range(-2.3, 2.3)
 			var z: float = pz + rng.randf_range(-2.3, 2.3)
-			if terrain.get_trail_mask(x, z, 2.9) > 0.35 or Vector2(x, z).length() < 27.5 or _is_inside_building_footprint(x, z):
+			if terrain.get_trail_mask(x, z, 2.9) > 0.35 or Vector2(x, z).length() < 27.5 or _is_inside_building_footprint(x, z) or _is_inside_clear_zones(x, z, chunk_clear_zones, -1.2):
 				continue
 			var y: float = terrain.get_height(x, z) - 0.05
 			var sc: float = rng.randf_range(0.95, 1.55)
@@ -737,20 +719,18 @@ func _apply_lighting_for_time() -> void:
 		time_of_day_updated.emit(label, is_night)
 
 
+func _is_inside_clear_zones(wx: float, wz: float, zones: Array[Vector3], pad_delta: float = 0.0) -> bool:
+	var pt := Vector2(wx, wz)
+	for z in zones:
+		var rad: float = maxf(2.0, z.z + pad_delta)
+		if pt.distance_to(Vector2(z.x, z.y)) < rad:
+			return true
+	return false
+
+
 func _is_inside_building_footprint(wx: float, wz: float) -> bool:
 	var pt := Vector2(wx, wz)
-	var bldgs: Array[Vector3] = [
-		Vector3(7.5, 292.0, 5.8),     # Willowbrook West Cottage
-		Vector3(29.0, 299.5, 5.8),    # Willowbrook East Cottage
-		Vector3(38.0, 308.0, 10.5),   # Willowbrook Covered Market Barn
-		Vector3(456.0, 5.0, 5.8),     # Goldleaf NW Cottage
-		Vector3(475.5, 21.5, 5.8),    # Goldleaf SE Cottage
-		Vector3(486.0, 26.0, 9.0),    # Goldleaf Terrace Pavilion
-		Vector3(-455.0, 6.0, 5.8),    # Sunscar Waystation Cottage
-		Vector3(488.5, 491.0, 5.8),   # Harvest Valley Mill Cottage
-		Vector3(525.0, -495.0, 26.0), # Suncrest Keep Compound
-	]
-	for b in bldgs:
+	for b in _permanent_building_pads:
 		if pt.distance_to(Vector2(b.x, b.y)) < b.z:
 			return true
 	return false
@@ -758,25 +738,10 @@ func _is_inside_building_footprint(wx: float, wz: float) -> bool:
 
 func _is_inside_landmark_clearing(wx: float, wz: float, pad: float = 24.0) -> bool:
 	var pt := Vector2(wx, wz)
-	var hubs: Array[Vector2] = [
-		Vector2(18.0, 296.0),    # Willowbrook Farmstead
-		Vector2(38.0, 308.0),    # Willowbrook Market Barn
-		Vector2(465.0, 14.0),    # Goldleaf Hamlet
-		Vector2(486.0, 26.0),    # Goldleaf Terrace Pavilion
-		Vector2(-465.0, 14.0),   # Sunscar Oasis Post
-		Vector2(495.0, 495.0),   # Harvest Valley Mill
-		Vector2(-490.0, -490.0), # Whispering Monolith Circle
-		Vector2(505.0, -485.0),  # Suncrest Autumn Keep
-		Vector2(525.0, -495.0),  # Suncrest Keep Compound
-		Vector2(-500.0, 485.0),  # Redrock Canyon Stronghold
-		Vector2(terrain.get_trail_center_x(720.0), 720.0), # Deep Southern Elder Shrine
-		Vector2(860.0, terrain.get_crossroad_center_z(860.0)), # Highland Sovereign Arch
-		Vector2(terrain.get_trail_center_x(-390.0), -390.0), # Overgrown Arch Ruins (Thornhide)
-		Vector2(-760.0, terrain.get_crossroad_center_z(-760.0)), # Badlands Mesa Arena (Skarok)
-		Vector2(terrain.get_trail_center_x(-840.0), -840.0), # Cinderlord Sanctuary (Malakor)
-	]
-	for h in hubs:
-		if pt.distance_to(h) < pad:
+	if road_network != null and road_network.is_near_any_hub(pt, pad):
+		return true
+	for b in _permanent_building_pads:
+		if pt.distance_to(Vector2(b.x, b.y)) < maxf(pad * 0.72, b.z + 5.0):
 			return true
 	return false
 
@@ -787,27 +752,30 @@ func _check_player_biome(force: bool) -> void:
 	var b_name: String = "Emerald Pine Glade"
 	var b_sub: String = "Sunlit Wildwood & Rolling Meadows"
 
-	if p2.length() < 30.0:
+	if p2.length() < 32.0:
 		b_name = "Ashenvale Outpost"
-		b_sub = "Safe Haven — Blacksmith, Herbalist & Bounty Board"
-	elif p2.distance_to(Vector2(18.0, 296.0)) < 36.0:
-		b_name = "Willowbrook Farmstead"
-		b_sub = "Southern Ring-Road Hamlet & Sanctuary Fire"
-	elif p2.distance_to(Vector2(465.0, 14.0)) < 36.0:
-		b_name = "Goldleaf Hamlet"
-		b_sub = "Eastern Autumn Trade Village & Rest Hearth"
-	elif p2.distance_to(Vector2(-465.0, 14.0)) < 36.0:
-		b_name = "Sunscar Oasis Post"
-		b_sub = "Western Caravan Rest Stop & Badlands Waystation"
-	elif p.z < -240.0 and absf(p.x) < 460.0:
-		b_name = "Shadowed Twisted Grove"
-		b_sub = "Ancient Arch Ruins & Corrupted Northern Woods"
-	elif p.x > 250.0:
-		b_name = "Amber Autumn Ridge"
-		b_sub = "Golden Hills, Ring Trails & Cliffside Keeps"
-	elif p.x < -250.0:
-		b_name = "Sunbleached Badlands"
-		b_sub = "Sandstone Mesas, Canyons & Caravan Strongholds"
+		b_sub = "Capital Haven — Tavern, Blacksmith, Herbalist & Bounty Board"
+	elif road_network != null:
+		var matched_hub: bool = false
+		for nd in road_network.nodes:
+			var kind: String = str(nd.get("kind", ""))
+			if kind == "village":
+				var hpos: Vector2 = nd["pos"] as Vector2
+				if p2.distance_to(hpos) < 36.0:
+					b_name = str(nd["name"])
+					b_sub = str(nd["subtitle"])
+					matched_hub = true
+					break
+		if not matched_hub:
+			if p.z < -240.0 and absf(p.x) < 460.0:
+				b_name = "Shadowed Twisted Grove"
+				b_sub = "Ancient Arch Ruins & Corrupted Northern Woods"
+			elif p.x > 250.0:
+				b_name = "Amber Autumn Ridge"
+				b_sub = "Golden Hills, Winding Roads & Cliffside Keeps"
+			elif p.x < -250.0:
+				b_name = "Sunbleached Badlands"
+				b_sub = "Sandstone Mesas, Canyons & Caravan Strongholds"
 
 	if force or b_name != _current_biome:
 		_current_biome = b_name
@@ -941,6 +909,7 @@ func _build_ranger_outpost() -> void:
 func _build_complete_cottage(origin: Vector3, yaw_deg: float) -> void:
 	var cottage: Node3D = VillageArchitecture.build_enterable_cottage(landmarks_root, origin, yaw_deg, _cottage_theme_idx)
 	_cottage_theme_idx += 1
+	_permanent_building_pads.append(Vector3(origin.x, origin.z, 5.8))
 	var smoke: GPUParticles3D = _make_smoke_particles()
 	smoke.position = Vector3(1.8, 6.4, -1.0)
 	cottage.add_child(smoke)
@@ -1021,12 +990,12 @@ func _spawn_sanctuary_bonfire(fire_title: String, fx: float, fz: float) -> void:
 	landmarks_root.add_child(bf)
 
 
-## Major hand-placed settlements, ruins, bonfires, chests & boss arenas across the 2,560m x 2,560m (4x) world!
+## Major organic settlements, ruins, keeps, shrines, bonfires, chests & boss arenas across the entire 2,560m kingdom!
 func _build_major_world_landmarks() -> void:
-	# === FRONTIER SETTLEMENTS (Safe Rest Hubs with Cottages, Sanctuary Fires & Local NPCs) ===
+	# === 7 ENTERABLE FRONTIER VILLAGES & SETTLEMENTS (Swinging-Door Cottages, Bonfires & Frontier NPCs) ===
 
-	# S1. Willowbrook Farmstead (Southern Inner Ring Crossroads: 18, 296)
-	var wb := Vector2(18.0, 296.0)
+	# S1. Willowbrook Farmstead (SSW Meadows)
+	var wb: Vector2 = road_network.get_node_pos("willowbrook")
 	_build_complete_cottage(Vector3(wb.x - 10.5, terrain.get_height(wb.x - 10.5, wb.y - 4.0), wb.y - 4.0), 65.0)
 	_build_complete_cottage(Vector3(wb.x + 11.0, terrain.get_height(wb.x + 11.0, wb.y + 3.5), wb.y + 3.5), -110.0)
 	_spawn_sanctuary_bonfire("Willowbrook Hearth", wb.x, wb.y + 1.5)
@@ -1046,16 +1015,11 @@ func _build_major_world_landmarks() -> void:
 		Vector2(wb.x - 7.5, wb.y + 7.5), 35.0,
 		PackedStringArray(["sword_c", "spear_a"]), PackedStringArray(["shield_b"]), 55, 2
 	)
-	_map_markers.append({
-		"name": "Willowbrook Farmstead",
-		"subtitle": "Southern Ring-Road Village — Sanctuary Bonfire & Ranger Cache",
-		"kind": "village",
-		"pos": wb,
-	})
+	_add_hub_marker("willowbrook")
 
-	# S2. Goldleaf Hamlet (Eastern Amber Ridge Trade Village: 465, 14)
-	var gl := Vector2(465.0, 14.0)
-	_build_complete_cottage(Vector3(gl.x - 9.0, terrain.get_height(gl.x - 9.0, gl.y - 9.0), gl.y - 9.0), 22.0)
+	# S2. Goldleaf Hamlet (ESE Amber Autumn Ridge)
+	var gl: Vector2 = road_network.get_node_pos("goldleaf")
+	_build_complete_cottage(Vector3(gl.x - 9.5, terrain.get_height(gl.x - 9.5, gl.y - 9.0), gl.y - 9.0), 22.0)
 	_build_complete_cottage(Vector3(gl.x + 10.5, terrain.get_height(gl.x + 10.5, gl.y + 7.5), gl.y + 7.5), -155.0)
 	_spawn_sanctuary_bonfire("Goldleaf Hearth", gl.x, gl.y)
 	_place_grounded("res://assets/models/props/Anvil.gltf", gl.x - 5.0, gl.y + 4.5, 30.0, Vector3(1.15, 1.15, 1.15), true)
@@ -1085,15 +1049,10 @@ func _build_major_world_landmarks() -> void:
 		Vector2(gl.x + 8.5, gl.y - 8.0), -40.0,
 		PackedStringArray(["sword_d", "bow_b", "halberd"]), PackedStringArray(["dagger_off"]), 85, 2
 	)
-	_map_markers.append({
-		"name": "Goldleaf Hamlet",
-		"subtitle": "Eastern Autumn Village — Forge, Alchemy & Sanctuary Fire",
-		"kind": "village",
-		"pos": gl,
-	})
+	_add_hub_marker("goldleaf")
 
-	# S3. Sunscar Oasis Post (Western Badlands Caravan Waystation: -465, 14)
-	var ss := Vector2(-465.0, 14.0)
+	# S3. Sunscar Oasis Post (WNW Badlands Waystation)
+	var ss: Vector2 = road_network.get_node_pos("sunscar")
 	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(ss.x - 8.5, terrain.get_height(ss.x - 8.5, ss.y), ss.y), 90.0, Vector3(1.5, 1.5, 1.5), false)
 	_build_complete_cottage(Vector3(ss.x + 10.0, terrain.get_height(ss.x + 10.0, ss.y - 8.0), ss.y - 8.0), -45.0)
 	_spawn_sanctuary_bonfire("Sunscar Waystation Fire", ss.x, ss.y + 1.0)
@@ -1105,337 +1064,492 @@ func _build_major_world_landmarks() -> void:
 		Vector2(ss.x - 5.5, ss.y - 7.5), 115.0,
 		PackedStringArray(["axe_b", "hammer_b", "fist_b"]), PackedStringArray(["shield_b"]), 80, 2
 	)
-	_map_markers.append({
-		"name": "Sunscar Oasis Post",
-		"subtitle": "Western Badlands Rest Stop — Sanctuary Fire & Caravan Cache",
-		"kind": "village",
-		"pos": ss,
-	})
+	_add_hub_marker("sunscar")
 
-	# === DIAGONAL & OUTER-FRONTIER LANDMARKS, RUINS & SHRINES ===
-
-	# L1. Whispering Monolith Circle (NW Frontier: -490, -490)
-	var nw := Vector2(-490.0, -490.0)
-	for k in 6:
-		var ang: float = float(k) * TAU / 6.0
-		var mx: float = nw.x + cos(ang) * 12.5
-		var mz: float = nw.y + sin(ang) * 12.5
-		_place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_1.gltf", Vector3(mx, terrain.get_height(mx, mz) - 0.4, mz), rad_to_deg(ang), Vector3(2.4, 4.2, 2.4), true, Vector3.ZERO, "convex")
-		if k % 2 == 0:
-			_place_torch_post(landmarks_root, nw.x + cos(ang) * 8.5, nw.y + sin(ang) * 8.5, rad_to_deg(ang))
+	# S4. Harvest Valley Mill (SE Terraced Farmland)
+	var hm: Vector2 = road_network.get_node_pos("harvest_mill")
+	_build_complete_cottage(Vector3(hm.x - 7.5, terrain.get_height(hm.x - 7.5, hm.y - 5.0), hm.y - 5.0), 40.0)
+	_spawn_sanctuary_bonfire("Harvest Valley Fire", hm.x + 3.5, hm.y + 2.5)
+	_place_grounded("res://assets/models/props/Barrel_Apples.gltf", hm.x - 1.5, hm.y + 5.0, 10.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/FarmCrate_Carrot.gltf", hm.x + 0.5, hm.y + 6.2, -15.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", hm.x + 7.0, hm.y + 5.5, -55.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
+	_place_torch_post(landmarks_root, hm.x + 6.5, hm.y - 3.0, -90.0)
 	_spawn_loot_chest(
-		"chest_nw_monolith", "Whispering Monolith Reliquary",
-		Vector2(nw.x, nw.y - 2.0), 0.0,
-		PackedStringArray(["staff_b", "wand_a"]), PackedStringArray(["grimoire_b"]), 110, 2
+		"chest_se_harvest", "Harvest Valley Strongbox",
+		Vector2(hm.x + 7.5, hm.y - 6.5), -25.0,
+		PackedStringArray(["dagger_b", "bow_b"]), PackedStringArray(["dagger_off"]), 95, 2
 	)
-	_map_markers.append({
-		"name": "Whispering Monoliths",
-		"subtitle": "NW Ancient Standing Stones & Arcane Reliquary",
-		"kind": "ruin",
-		"pos": nw,
-	})
+	_add_hub_marker("harvest_mill")
 
-	# L2. Suncrest Autumn Keep (NE Highlands: +505, -485)
-	var ne := Vector2(505.0, -485.0)
+	# S5. Briarhollow Logging Camp (NW Timber Settlement — 2 Enterable Cabins + Herbalist + Bonfire!)
+	var bh: Vector2 = road_network.get_node_pos("briarhollow")
+	_build_complete_cottage(Vector3(bh.x - 10.0, terrain.get_height(bh.x - 10.0, bh.y - 5.0), bh.y - 5.0), 58.0)
+	_build_complete_cottage(Vector3(bh.x + 9.5, terrain.get_height(bh.x + 9.5, bh.y + 6.0), bh.y + 6.0), -122.0)
+	_spawn_sanctuary_bonfire("Briarhollow Campfire", bh.x, bh.y)
+	_place_grounded("res://assets/models/props/Workbench.gltf", bh.x - 4.5, bh.y + 5.5, 18.0, Vector3.ONE, true, Vector3(1.8, 1.0, 0.9))
+	_place_grounded("res://assets/models/props/Anvil_Log.gltf", bh.x - 2.6, bh.y + 6.0, 0.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Cauldron.gltf", bh.x + 5.0, bh.y - 4.2, 0.0, Vector3(1.15, 1.15, 1.15), true)
+	_place_grounded("res://assets/models/props/Barrel_Holder.gltf", bh.x + 6.8, bh.y - 2.5, -35.0, Vector3.ONE, true)
+	_place_torch_post(landmarks_root, bh.x - 5.2, bh.y - 4.0, 45.0)
+	_place_torch_post(landmarks_root, bh.x + 5.2, bh.y + 4.5, -135.0)
+	_spawn_npc(
+		"Bramwell", "Briarhollow Herbalist", Vector3(bh.x + 4.2, 0.0, bh.y - 2.8), -135.0,
+		{"body_type": "male", "skin_tone": "light", "hairstyle": "Hair_SimpleParted", "has_beard": true, "hair_color": "#52412e", "outfit": "peasant", "outfit_variant": 2, "show_hood": false, "show_pauldrons": false},
+		"staff_a", "", true, false, "NPC_Talk", "alchemy", "Bramwell's Woods Apothecary — Brew Elixirs & Flasks"
+	)
+	_spawn_loot_chest(
+		"chest_briarhollow_camp", "Briarhollow Woodsman Cache",
+		Vector2(bh.x - 6.8, bh.y + 7.2), 30.0,
+		PackedStringArray(["axe_b", "bow_a"]), PackedStringArray(["shield_wood"]), 75, 2
+	)
+	_add_hub_marker("briarhollow")
+
+	# S6. Cinderwatch Bastion (NE Highland Watchpost — Enterable Guardhouse + Blacksmith + Bonfire!)
+	var cw: Vector2 = road_network.get_node_pos("cinderwatch")
+	_build_complete_cottage(Vector3(cw.x + 9.5, terrain.get_height(cw.x + 9.5, cw.y - 6.5), cw.y - 6.5), -50.0)
+	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(cw.x - 8.5, terrain.get_height(cw.x - 8.5, cw.y + 2.0), cw.y + 2.0), 75.0, Vector3(1.5, 1.5, 1.5), false)
+	_spawn_sanctuary_bonfire("Cinderwatch Bastion Fire", cw.x, cw.y + 0.5)
+	_place_grounded("res://assets/models/props/Anvil.gltf", cw.x - 4.8, cw.y - 4.8, 35.0, Vector3(1.15, 1.15, 1.15), true)
+	_place_grounded("res://assets/models/props/WeaponStand.gltf", cw.x - 6.2, cw.y - 3.6, 55.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Banner_1.gltf", cw.x - 6.5, cw.y + 5.8, 35.0, Vector3(1.2, 1.2, 1.2), false)
+	_place_grounded("res://assets/models/props/Banner_2.gltf", cw.x + 6.5, cw.y + 5.8, -35.0, Vector3(1.2, 1.2, 1.2), false)
+	_place_torch_post(landmarks_root, cw.x - 4.5, cw.y + 5.5, 0.0)
+	_place_torch_post(landmarks_root, cw.x + 4.8, cw.y - 5.2, 180.0)
+	_spawn_npc(
+		"Torga", "Bastion Armsman", Vector3(cw.x - 3.8, 0.0, cw.y - 3.6), 140.0,
+		{"body_type": "female", "skin_tone": "dark", "hairstyle": "Hair_BuzzedFemale", "has_beard": false, "hair_color": "#1e1a18", "outfit": "ranger", "outfit_variant": 1, "show_hood": false, "show_pauldrons": true},
+		"hammer_b", "", true, false, "NPC_Work", "forge", "Torga's Bastion Forge — Upgrade & Craft Weapons"
+	)
+	_spawn_loot_chest(
+		"chest_cinderwatch_armory", "Cinderwatch Bastion Strongbox",
+		Vector2(cw.x + 6.0, cw.y + 7.5), -145.0,
+		PackedStringArray(["halberd", "sword_d"]), PackedStringArray(["shield_c"]), 95, 2
+	)
+	_add_hub_marker("cinderwatch")
+
+	# S7. Redmesa Crossing (SW Canyon Settlement — Enterable Tavern Cabin + Bounty Warden + Bonfire!)
+	var rm: Vector2 = road_network.get_node_pos("redmesa")
+	_build_complete_cottage(Vector3(rm.x - 9.0, terrain.get_height(rm.x - 9.0, rm.y + 6.0), rm.y + 6.0), 128.0)
+	_spawn_sanctuary_bonfire("Redmesa Crossing Hearth", rm.x, rm.y)
+	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", rm.x + 7.5, rm.y - 4.0, -30.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
+	_place_grounded("res://assets/models/props/Stall_Empty.gltf", rm.x + 4.8, rm.y + 5.2, -145.0, Vector3.ONE, true, Vector3(2.3, 2.1, 1.5))
+	_place_grounded("res://assets/models/props/Crate_Metal.gltf", rm.x + 6.8, rm.y + 4.0, 20.0, Vector3.ONE, true)
+	_place_torch_post(landmarks_root, rm.x - 5.0, rm.y - 5.5, 45.0)
+	_place_torch_post(landmarks_root, rm.x + 5.5, rm.y + 1.5, -90.0)
+	_spawn_npc(
+		"Kael", "Canyon Warden", Vector3(rm.x + 3.6, 0.0, rm.y + 4.2), -140.0,
+		{"body_type": "male", "skin_tone": "dark", "hairstyle": "Hair_Buzzed", "has_beard": true, "hair_color": "#231e1b", "outfit": "ranger", "outfit_variant": 2, "show_hood": true, "show_pauldrons": true},
+		"sword_c", "shield_b", true, true, "NPC_Torch", "bounty", "Kael's Frontier Bounty Board — Accept & Claim Quests"
+	)
+	_spawn_loot_chest(
+		"chest_redmesa_post", "Redmesa Waystation Chest",
+		Vector2(rm.x - 6.5, rm.y - 7.0), 35.0,
+		PackedStringArray(["fist_b", "hammer_b"]), PackedStringArray(["shield_b"]), 90, 2
+	)
+	_add_hub_marker("redmesa")
+
+	# === 17 DIVERSE NAMED EXPLORATION LANDMARKS ACROSS INNER, MID & OUTER FRONTIERS ===
+
+	# L1. Mossbrook Watchtower (Inner ENE Pass)
+	var mb: Vector2 = road_network.get_node_pos("mossbrook_tower")
+	_build_stone_watchpost(mb, -35.0, "chest_mossbrook", "Mossbrook Lookout Cache", PackedStringArray(["bow_a", "sword_b"]), PackedStringArray(["shield_wood"]), 55)
+	_add_hub_marker("mossbrook_tower")
+
+	# L2. Old Millstone Crossing (Inner SE Arch & Caravan Wreck)
+	var om: Vector2 = road_network.get_node_pos("old_millstone")
+	var om_y: float = terrain.get_height(om.x, om.y)
+	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(om.x, om_y - 0.1, om.y), 32.0, Vector3(1.55, 1.55, 1.55), false)
+	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", om.x + 5.2, om.y - 3.5, 62.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
+	_place_grounded("res://assets/models/props/Barrel_Apples.gltf", om.x - 4.0, om.y + 3.2, 0.0, Vector3.ONE, true)
+	_place_torch_post(landmarks_root, om.x - 3.2, om.y - 2.6, 30.0)
+	_spawn_loot_chest("chest_old_millstone", "Millstone Merchant Strongbox", om + Vector2(-4.8, -4.2), 145.0, PackedStringArray(["dagger_a", "axe_a"]), PackedStringArray(["dagger_off"]), 60, 1)
+	_add_hub_marker("old_millstone")
+
+	# L3. Shattered Cairn Shrine (Inner WSW Standing Stones)
+	var sc: Vector2 = road_network.get_node_pos("shattered_cairn")
+	_build_standing_stone_circle(sc, 5, 9.0, false)
+	_place_grounded("res://assets/models/props/BookStand.gltf", sc.x, sc.y + 1.8, 0.0, Vector3(1.15, 1.15, 1.15), true)
+	_spawn_loot_chest("chest_shattered_cairn", "Shattered Cairn Reliquary", sc + Vector2(3.6, -2.5), -65.0, PackedStringArray(["staff_a", "wand_a"]), PackedStringArray(["grimoire_a"]), 65, 2)
+	_add_hub_marker("shattered_cairn")
+
+	# L4. Grovewarden Gatehouse (Inner North Twisted Grove Approach)
+	var gw: Vector2 = road_network.get_node_pos("grovewarden_gate")
+	_build_stone_watchpost(gw, 10.0, "chest_grovewarden", "Grovewarden Gate Vault", PackedStringArray(["sword_c", "spear_a"]), PackedStringArray(["shield_b"]), 70)
+	_add_hub_marker("grovewarden_gate")
+
+	# L5. Whispering Monoliths (Mid NW Standing Stones)
+	var nw: Vector2 = road_network.get_node_pos("whispering_monoliths")
+	_build_standing_stone_circle(nw, 6, 12.5, false)
+	_spawn_loot_chest("chest_nw_monolith", "Whispering Monolith Reliquary", nw + Vector2(0.0, -2.0), 0.0, PackedStringArray(["staff_b", "wand_a"]), PackedStringArray(["grimoire_b"]), 110, 2)
+	_add_hub_marker("whispering_monoliths")
+
+	# L6. Suncrest Autumn Keep (Mid NE Fortress)
+	var ne: Vector2 = road_network.get_node_pos("suncrest_keep")
 	var ne_y: float = terrain.get_height(ne.x, ne.y)
 	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(ne.x, ne_y - 0.1, ne.y), -35.0, Vector3(1.6, 1.6, 1.6), false)
 	_place_in(landmarks_root, "res://assets/models/village/Wall_UnevenBrick_Straight.gltf", Vector3(ne.x - 4.5, ne_y, ne.y + 3.0), 20.0, Vector3(1.3, 1.3, 1.3), true, Vector3(2.4, 3.0, 0.8))
 	_place_in(landmarks_root, "res://assets/models/props/Banner_1.gltf", Vector3(ne.x + 3.8, ne_y, ne.y + 2.8), -35.0, Vector3(1.3, 1.3, 1.3), false)
 	_place_torch_post(landmarks_root, ne.x - 2.8, ne.y + 4.0, 0.0)
-	_spawn_loot_chest(
-		"chest_ne_suncrest", "Suncrest Keep Armory",
-		Vector2(ne.x + 2.5, ne.y - 4.5), -140.0,
-		PackedStringArray(["halberd", "sword_d", "axe_c"]), PackedStringArray(["shield_c"]), 120, 2
-	)
-	_map_markers.append({
-		"name": "Suncrest Autumn Keep",
-		"subtitle": "NE Ridge Ruin Fortress & Heavy Armory Vault",
-		"kind": "tower",
-		"pos": ne,
-	})
+	_spawn_loot_chest("chest_ne_suncrest", "Suncrest Keep Armory", ne + Vector2(2.5, -4.5), -140.0, PackedStringArray(["halberd", "sword_d", "axe_c"]), PackedStringArray(["shield_c"]), 120, 2)
+	_add_hub_marker("suncrest_keep")
 
-	# L3. Harvest Valley Mill & Shrine (SE Meadows: +495, +495)
-	var se := Vector2(495.0, 495.0)
-	_build_complete_cottage(Vector3(se.x - 6.5, terrain.get_height(se.x - 6.5, se.y - 4.0), se.y - 4.0), 40.0)
-	_spawn_sanctuary_bonfire("Harvest Valley Fire", se.x + 4.0, se.y + 3.0)
-	_place_grounded("res://assets/models/props/Barrel_Apples.gltf", se.x - 1.5, se.y + 5.0, 10.0, Vector3.ONE, true)
-	_place_torch_post(landmarks_root, se.x + 6.5, se.y - 3.0, -90.0)
-	_spawn_loot_chest(
-		"chest_se_harvest", "Harvest Valley Strongbox",
-		Vector2(se.x + 7.5, se.y - 6.5), -25.0,
-		PackedStringArray(["dagger_b", "bow_b"]), PackedStringArray(["dagger_off"]), 95, 2
-	)
-	_map_markers.append({
-		"name": "Harvest Valley Mill",
-		"subtitle": "SE Meadow Waystation — Sanctuary Fire & Strongbox",
-		"kind": "village",
-		"pos": se,
-	})
-
-	# L4. Redrock Canyon Stronghold (SW Badlands: -500, +485)
-	var sw := Vector2(-500.0, 485.0)
+	# L7. Redrock Canyon Stronghold (Mid SW Badlands Raider Camp)
+	var sw: Vector2 = road_network.get_node_pos("redrock_stronghold")
 	var sw_y: float = terrain.get_height(sw.x, sw.y)
 	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(sw.x, sw_y - 0.1, sw.y), 45.0, Vector3(1.5, 1.5, 1.5), false)
 	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", sw.x + 6.0, sw.y - 3.5, 25.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
 	_place_torch_post(landmarks_root, sw.x - 3.8, sw.y + 3.5, 45.0)
-	_spawn_loot_chest(
-		"chest_sw_canyon", "Redrock Raider Cache",
-		Vector2(sw.x - 4.5, sw.y - 4.5), 130.0,
-		PackedStringArray(["fist_a", "hammer_b", "axe_b"]), PackedStringArray(["shield_b"]), 105, 2
-	)
-	_map_markers.append({
-		"name": "Redrock Canyon Stronghold",
-		"subtitle": "SW Badlands Raider Camp & Canyon Vault",
-		"kind": "ruin",
-		"pos": sw,
-	})
+	_spawn_loot_chest("chest_sw_canyon", "Redrock Raider Cache", sw + Vector2(-4.5, -4.5), 130.0, PackedStringArray(["fist_a", "hammer_b", "axe_b"]), PackedStringArray(["shield_b"]), 105, 2)
+	_add_hub_marker("redrock_stronghold")
 
-	# L5. Deep Southern Elder Shrine (Outer Ring South: z = +720)
-	var sr_x: float = terrain.get_trail_center_x(720.0)
-	var sr := Vector2(sr_x, 720.0)
+	# L8. Greenhollow Abandoned Hamlet (Mid SSE Overgrown Enterable Homestead!)
+	var gh: Vector2 = road_network.get_node_pos("greenhollow_ruins")
+	_build_complete_cottage(Vector3(gh.x - 5.5, terrain.get_height(gh.x - 5.5, gh.y - 4.0), gh.y - 4.0), 35.0)
+	_place_grounded("res://assets/models/village/Prop_WoodenFence_Single.gltf", gh.x + 5.0, gh.y + 4.0, 20.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/FarmCrate_Empty.gltf", gh.x + 3.2, gh.y - 3.5, 15.0, Vector3.ONE, true)
+	_place_torch_post(landmarks_root, gh.x + 4.8, gh.y + 1.0, -90.0)
+	_spawn_loot_chest("chest_greenhollow", "Greenhollow Homestead Chest", gh + Vector2(6.5, -5.0), -125.0, PackedStringArray(["sword_c", "bow_b"]), PackedStringArray(["shield_b"]), 90, 2)
+	_add_hub_marker("greenhollow_ruins")
+
+	# L9. Amberfell Winery Ruins (Mid-Far East Vineyard Arches & Cellar)
+	var af: Vector2 = road_network.get_node_pos("amberfell_winery")
+	_build_stone_watchpost(af, -75.0, "chest_amberfell", "Amberfell Cellar Strongbox", PackedStringArray(["dagger_b", "sword_d"]), PackedStringArray(["dagger_off"]), 115)
+	_place_grounded("res://assets/models/props/Barrel_Holder.gltf", af.x - 4.5, af.y - 3.2, 20.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Barrel_Apples.gltf", af.x - 3.2, af.y - 4.4, 0.0, Vector3.ONE, true)
+	_add_hub_marker("amberfell_winery")
+
+	# L10. Dustwind Caravan Wreck (Mid-Far West Broken Convoy)
+	var dw: Vector2 = road_network.get_node_pos("dustwind_wreck")
+	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", dw.x - 4.2, dw.y - 2.0, 38.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
+	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", dw.x + 4.8, dw.y + 3.2, -112.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
+	_place_grounded("res://assets/models/props/Crate_Metal.gltf", dw.x + 1.2, dw.y - 4.2, 20.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Banner_2.gltf", dw.x - 2.5, dw.y + 4.5, 0.0, Vector3(1.2, 1.2, 1.2), false)
+	_place_torch_post(landmarks_root, dw.x, dw.y + 2.0, 0.0)
+	_spawn_loot_chest("chest_dustwind", "Dustwind Caravan Vault", dw + Vector2(5.2, -4.5), -140.0, PackedStringArray(["hammer_b", "fist_b"]), PackedStringArray(["shield_b"]), 110, 2)
+	_add_hub_marker("dustwind_wreck")
+
+	# L11. Shadowfen Witch Cabin (Deep NNW Twisted Grove Enterable Hut!)
+	var sf: Vector2 = road_network.get_node_pos("shadowfen_hollow")
+	_build_complete_cottage(Vector3(sf.x + 4.5, terrain.get_height(sf.x + 4.5, sf.y - 4.0), sf.y - 4.0), -35.0)
+	_place_grounded("res://assets/models/props/Cauldron.gltf", sf.x - 3.8, sf.y + 2.8, 0.0, Vector3(1.3, 1.3, 1.3), true)
+	_place_grounded("res://assets/models/props/Cage_Small.gltf", sf.x - 5.5, sf.y - 1.5, 25.0, Vector3(1.3, 1.3, 1.3), true)
+	_place_torch_post(landmarks_root, sf.x - 2.5, sf.y + 4.5, 0.0)
+	_spawn_loot_chest("chest_shadowfen", "Shadowfen Arcane Reliquary", sf + Vector2(-6.0, 4.5), 45.0, PackedStringArray(["staff_b", "wand_a"]), PackedStringArray(["grimoire_b"]), 125, 2)
+	_add_hub_marker("shadowfen_hollow")
+
+	# L12. Starfall Meadow Shrine (Mid-Far SSW Standing Stones + Sanctuary Bonfire!)
+	var st: Vector2 = road_network.get_node_pos("starfall_shrine")
+	_spawn_sanctuary_bonfire("Starfall Shrine Fire", st.x, st.y)
+	_build_standing_stone_circle(st, 5, 10.0, false)
+	_spawn_loot_chest("chest_starfall", "Starfall Meadow Reliquary", st + Vector2(5.2, -3.5), -55.0, PackedStringArray(["spear_a", "sword_d"]), PackedStringArray(["grimoire_a"]), 105, 2)
+	_add_hub_marker("starfall_shrine")
+
+	# L13. Ironridge Quarry Camp (Far ESE Quarry + Sanctuary Bonfire!)
+	var iq: Vector2 = road_network.get_node_pos("ironridge_quarry")
+	_spawn_sanctuary_bonfire("Ironridge Quarry Fire", iq.x, iq.y)
+	_build_stone_watchpost(iq + Vector2(6.5, -5.5), -125.0, "chest_ironridge", "Ironridge Quarry Vault", PackedStringArray(["axe_c", "hammer_b"]), PackedStringArray(["shield_c"]), 130)
+	_place_grounded("res://assets/models/props/Crate_Metal.gltf", iq.x - 5.5, iq.y + 3.5, 15.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Pickaxe_Bronze.gltf", iq.x - 4.2, iq.y + 3.2, 45.0, Vector3(1.2, 1.2, 1.2), false)
+	_add_hub_marker("ironridge_quarry")
+
+	# L14. Deep Southern Elder Shrine (Outer South Pine Sanctuary + Bonfire!)
+	var sr: Vector2 = road_network.get_node_pos("elder_grove")
 	_spawn_sanctuary_bonfire("Elder Grove Shrine", sr.x, sr.y)
-	for k in 5:
-		var ang: float = float(k) * TAU / 5.0
-		var rx: float = sr.x + cos(ang) * 9.5
-		var rz: float = sr.y + sin(ang) * 9.5
-		_place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_3.gltf", Vector3(rx, terrain.get_height(rx, rz) - 0.3, rz), rad_to_deg(ang), Vector3(1.9, 2.8, 1.9), true, Vector3.ZERO, "convex")
-	_spawn_loot_chest(
-		"chest_south_shrine", "Elder Wildwood Reliquary",
-		Vector2(sr.x + 5.5, sr.y - 3.0), -60.0,
-		PackedStringArray(["spear_a", "sword_c"]), PackedStringArray(["grimoire_a", "shield_wood"]), 100, 2
-	)
-	_map_markers.append({
-		"name": "Deep Southern Elder Shrine",
-		"subtitle": "Outer Pine Sanctuary — Rest Fire & Wildwood Chest",
-		"kind": "ruin",
-		"pos": sr,
-	})
+	_build_standing_stone_circle(sr, 5, 9.8, false)
+	_spawn_loot_chest("chest_south_shrine", "Elder Wildwood Reliquary", sr + Vector2(5.5, -3.0), -60.0, PackedStringArray(["spear_a", "sword_c"]), PackedStringArray(["grimoire_a", "shield_wood"]), 115, 2)
+	_add_hub_marker("elder_grove")
 
-	# L6. Highland Sovereign Arch (Far East Rim: x = +860)
-	var he_z: float = terrain.get_crossroad_center_z(860.0)
-	var he := Vector2(860.0, he_z)
+	# L15. Highland Sovereign Arch (Far East Citadel Arch)
+	var he: Vector2 = road_network.get_node_pos("highland_sovereign")
 	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(he.x, terrain.get_height(he.x, he.y) - 0.1, he.y), 90.0, Vector3(1.75, 1.75, 1.75), false)
 	_place_torch_post(landmarks_root, he.x - 4.0, he.y - 3.5, 90.0)
 	_place_torch_post(landmarks_root, he.x - 4.0, he.y + 3.5, 90.0)
-	_spawn_loot_chest(
-		"chest_far_east_sovereign", "Highland Sovereign Vault",
-		Vector2(he.x + 4.5, he.y), -90.0,
-		PackedStringArray(["hammer_c", "axe_c"]), PackedStringArray(["shield_c"]), 145, 3
-	)
-	_map_markers.append({
-		"name": "Highland Sovereign Arch",
-		"subtitle": "Far Eastern Autumn Citadel & Legendary Vault",
-		"kind": "tower",
-		"pos": he,
-	})
+	_spawn_loot_chest("chest_far_east_sovereign", "Highland Sovereign Vault", he + Vector2(4.5, 0.0), -90.0, PackedStringArray(["hammer_c", "axe_c"]), PackedStringArray(["shield_c"]), 155, 3)
+	_add_hub_marker("highland_sovereign")
+
+	# L16. Sunken Dune Temple (Far WNW Sandstone Temple + Sanctuary Bonfire!)
+	var sd: Vector2 = road_network.get_node_pos("sunken_dune_temple")
+	_spawn_sanctuary_bonfire("Sunken Temple Fire", sd.x, sd.y)
+	_build_standing_stone_circle(sd, 6, 11.5, true)
+	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(sd.x, terrain.get_height(sd.x, sd.y - 7.0) - 0.1, sd.y - 7.0), 0.0, Vector3(1.6, 1.6, 1.6), false)
+	_spawn_loot_chest("chest_sunken_temple", "Sunken Dune Reliquary", sd + Vector2(5.5, 3.5), -135.0, PackedStringArray(["sword_e", "fist_b"]), PackedStringArray(["shield_c"]), 150, 3)
+	_add_hub_marker("sunken_dune_temple")
+
+	# L17. Frostpine Ridge Lookout (Far NNE High Lookout + Sanctuary Bonfire!)
+	var fp: Vector2 = road_network.get_node_pos("frostpine_lookout")
+	_spawn_sanctuary_bonfire("Frostpine Lookout Fire", fp.x, fp.y)
+	_build_stone_watchpost(fp + Vector2(-6.0, -5.5), 40.0, "chest_frostpine", "Frostpine Summit Vault", PackedStringArray(["halberd", "staff_b"]), PackedStringArray(["grimoire_b"]), 145)
+	_add_hub_marker("frostpine_lookout")
 
 	# === 3 EPIC BIOME BOSS ARENAS (with Reliquary Vaults & Rematch Shrines) ===
 
-	# B1. Overgrown Ancient Stone Arch Ruins — Thornhide (North Highway z = -390)
-	var ruin_x: float = terrain.get_trail_center_x(-390.0)
-	var ruin_origin := Vector3(ruin_x, terrain.get_height(ruin_x, -390.0) - 0.1, -390.0)
+	# B1. Overgrown Arch Ruins — Thornhide
+	var b1: Vector2 = road_network.get_node_pos("boss_thornhide")
+	var ruin_origin := Vector3(b1.x, terrain.get_height(b1.x, b1.y) - 0.1, b1.y)
 	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", ruin_origin, 0.0, Vector3(1.6, 1.6, 1.6), false)
 	_place_in(landmarks_root, "res://assets/models/village/Wall_UnevenBrick_Straight.gltf", ruin_origin + Vector3(-4.2, 0.0, 0.5), 18.0, Vector3(1.3, 1.3, 1.3), true, Vector3(2.4, 3.0, 0.8))
 	_place_in(landmarks_root, "res://assets/models/village/Wall_UnevenBrick_Straight.gltf", ruin_origin + Vector3(4.2, 0.0, 0.5), -18.0, Vector3(1.3, 1.3, 1.3), true, Vector3(2.4, 3.0, 0.8))
 	_place_in(landmarks_root, "res://assets/models/village/Prop_Vine1.gltf", ruin_origin + Vector3(-2.6, 0.4, 0.9), 0.0, Vector3(1.3, 1.3, 1.3), false)
 	_place_in(landmarks_root, "res://assets/models/village/Prop_Vine4.gltf", ruin_origin + Vector3(2.6, 0.4, 0.9), 180.0, Vector3(1.3, 1.3, 1.3), false)
-	_place_torch_post(landmarks_root, ruin_origin.x - 3.2, ruin_origin.z + 2.2, 0.0)
-	_place_torch_post(landmarks_root, ruin_origin.x + 3.2, ruin_origin.z + 2.2, 0.0)
-	_spawn_loot_chest(
-		"chest_ruins_reliquary", "Ancient Ruins Reliquary",
-		Vector2(ruin_origin.x + 4.8, -388.0), -35.0,
-		PackedStringArray(["dagger_b", "wand_a", "staff_b"]), PackedStringArray(["shield_c", "grimoire_b"]), 100, 2
-	)
+	_place_torch_post(landmarks_root, b1.x - 3.2, b1.y + 2.2, 0.0)
+	_place_torch_post(landmarks_root, b1.x + 3.2, b1.y + 2.2, 0.0)
+	_spawn_loot_chest("chest_ruins_reliquary", "Ancient Ruins Reliquary", b1 + Vector2(4.8, 2.0), -35.0, PackedStringArray(["dagger_b", "wand_a", "staff_b"]), PackedStringArray(["shield_c", "grimoire_b"]), 100, 2)
 	_map_markers.append({
 		"name": "Overgrown Arch Ruins (Thornhide)",
 		"subtitle": "Boss Cleared — Shrine Rematch Available" if GameManager.is_boss_defeated("boss_thornhide") else "Boss Arena: Thornhide, Puglin Warlord & Reliquary Chest",
 		"kind": "boss_cleared" if GameManager.is_boss_defeated("boss_thornhide") else "boss",
 		"boss_id": "boss_thornhide",
-		"pos": Vector2(ruin_x, -390.0),
+		"pos": b1,
 	})
 
-	# B2. Deep Badlands Mesa Arena — Skarok (Far West x = -760)
-	var sk_z: float = terrain.get_crossroad_center_z(-760.0)
+	# B2. Badlands Mesa Arena — Skarok
+	var b2: Vector2 = road_network.get_node_pos("boss_skarok")
 	for k in 6:
 		var ang: float = float(k) * TAU / 6.0
-		var rx: float = -760.0 + cos(ang) * 16.5
-		var rz: float = sk_z + sin(ang) * 16.5
+		var rx: float = b2.x + cos(ang) * 16.5
+		var rz: float = b2.y + sin(ang) * 16.5
 		var m_rock: Node3D = _place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_2.gltf", Vector3(rx, terrain.get_height(rx, rz) - 0.5, rz), rad_to_deg(ang), Vector3(3.2, 4.4, 3.2), true, Vector3.ZERO, "convex")
 		if _desert_rock_tex != null:
 			_override_albedo_texture(m_rock, _desert_rock_tex)
-		_place_torch_post(landmarks_root, -760.0 + cos(ang) * 12.0, sk_z + sin(ang) * 12.0, rad_to_deg(ang))
+		_place_torch_post(landmarks_root, b2.x + cos(ang) * 12.0, b2.y + sin(ang) * 12.0, rad_to_deg(ang))
 	_map_markers.append({
 		"name": "Badlands Mesa Arena (Skarok)",
 		"subtitle": "Boss Cleared — Shrine Rematch Available" if GameManager.is_boss_defeated("boss_skarok") else "Boss Arena: Skarok, Badlands Ironcrusher",
 		"kind": "boss_cleared" if GameManager.is_boss_defeated("boss_skarok") else "boss",
 		"boss_id": "boss_skarok",
-		"pos": Vector2(-760.0, sk_z),
+		"pos": b2,
 	})
 
-	# B3. Far Northern Boss Sanctuary Ring — Malakor (Deep Twisted Grove z = -840)
-	var boss_x: float = terrain.get_trail_center_x(-840.0)
+	# B3. Cinderlord Sanctuary — Malakor
+	var b3: Vector2 = road_network.get_node_pos("boss_malakor")
 	for k in 6:
 		var ang: float = float(k) * TAU / 6.0
-		var bx: float = boss_x + cos(ang) * 17.0
-		var bz: float = -840.0 + sin(ang) * 17.0
+		var bx: float = b3.x + cos(ang) * 17.0
+		var bz: float = b3.y + sin(ang) * 17.0
 		_place_in(landmarks_root, "res://assets/models/nature/Rock_Medium_2.gltf", Vector3(bx, terrain.get_height(bx, bz) - 0.5, bz), rad_to_deg(ang), Vector3(3.6, 5.0, 3.6), true, Vector3.ZERO, "convex")
-		_place_torch_post(landmarks_root, boss_x + cos(ang) * 12.0, -840.0 + sin(ang) * 12.0, rad_to_deg(ang) + 180.0)
-	_spawn_loot_chest(
-		"chest_boss_sanctuary", "Cinderlord Legendary Vault",
-		Vector2(boss_x, -850.0), 0.0,
-		PackedStringArray(["sword_e", "axe_c", "hammer_c"]), PackedStringArray(["shield_c"]), 180, 3
-	)
+		_place_torch_post(landmarks_root, b3.x + cos(ang) * 12.0, b3.y + sin(ang) * 12.0, rad_to_deg(ang) + 180.0)
+	_spawn_loot_chest("chest_boss_sanctuary", "Cinderlord Legendary Vault", b3 + Vector2(0.0, -10.0), 0.0, PackedStringArray(["sword_e", "axe_c", "hammer_c"]), PackedStringArray(["shield_c"]), 180, 3)
 	_map_markers.append({
 		"name": "Cinderlord Sanctuary (Malakor)",
 		"subtitle": "Boss Cleared — Shrine Rematch Available" if GameManager.is_boss_defeated("boss_malakor") else "Final Boss Arena: Malakor, Cinderlord of the Grove",
 		"kind": "boss_cleared" if GameManager.is_boss_defeated("boss_malakor") else "boss",
 		"boss_id": "boss_malakor",
-		"pos": Vector2(boss_x, -840.0),
+		"pos": b3,
 	})
 
-	# Frontier Modular Architecture Landmarks (Goldleaf Terrace, Willowbrook Barn & Suncrest Keep Compound)
-	VillageArchitecture.build_frontier_architecture_showcase(landmarks_root, terrain)
+	# Frontier Modular Architecture Showcases anchored beside Goldleaf, Willowbrook & Suncrest Keep!
+	var sc_gl: Vector2 = gl + Vector2(22.0, 14.0)
+	var sc_wb: Vector2 = wb + Vector2(22.0, 14.0)
+	var sc_ne: Vector2 = ne + Vector2(22.0, -10.0)
+	VillageArchitecture.build_frontier_architecture_showcase(landmarks_root, terrain, sc_gl, sc_wb, sc_ne)
+	_permanent_building_pads.append(Vector3(sc_gl.x, sc_gl.y, 9.5))
+	_permanent_building_pads.append(Vector3(sc_wb.x, sc_wb.y, 11.0))
+	_permanent_building_pads.append(Vector3(sc_ne.x, sc_ne.y, 26.0))
 
 
-## Spawns 24 thematic Bestiary camps across all 4 biomes & outer frontiers + 3 Boss Arenas!
+func _add_hub_marker(node_id: String) -> void:
+	var nd: Dictionary = road_network.get_node_by_id(node_id)
+	if nd.is_empty():
+		return
+	_map_markers.append({
+		"name": str(nd["name"]),
+		"subtitle": str(nd["subtitle"]),
+		"kind": str(nd["kind"]),
+		"pos": nd["pos"] as Vector2,
+	})
+
+
+func _build_stone_watchpost(
+	center: Vector2,
+	yaw_deg: float,
+	chest_id: String,
+	chest_title: String,
+	weapons: PackedStringArray,
+	offhands: PackedStringArray,
+	gold_amt: int
+) -> void:
+	var cy: float = terrain.get_height(center.x, center.y)
+	_place_in(landmarks_root, "res://assets/models/village/Wall_Arch.gltf", Vector3(center.x, cy - 0.1, center.y), yaw_deg, Vector3(1.5, 1.5, 1.5), false)
+	_place_in(landmarks_root, "res://assets/models/village/Wall_UnevenBrick_Straight.gltf", Vector3(center.x - 3.6, cy, center.y + 2.4), yaw_deg + 25.0, Vector3(1.25, 1.25, 1.25), true, Vector3(2.3, 2.9, 0.8))
+	_place_in(landmarks_root, "res://assets/models/village/Wall_UnevenBrick_Straight.gltf", Vector3(center.x + 3.6, cy, center.y - 2.4), yaw_deg - 25.0, Vector3(1.25, 1.25, 1.25), true, Vector3(2.3, 2.9, 0.8))
+	_place_grounded("res://assets/models/props/WeaponStand.gltf", center.x - 2.4, center.y - 2.8, yaw_deg + 40.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Banner_1.gltf", center.x + 3.2, center.y + 2.6, yaw_deg, Vector3(1.2, 1.2, 1.2), false)
+	_place_torch_post(landmarks_root, center.x - 2.2, center.y + 3.4, yaw_deg)
+	_spawn_loot_chest(chest_id, chest_title, center + Vector2(2.8, -3.5), yaw_deg + 180.0, weapons, offhands, gold_amt, 2)
+
+
+func _build_standing_stone_circle(center: Vector2, count: int, radius: float, desert_tint: bool) -> void:
+	for k in count:
+		var ang: float = float(k) * TAU / float(maxi(1, count))
+		var rx: float = center.x + cos(ang) * radius
+		var rz: float = center.y + sin(ang) * radius
+		var rock_m: String = "res://assets/models/nature/Rock_Medium_1.gltf" if k % 2 == 0 else "res://assets/models/nature/Rock_Medium_3.gltf"
+		var rn: Node3D = _place_in(landmarks_root, rock_m, Vector3(rx, terrain.get_height(rx, rz) - 0.35, rz), rad_to_deg(ang), Vector3(2.1, 3.4, 2.1), true, Vector3.ZERO, "convex")
+		if desert_tint and _desert_rock_tex != null:
+			_override_albedo_texture(rn, _desert_rock_tex)
+		if k % 2 == 0:
+			_place_torch_post(landmarks_root, center.x + cos(ang) * (radius - 3.2), center.y + sin(ang) * (radius - 3.2), rad_to_deg(ang))
+
+
+## Spawns 58 organically randomized Bestiary camps across ALL 4 biomes & outer frontiers + 3 Boss Arenas!
 func _spawn_world_enemies_and_bosses() -> void:
-	# Cardinal Highway Camps (well clear of Outpost, Willowbrook, Goldleaf & Sunscar safe zones!)
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(-95.0) + 12.0, -95.0), PackedStringArray(["puglin_scout", "puglin_scout", "forest_imp"]))
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(-205.0) - 10.0, -205.0), PackedStringArray(["forest_imp", "forest_imp", "puglin_brute"]))
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(-310.0) + 10.0, -310.0), PackedStringArray(["ember_imp", "ember_imp", "astral_imp"]))
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(-545.0) - 12.0, -545.0), PackedStringArray(["astral_imp", "astral_imp", "puglin_brute"]))
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(-700.0) + 10.0, -700.0), PackedStringArray(["ember_imp", "ember_imp", "astral_imp", "puglin_brute"]))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 61291
 
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(135.0) - 14.0, 135.0), PackedStringArray(["forest_imp", "forest_imp", "puglin_scout"]))
-	_spawn_enemy_camp(Vector2(terrain.get_trail_center_x(480.0) + 16.0, 480.0), PackedStringArray(["puglin_scout", "puglin_marksman", "puglin_brute"]))
+	var boss_positions: Array[Vector2] = [
+		road_network.get_node_pos("boss_thornhide"),
+		road_network.get_node_pos("boss_skarok"),
+		road_network.get_node_pos("boss_malakor"),
+	]
+	var placed_camps: Array[Vector2] = []
 
-	_spawn_enemy_camp(Vector2(145.0, terrain.get_crossroad_center_z(145.0) + 14.0), PackedStringArray(["puglin_scout", "puglin_scout", "puglin_marksman"]))
-	_spawn_enemy_camp(Vector2(265.0, terrain.get_crossroad_center_z(265.0) - 18.0), PackedStringArray(["puglin_marksman", "puglin_marksman", "forest_imp"]))
-	_spawn_enemy_camp(Vector2(635.0, terrain.get_crossroad_center_z(635.0) + 14.0), PackedStringArray(["puglin_marksman", "puglin_marksman", "puglin_brute"]))
-	_spawn_enemy_camp(Vector2(810.0, terrain.get_crossroad_center_z(810.0) - 12.0), PackedStringArray(["puglin_brute", "puglin_brute", "astral_imp"]))
+	# Jittered organic Poisson scattering across the full playable 2,000m basin (58 diverse Bestiary camps!)
+	for _attempt in 900:
+		if placed_camps.size() >= 58:
+			break
+		var ang: float = rng.randf_range(0.0, TAU)
+		var dist: float = sqrt(rng.randf_range(0.012, 1.0)) * 965.0
+		if dist < 84.0:
+			continue
+		var pt := Vector2(cos(ang) * dist, sin(ang) * dist)
+		if road_network.is_near_safe_zone(pt, 18.0):
+			continue
+		var too_close: bool = false
+		for bp in boss_positions:
+			if pt.distance_to(bp) < 52.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		for cp in placed_camps:
+			if pt.distance_to(cp) < 88.0:
+				too_close = true
+				break
+		if too_close:
+			continue
+		if terrain.get_trail_mask(pt.x, pt.y, 6.0) > 0.35:
+			continue
+		var nrm: Vector3 = terrain.get_terrain_normal(pt.x, pt.y)
+		if (1.0 - clampf(nrm.y, 0.0, 1.0)) > 0.30:
+			continue
 
-	_spawn_enemy_camp(Vector2(-145.0, terrain.get_crossroad_center_z(-145.0) - 14.0), PackedStringArray(["puglin_scout", "puglin_marksman", "forest_imp"]))
-	_spawn_enemy_camp(Vector2(-265.0, terrain.get_crossroad_center_z(-265.0) + 18.0), PackedStringArray(["puglin_brute", "puglin_marksman", "puglin_marksman"]))
-	_spawn_enemy_camp(Vector2(-615.0, terrain.get_crossroad_center_z(-615.0) - 14.0), PackedStringArray(["puglin_brute", "ember_imp", "ember_imp"]))
-
-	# Diagonal Frontier & Outer Ring Stronghold Camps!
-	_spawn_enemy_camp(Vector2(-355.0, -355.0), PackedStringArray(["forest_imp", "astral_imp", "puglin_scout"]))
-	_spawn_enemy_camp(Vector2(-485.0, -470.0), PackedStringArray(["astral_imp", "astral_imp", "puglin_brute"]))
-	_spawn_enemy_camp(Vector2(360.0, -355.0), PackedStringArray(["puglin_marksman", "puglin_scout", "forest_imp"]))
-	_spawn_enemy_camp(Vector2(500.0, -470.0), PackedStringArray(["puglin_brute", "puglin_marksman", "puglin_marksman"]))
-	_spawn_enemy_camp(Vector2(355.0, 355.0), PackedStringArray(["forest_imp", "forest_imp", "puglin_scout"]))
-	_spawn_enemy_camp(Vector2(-360.0, 355.0), PackedStringArray(["puglin_marksman", "ember_imp", "puglin_scout"]))
-	_spawn_enemy_camp(Vector2(-495.0, 470.0), PackedStringArray(["puglin_brute", "ember_imp", "ember_imp"]))
-	_spawn_enemy_camp(Vector2(660.0, -240.0), PackedStringArray(["puglin_marksman", "puglin_brute", "ember_imp"]))
-	_spawn_enemy_camp(Vector2(-660.0, -260.0), PackedStringArray(["ember_imp", "astral_imp", "puglin_brute"]))
-	_spawn_enemy_camp(Vector2(-260.0, 670.0), PackedStringArray(["puglin_scout", "puglin_marksman", "puglin_brute"]))
+		placed_camps.append(pt)
+		var squad: PackedStringArray = _pick_biome_squad(pt, dist, rng)
+		_spawn_enemy_camp(pt, squad)
 
 	# 3 Biome Boss Arenas with Permanent Clear + Optional Rematch Shrines!
-	var ruin_x: float = terrain.get_trail_center_x(-390.0)
-	_spawn_boss_arena(
-		"boss_thornhide", "boss_thornhide", "Thornhide",
-		Vector2(ruin_x, -400.0),
-		Vector2(ruin_x - 5.0, -388.0)
-	)
-	var sk_z: float = terrain.get_crossroad_center_z(-760.0)
-	_spawn_boss_arena(
-		"boss_skarok", "boss_skarok", "Skarok",
-		Vector2(-760.0, sk_z),
-		Vector2(-746.0, sk_z - 5.5)
-	)
-	var boss_x: float = terrain.get_trail_center_x(-840.0)
-	_spawn_boss_arena(
-		"boss_malakor", "boss_malakor", "Malakor",
-		Vector2(boss_x, -840.0),
-		Vector2(boss_x, -826.5)
-	)
+	var b1: Vector2 = road_network.get_node_pos("boss_thornhide")
+	_spawn_boss_arena("boss_thornhide", "boss_thornhide", "Thornhide", b1 + Vector2(0.0, -9.0), b1 + Vector2(-5.0, 4.0))
+	var b2: Vector2 = road_network.get_node_pos("boss_skarok")
+	_spawn_boss_arena("boss_skarok", "boss_skarok", "Skarok", b2, b2 + Vector2(14.0, -5.5))
+	var b3: Vector2 = road_network.get_node_pos("boss_malakor")
+	_spawn_boss_arena("boss_malakor", "boss_malakor", "Malakor", b3, b3 + Vector2(0.0, 13.5))
 
 
-## Spawns 18 non-interactable living travelers patrolling safe rings, highways, and hamlets
+func _pick_biome_squad(pt: Vector2, dist: float, rng: RandomNumberGenerator) -> PackedStringArray:
+	var w: Color = terrain.get_biome_weights(pt.x, pt.y)
+	var veteran: bool = dist > 520.0
+	if pt.y < -230.0 and absf(pt.x) < 460.0:
+		# Shadowed Twisted Grove
+		var grove_pools: Array[PackedStringArray] = [
+			PackedStringArray(["ember_imp", "astral_imp", "puglin_brute"]),
+			PackedStringArray(["astral_imp", "astral_imp", "forest_imp"]),
+			PackedStringArray(["ember_imp", "ember_imp", "astral_imp", "puglin_brute"]),
+		]
+		return grove_pools[2 if veteran else rng.randi_range(0, 1)]
+	if w.b > 0.45:
+		# Sunbleached Badlands
+		var bad_pools: Array[PackedStringArray] = [
+			PackedStringArray(["puglin_brute", "puglin_marksman", "puglin_scout"]),
+			PackedStringArray(["puglin_brute", "ember_imp", "puglin_marksman"]),
+			PackedStringArray(["puglin_brute", "puglin_brute", "ember_imp", "puglin_marksman"]),
+		]
+		return bad_pools[2 if veteran else rng.randi_range(0, 1)]
+	if w.g > 0.45:
+		# Amber Autumn Ridge
+		var aut_pools: Array[PackedStringArray] = [
+			PackedStringArray(["puglin_scout", "puglin_marksman", "forest_imp"]),
+			PackedStringArray(["puglin_marksman", "puglin_marksman", "puglin_brute"]),
+			PackedStringArray(["puglin_brute", "puglin_marksman", "astral_imp", "puglin_scout"]),
+		]
+		return aut_pools[2 if veteran else rng.randi_range(0, 1)]
+	# Emerald Pine Glade
+	var em_pools: Array[PackedStringArray] = [
+		PackedStringArray(["puglin_scout", "puglin_scout", "forest_imp"]),
+		PackedStringArray(["forest_imp", "forest_imp", "puglin_scout"]),
+		PackedStringArray(["puglin_scout", "puglin_marksman", "puglin_brute"]),
+	]
+	return em_pools[2 if veteran else rng.randi_range(0, 1)]
+
+
+## Spawns 30 non-interactable living travelers walking REAL randomized road splines between towns & shrines
 ## (every traveler actively steers & jogs away from any monster within 28m and lights a torch at night!).
 func _spawn_traveling_npcs() -> void:
-	# Build smooth Inner Ring Road (~290m) waypoint loop (24 points around the kingdom)
-	var inner_ring: Array[Vector2] = []
-	for k in 24:
-		var ang: float = float(k) * TAU / 24.0
-		var rad: float = terrain.get_ring_road_radius(ang, false)
-		inner_ring.append(Vector2(cos(ang) * rad, sin(ang) * rad))
-	var inner_ring_rev: Array[Vector2] = inner_ring.duplicate()
-	inner_ring_rev.reverse()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 40933
 
-	# Build Southern & Eastern Outer Ring Safe Arcs (~680m)
-	var outer_south_arc: Array[Vector2] = []
-	for deg_i in [15, 35, 55, 75, 95, 115, 135, 155, 135, 115, 95, 75, 55, 35]:
-		var a: float = deg_to_rad(float(deg_i))
-		var r: float = terrain.get_ring_road_radius(a, true)
-		outer_south_arc.append(Vector2(cos(a) * r, sin(a) * r))
-
-	# Outpost <-> Willowbrook South Highway Loop
-	var south_hwy: Array[Vector2] = []
-	for z_val in [30.0, 80.0, 140.0, 200.0, 255.0, 290.0, 255.0, 200.0, 140.0, 80.0]:
-		south_hwy.append(Vector2(terrain.get_trail_center_x(z_val), z_val))
-
-	# Outpost <-> Goldleaf East Trade Loop
-	var east_trade: Array[Vector2] = []
-	for x_val in [35.0, 110.0, 195.0, 285.0, 375.0, 452.0, 375.0, 285.0, 195.0, 110.0]:
-		east_trade.append(Vector2(x_val, terrain.get_crossroad_center_z(x_val)))
-
-	# Outpost <-> Sunscar West Caravan Loop
-	var west_trade: Array[Vector2] = []
-	for x_val in [-35.0, -110.0, -195.0, -285.0, -375.0, -452.0, -375.0, -285.0, -195.0, -110.0]:
-		west_trade.append(Vector2(x_val, terrain.get_crossroad_center_z(x_val)))
-
-	# Safe Village Promenade Loops
-	var outpost_loop: Array[Vector2] = [Vector2(-10.0, -5.0), Vector2(10.0, -5.0), Vector2(10.0, 9.0), Vector2(-10.0, 9.0)]
-	var willow_loop: Array[Vector2] = [Vector2(8.0, 288.0), Vector2(28.0, 288.0), Vector2(26.0, 306.0), Vector2(8.0, 304.0)]
-	var goldleaf_loop: Array[Vector2] = [Vector2(455.0, 5.0), Vector2(476.0, 5.0), Vector2(475.0, 24.0), Vector2(455.0, 22.0)]
-	var sunscar_loop: Array[Vector2] = [Vector2(-474.0, 5.0), Vector2(-454.0, 5.0), Vector2(-456.0, 24.0), Vector2(-474.0, 22.0)]
-	var se_mill_loop: Array[Vector2] = [Vector2(486.0, 486.0), Vector2(506.0, 488.0), Vector2(504.0, 506.0), Vector2(486.0, 504.0)]
-
-	var roster: Array[Dictionary] = [
-		# 6 Inner Ring Road Travelers (walking both directions around the 290m ring!)
-		{"name": "Bram", "role": "Ring Merchant", "route": inner_ring, "start": 0, "body": "male", "skin": "light", "hair": "Hair_SimpleParted", "beard": true, "hc": "#4a3321", "out": "peasant", "var": 1, "hood": false, "paul": false, "w": "staff_a"},
-		{"name": "Talia", "role": "Wildwood Pilgrim", "route": inner_ring, "start": 6, "body": "female", "skin": "light", "hair": "Hair_Long", "beard": false, "hc": "#8c3520", "out": "ranger", "var": 1, "hood": true, "paul": false, "w": "bow_a"},
-		{"name": "Caelum", "role": "Wayfarer Bard", "route": inner_ring, "start": 12, "body": "male", "skin": "dark", "hair": "Hair_Buzzed", "beard": false, "hc": "#1d1d22", "out": "peasant", "var": 2, "hood": false, "paul": false, "w": "dagger_a"},
-		{"name": "Freya", "role": "Outpost Courier", "route": inner_ring_rev, "start": 3, "body": "female", "skin": "light", "hair": "Hair_Buns", "beard": false, "hc": "#d4a84e", "out": "ranger", "var": 2, "hood": false, "paul": true, "w": "sword_a"},
-		{"name": "Dorian", "role": "Amber Cartographer", "route": inner_ring_rev, "start": 10, "body": "male", "skin": "light", "hair": "Hair_SimpleParted", "beard": true, "hc": "#6b4c32", "out": "ranger", "var": 1, "hood": true, "paul": false, "w": "staff_a"},
-		{"name": "Nyx", "role": "Herb Gatherer", "route": inner_ring_rev, "start": 18, "body": "female", "skin": "dark", "hair": "Hair_BuzzedFemale", "beard": false, "hc": "#1d1d22", "out": "peasant", "var": 1, "hood": false, "paul": false, "w": ""},
-		# 4 Major Highway & Trade Road Travelers
-		{"name": "Alden", "role": "Southern Farmer", "route": south_hwy, "start": 1, "body": "male", "skin": "light", "hair": "Hair_Buzzed", "beard": true, "hc": "#5a3c22", "out": "peasant", "var": 2, "hood": false, "paul": false, "w": "axe_a"},
-		{"name": "Lyra", "role": "Meadow Scout", "route": south_hwy, "start": 6, "body": "female", "skin": "light", "hair": "Hair_Long", "beard": false, "hc": "#3d2817", "out": "ranger", "var": 1, "hood": false, "paul": true, "w": "bow_a"},
-		{"name": "Gideon", "role": "Eastbound Peddler", "route": east_trade, "start": 2, "body": "male", "skin": "dark", "hair": "Hair_SimpleParted", "beard": true, "hc": "#202024", "out": "peasant", "var": 1, "hood": false, "paul": false, "w": "staff_a"},
-		{"name": "Sera", "role": "Caravan Runner", "route": west_trade, "start": 3, "body": "female", "skin": "dark", "hair": "Hair_Buns", "beard": false, "hc": "#2a1f1b", "out": "ranger", "var": 2, "hood": true, "paul": false, "w": "sword_b"},
-		# 3 Outer Ring Road Long-Distance Explorers
-		{"name": "Theron", "role": "Frontier Ranger", "route": outer_south_arc, "start": 1, "body": "male", "skin": "light", "hair": "Hair_Long", "beard": true, "hc": "#4a3321", "out": "ranger", "var": 1, "hood": true, "paul": true, "w": "spear_a"},
-		{"name": "Isolde", "role": "Botanist", "route": outer_south_arc, "start": 5, "body": "female", "skin": "light", "hair": "Hair_Buns", "beard": false, "hc": "#a04824", "out": "peasant", "var": 1, "hood": false, "paul": false, "w": "staff_a"},
-		{"name": "Marcus", "role": "Relic Seeker", "route": outer_south_arc, "start": 10, "body": "male", "skin": "dark", "hair": "Hair_Buzzed", "beard": false, "hc": "#1d1d22", "out": "ranger", "var": 2, "hood": false, "paul": true, "w": "sword_c"},
-		# 5 Cozy Village & Settlement Strollers
-		{"name": "Pip", "role": "Outpost Townsfolk", "route": outpost_loop, "start": 0, "body": "male", "skin": "light", "hair": "Hair_SimpleParted", "beard": false, "hc": "#6e4e2a", "out": "peasant", "var": 1, "hood": false, "paul": false, "w": ""},
-		{"name": "Wren", "role": "Willowbrook Villager", "route": willow_loop, "start": 0, "body": "female", "skin": "light", "hair": "Hair_Long", "beard": false, "hc": "#c29238", "out": "peasant", "var": 2, "hood": false, "paul": false, "w": ""},
-		{"name": "Fenn", "role": "Goldleaf Trader", "route": goldleaf_loop, "start": 1, "body": "male", "skin": "light", "hair": "Hair_Buzzed", "beard": true, "hc": "#7a3b1e", "out": "peasant", "var": 1, "hood": false, "paul": false, "w": "dagger_a"},
-		{"name": "Zara", "role": "Oasis Guide", "route": sunscar_loop, "start": 2, "body": "female", "skin": "dark", "hair": "Hair_BuzzedFemale", "beard": false, "hc": "#1e1a18", "out": "ranger", "var": 2, "hood": true, "paul": false, "w": "bow_a"},
-		{"name": "Hal", "role": "Valley Miller", "route": se_mill_loop, "start": 0, "body": "male", "skin": "light", "hair": "Hair_SimpleParted", "beard": true, "hc": "#8c8882", "out": "peasant", "var": 2, "hood": false, "paul": false, "w": ""},
+	var names_m: PackedStringArray = ["Bram", "Caelum", "Dorian", "Alden", "Gideon", "Theron", "Marcus", "Pip", "Fenn", "Hal", "Rowen", "Cedric", "Oswin", "Toby", "Gareth"]
+	var names_f: PackedStringArray = ["Talia", "Freya", "Nyx", "Lyra", "Sera", "Isolde", "Wren", "Zara", "Maren", "Elise", "Nora", "Briar", "Astrid", "claire", "Linnea"]
+	var roles: PackedStringArray = [
+		"Trade Courier", "Wildwood Pilgrim", "Wayfarer Bard", "Frontier Scout",
+		"Amber Cartographer", "Herb Gatherer", "Traveling Merchant", "Meadow Runner",
+		"Caravan Guide", "Relic Seeker", "Roadside Peddler", "Botanist",
 	]
+	var hair_m: PackedStringArray = ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Long"]
+	var hair_f: PackedStringArray = ["Hair_Long", "Hair_Buns", "Hair_BuzzedFemale"]
+	var hair_cols: PackedStringArray = ["#4a3321", "#8c3520", "#1d1d22", "#d4a84e", "#6b4c32", "#3d2817", "#a04824", "#7a3b1e"]
+	var weapons: PackedStringArray = ["staff_a", "bow_a", "dagger_a", "sword_a", "axe_a", "sword_b", "spear_a", ""]
 
-	for cfg in roster:
-		var t := TravelingNPC.new()
+	# 22 Road Travelers following genuine randomized multi-hop curved paths across the whole kingdom!
+	var safe_starts: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 16, 19, 20, 21, 23, 24]
+	for idx in 22:
+		var is_female: bool = (idx % 2 == 1)
+		var start_hub: int = safe_starts[idx % safe_starts.size()]
+		var route_pts: Array[Vector2] = road_network.build_traveler_route(rng, start_hub, rng.randi_range(2, 4))
+		var t_name: String = names_f[(idx / 2) % names_f.size()].capitalize() if is_female else names_m[(idx / 2) % names_m.size()]
+		var is_ranger: bool = (idx % 3 == 1)
 		var prof: Dictionary = {
-			"body_type": str(cfg["body"]),
-			"skin_tone": str(cfg["skin"]),
-			"hairstyle": str(cfg["hair"]),
-			"has_beard": bool(cfg["beard"]),
-			"hair_color": str(cfg["hc"]),
-			"outfit": str(cfg["out"]),
-			"outfit_variant": int(cfg["var"]),
-			"show_hood": bool(cfg["hood"]),
-			"show_pauldrons": bool(cfg["paul"]),
+			"body_type": "female" if is_female else "male",
+			"skin_tone": "dark" if (idx % 3 == 2) else "light",
+			"hairstyle": hair_f[idx % hair_f.size()] if is_female else hair_m[idx % hair_m.size()],
+			"has_beard": (not is_female) and (idx % 2 == 0),
+			"hair_color": hair_cols[idx % hair_cols.size()],
+			"outfit": "ranger" if is_ranger else "peasant",
+			"outfit_variant": 1 if (idx % 2 == 0) else 2,
+			"show_hood": is_ranger and (idx % 2 == 0),
+			"show_pauldrons": is_ranger and (idx % 2 == 1),
 		}
-		var route_pts: Array[Vector2] = []
-		var raw_route: Array = cfg["route"] as Array
-		for pt in raw_route:
-			if pt is Vector2:
-				route_pts.append(pt as Vector2)
-		t.configure(str(cfg["name"]), str(cfg["role"]), prof, str(cfg["w"]), "", route_pts, terrain, int(cfg["start"]))
+		var start_wp: int = rng.randi_range(0, maxi(0, route_pts.size() - 1))
+		var t := TravelingNPC.new()
+		t.configure(t_name, roles[idx % roles.size()], prof, weapons[idx % weapons.size()], "", route_pts, terrain, start_wp)
+		landmarks_root.add_child(t)
+
+	# 8 Cozy Village Promenade Strollers (1 walking inside Outpost + 1 inside each of the 7 settlements!)
+	var village_ids: PackedStringArray = ["outpost", "willowbrook", "goldleaf", "sunscar", "harvest_mill", "briarhollow", "cinderwatch", "redmesa"]
+	var village_roles: PackedStringArray = ["Outpost Townsfolk", "Willowbrook Villager", "Goldleaf Trader", "Oasis Guide", "Valley Miller", "Lumberhand", "Bastion Watch", "Canyon Settler"]
+	for vi in village_ids.size():
+		var vp: Vector2 = road_network.get_node_pos(village_ids[vi])
+		var loop_pts: Array[Vector2] = [
+			vp + Vector2(-9.5, -7.5),
+			vp + Vector2(9.5, -7.0),
+			vp + Vector2(9.0, 9.0),
+			vp + Vector2(-9.0, 8.5),
+		]
+		var is_f: bool = (vi % 2 == 1)
+		var prof: Dictionary = {
+			"body_type": "female" if is_f else "male",
+			"skin_tone": "dark" if (vi % 3 == 0) else "light",
+			"hairstyle": hair_f[vi % hair_f.size()] if is_f else hair_m[vi % hair_m.size()],
+			"has_beard": (not is_f) and (vi % 2 == 0),
+			"hair_color": hair_cols[(vi + 3) % hair_cols.size()],
+			"outfit": "peasant",
+			"outfit_variant": 1 if (vi % 2 == 0) else 2,
+			"show_hood": false,
+			"show_pauldrons": false,
+		}
+		var t := TravelingNPC.new()
+		var vn: String = names_f[(vi + 7) % names_f.size()].capitalize() if is_f else names_m[(vi + 7) % names_m.size()]
+		t.configure(vn, village_roles[vi], prof, "", "", loop_pts, terrain, vi % 4)
 		landmarks_root.add_child(t)
 
 

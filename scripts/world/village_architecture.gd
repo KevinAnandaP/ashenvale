@@ -440,10 +440,16 @@ static func build_enterable_guildhall(parent: Node3D, origin: Vector3, yaw_deg: 
 
 ## Places authentic frontier architecture across Goldleaf, Willowbrook, Sunscar & Keeps
 ## showcasing 100% of all remaining Medieval Village modular roof, stair, overhang, fence & masonry pieces!
-static func build_frontier_architecture_showcase(parent: Node3D, terrain: StylizedTerrain) -> void:
-	# 1. Goldleaf Stone Terrace & Watchtower Pavilion (x = +485, z = +26)
-	var gt_x: float = 486.0
-	var gt_z: float = 26.0
+static func build_frontier_architecture_showcase(
+	parent: Node3D,
+	terrain: StylizedTerrain,
+	goldleaf_pos: Vector2 = Vector2(440.0, 88.0),
+	willowbrook_pos: Vector2 = Vector2(-24.0, 282.0),
+	suncrest_pos: Vector2 = Vector2(562.0, -458.0)
+) -> void:
+	# 1. Goldleaf Stone Terrace & Watchtower Pavilion
+	var gt_x: float = goldleaf_pos.x
+	var gt_z: float = goldleaf_pos.y
 	var gt := Node3D.new()
 	gt.name = "GoldleafTerracePavilion"
 	gt.position = Vector3(gt_x, terrain.get_height(gt_x, gt_z), gt_z)
@@ -480,9 +486,9 @@ static func build_frontier_architecture_showcase(parent: Node3D, terrain: Styliz
 	_v(gt, "Prop_Brick3.gltf", Vector3(2.6, 0.0, 3.4), 70.0)
 	_v(gt, "Prop_Brick4.gltf", Vector3(3.3, 0.0, 3.1), 110.0)
 
-	# 2. Willowbrook Covered Market Barn & Overhangs (x = +38, z = +308)
-	var wb_x: float = 38.0
-	var wb_z: float = 308.0
+	# 2. Willowbrook Covered Market Barn & Overhangs
+	var wb_x: float = willowbrook_pos.x
+	var wb_z: float = willowbrook_pos.y
 	var barn := Node3D.new()
 	barn.name = "WillowbrookMarketBarn"
 	barn.position = Vector3(wb_x, terrain.get_height(wb_x, wb_z), wb_z)
@@ -518,9 +524,9 @@ static func build_frontier_architecture_showcase(parent: Node3D, terrain: Styliz
 	for hi in hole_covers.size():
 		_v(barn, hole_covers[hi], Vector3(float(hi - 2) * 2.0, 0.03, 0.0), 0.0)
 
-	# 3. Suncrest Keep Grand Masonry Stairs & Modular Roof Compound (NE +525, -495)
-	var sk_x: float = 525.0
-	var sk_z: float = -495.0
+	# 3. Suncrest Keep Grand Masonry Stairs & Modular Roof Compound
+	var sk_x: float = suncrest_pos.x
+	var sk_z: float = suncrest_pos.y
 	var keep := Node3D.new()
 	keep.name = "SuncrestKeepCompound"
 	keep.position = Vector3(sk_x, terrain.get_height(sk_x, sk_z), sk_z)

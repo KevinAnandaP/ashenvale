@@ -71,8 +71,7 @@ func _ready() -> void:
 
 
 func _apply_daylight() -> void:
-	if _sky_mat != null:
-		SkyController.update_sky(_sky_mat, 0.34, sun, world_env.environment)
+	SkyController.update_day_night(0.36, sun, world_env, _sky_mat)
 
 
 func _build_flat_arena() -> void:

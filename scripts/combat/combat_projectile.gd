@@ -208,7 +208,9 @@ func _physics_process(delta: float) -> void:
 	var query := PhysicsRayQueryParameters3D.create(prev_pos, next_pos)
 	# Player shots hit World (1) + Enemy (4); Enemy shots hit World (1) + Player (2)!
 	query.collision_mask = (1 | 2) if _from_enemy else (1 | 4)
-	if _shooter is CollisionObject3D:
+	if _shooter != null and not is_instance_valid(_shooter):
+		_shooter = null
+	if is_instance_valid(_shooter) and _shooter is CollisionObject3D:
 		query.exclude = [(_shooter as CollisionObject3D).get_rid()]
 	var hit: Dictionary = space.intersect_ray(query)
 	if not hit.is_empty():
@@ -231,12 +233,13 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 	var dir_n: Vector3 = _velocity.normalized() if _velocity.length_squared() > 0.001 else Vector3.FORWARD
 
 	# Direct target hit
+	var valid_shooter: Node = _shooter if is_instance_valid(_shooter) else null
 	var hit_target: Node = _find_damageable(collider)
 	var already_damaged: Array[Node] = []
 	var enemy_hit_kind: String = "projectile" if _damage_kind == "normal" else _damage_kind
-	if hit_target != null and hit_target != _shooter:
+	if hit_target != null and hit_target != valid_shooter:
 		if _from_enemy:
-			hit_target.call("take_damage", _damage, dir_n, enemy_hit_kind, _shooter)
+			hit_target.call("take_damage", _damage, dir_n, enemy_hit_kind, valid_shooter)
 		else:
 			var out_kind: String = "reflected" if _is_reflected else _damage_kind
 			hit_target.call("take_damage", _damage, dir_n, out_kind, _is_reflected or _damage_kind != "normal")
@@ -254,12 +257,12 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 		var hits: Array[Dictionary] = space.intersect_shape(params, 16)
 		for res in hits:
 			var tgt: Node = _find_damageable(res.get("collider", null))
-			if tgt != null and tgt != _shooter and not already_damaged.has(tgt):
+			if tgt != null and tgt != valid_shooter and not already_damaged.has(tgt):
 				already_damaged.append(tgt)
 				var splash_dmg: int = maxi(1, int(round(float(_damage) * 0.80)))
 				var push: Vector3 = (tgt.global_position - hit_pos).normalized() if tgt is Node3D else dir_n
 				if _from_enemy:
-					tgt.call("take_damage", splash_dmg, push, enemy_hit_kind, _shooter)
+					tgt.call("take_damage", splash_dmg, push, enemy_hit_kind, valid_shooter)
 				else:
 					tgt.call("take_damage", splash_dmg, push, _damage_kind, false)
 
@@ -326,7 +329,7 @@ func _on_impact(hit_pos: Vector3, collider: Object) -> void:
 
 
 func _find_damageable(obj: Object) -> Node:
-	if obj == null or not (obj is Node):
+	if not is_instance_valid(obj) or not (obj is Node):
 		return null
 	var cur: Node = obj as Node
 	while cur != null:

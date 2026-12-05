@@ -26,6 +26,7 @@ var _stats_lbl: Label = null
 var _weight_bar: ProgressBar = null
 var _weight_lbl: Label = null
 var _detail_title: Label = null
+var _status_badge: Label = null
 var _detail_body: Label = null
 var _primary_btn: Button = null
 var _drop_btn: Button = null
@@ -312,6 +313,12 @@ func _build_ui() -> void:
 	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	det_box.add_child(_detail_title)
 
+	_status_badge = Label.new()
+	_status_badge.add_theme_font_size_override("font_size", 15)
+	_status_badge.add_theme_color_override("font_color", Color(0.50, 1.0, 0.58))
+	_status_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	det_box.add_child(_status_badge)
+
 	_detail_body = Label.new()
 	_detail_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail_body.add_theme_font_size_override("font_size", 15)
@@ -482,12 +489,48 @@ func _rebuild_entries(focus_index: int) -> void:
 	_entry_buttons[clamped_idx].call_deferred("grab_focus")
 
 
+func _format_requirements(
+	have_gold: int,
+	need_gold: int,
+	have_ingots: int = 0,
+	need_ingots: int = 0,
+	have_embers: int = 0,
+	need_embers: int = 0,
+	have_herbs: int = 0,
+	need_herbs: int = 0
+) -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	if need_gold > 0:
+		var ok_g: bool = have_gold >= need_gold
+		lines.append("  %s Gold: %d / %dg%s" % ["[✓]" if ok_g else "[✗]", have_gold, need_gold, "" if ok_g else (" (need %dg more)" % (need_gold - have_gold))])
+	if need_ingots > 0:
+		var ok_i: bool = have_ingots >= need_ingots
+		lines.append("  %s Iron Ingots: %d / %d%s" % ["[✓]" if ok_i else "[✗]", have_ingots, need_ingots, "" if ok_i else (" (need %d more)" % (need_ingots - have_ingots))])
+	if need_embers > 0:
+		var ok_e: bool = have_embers >= need_embers
+		lines.append("  %s Ember Shards: %d / %d%s" % ["[✓]" if ok_e else "[✗]", have_embers, need_embers, "" if ok_e else (" (need %d more)" % (need_embers - have_embers))])
+	if need_herbs > 0:
+		var ok_h: bool = have_herbs >= need_herbs
+		lines.append("  %s Sunleaf Herbs: %d / %d%s" % ["[✓]" if ok_h else "[✗]", have_herbs, need_herbs, "" if ok_h else (" (need %d more)" % (need_herbs - have_herbs))])
+	return "\n".join(lines)
+
+
 func _collect_entries(gm: Node) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var w_cat: Dictionary = gm.get("WEAPON_CATALOG") as Dictionary
 	var s_cat: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary
 	var i_cat: Dictionary = gm.get("ITEM_CATALOG") as Dictionary
 	var q_cat: Dictionary = gm.get("QUEST_CATALOG") as Dictionary
+	var have_gold: int = int(gm.get("gold"))
+	var have_ingots: int = int(gm.call("get_item_count", "iron_ingot"))
+	var have_embers: int = int(gm.call("get_item_count", "ember_shard"))
+	var have_herbs: int = int(gm.call("get_item_count", "sunleaf_herb"))
+	var col_ready_row := Color(0.84, 1.20, 0.84)
+	var col_need_row := Color(1.0, 0.66, 0.62, 0.88)
+	var col_max_row := Color(0.72, 0.76, 0.82)
+	var col_ready_txt := Color(0.46, 1.0, 0.56)
+	var col_need_txt := Color(1.0, 0.44, 0.40)
+	var col_info_txt := Color(1.0, 0.88, 0.46)
 
 	if _mode == "inventory":
 		if _tab_idx == 0:
@@ -507,11 +550,14 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 					"action": "equip_weapon", "id": wid, "droppable": true, "drop_kind": "weapon",
 					"label": "%s%s  —  %d ATK  |  %.1f kg" % [disp, badge, dmg, wt],
 					"title": disp,
+					"status_text": "★ CURRENTLY EQUIPPED" if is_eq else "✓ READY TO EQUIP",
+					"status_color": col_info_txt if is_eq else col_ready_txt,
 					"desc": "Archetype: %s  |  Rarity: %s\nDamage: %d  |  Reach: %.1fm  |  Weight: %.1f kg\n\nPress Confirm to equip, or Drop to place it on the ground (-%.1f kg, stays 10 min)." % [
 						str(w.get("style", "melee")).capitalize(), str(w.get("rarity", "Common")),
 						dmg, float(w.get("range", 2.5)), wt, wt
 					],
-					"primary_label": "Equipped" if is_eq else "Equip Weapon",
+					"primary_label": "Equipped" if is_eq else "✓ Equip Weapon",
+					"primary_tint": col_max_row if is_eq else col_ready_row,
 					"tint": Color(1.20, 1.12, 0.78) if is_eq else Color.WHITE,
 				})
 		elif _tab_idx == 1:
@@ -520,8 +566,11 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 				"action": "equip_offhand", "id": "", "droppable": false,
 				"label": "Unequip Off-Hand%s" % (" [ACTIVE]" if eq_o.is_empty() else ""),
 				"title": "Empty Off-Hand",
+				"status_text": "★ CURRENTLY ACTIVE" if eq_o.is_empty() else "✓ FREE OFF-HAND",
+				"status_color": col_info_txt,
 				"desc": "Fight two-handed or keep your left hand free.",
-				"primary_label": "Unequip",
+				"primary_label": "Active" if eq_o.is_empty() else "Unequip",
+				"primary_tint": col_max_row if eq_o.is_empty() else Color.WHITE,
 			})
 			var owned_o: Array = gm.get("unlocked_offhands") as Array
 			for item in owned_o:
@@ -537,13 +586,22 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 					"action": "equip_offhand", "id": oid, "droppable": true, "drop_kind": "offhand",
 					"label": "%s%s  —  %s  |  %.1f kg" % [str(s.get("name", oid)), " [EQUIPPED]" if is_eq else "", stat_txt, wt],
 					"title": str(s.get("name", oid)),
+					"status_text": "★ CURRENTLY EQUIPPED" if is_eq else "✓ READY TO EQUIP",
+					"status_color": col_info_txt if is_eq else col_ready_txt,
 					"desc": "Type: %s  |  %s  |  Weight: %.1f kg\n\nEquip a Grimoire to unlock Spells (Slots 3-4), or drop unused gear to lighten your load (-%.1f kg)." % [
 						kind.capitalize(), stat_txt, wt, wt
 					],
-					"primary_label": "Equipped" if is_eq else "Equip Off-Hand",
+					"primary_label": "Equipped" if is_eq else "✓ Equip Off-Hand",
+					"primary_tint": col_max_row if is_eq else col_ready_row,
 					"tint": Color(0.94, 0.90, 1.22) if kind == "book" else (Color(1.18, 1.12, 0.80) if is_eq else Color.WHITE),
 				})
 		else:
+			var cur_hp: float = float(gm.get("hp"))
+			var max_hp_v: float = float(gm.get("max_hp"))
+			var cur_mp: float = float(gm.get("mana"))
+			var max_mp_v: float = float(gm.get("max_mana"))
+			var cur_st: float = float(gm.get("stamina"))
+			var max_st_v: float = float(gm.get("max_stamina"))
 			var order: PackedStringArray = gm.get("ITEM_ORDER") as PackedStringArray
 			for iid in order:
 				var cnt: int = int(gm.call("get_item_count", iid))
@@ -553,15 +611,32 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 				var unit_wt: float = float(idata.get("weight", 0.5))
 				var tot_wt: float = unit_wt * float(cnt)
 				var is_cons: bool = str(idata.get("kind", "")) == "consumable"
+				var can_use_now: bool = false
+				if is_cons:
+					match iid:
+						"healing_draught":
+							can_use_now = cur_hp < max_hp_v - 0.5
+						"mana_elixir":
+							can_use_now = cur_mp < max_mp_v - 0.5
+						"travel_ration":
+							can_use_now = (cur_hp < max_hp_v - 0.5) or (cur_st < max_st_v - 0.5)
+						_:
+							can_use_now = true
+				var tag: String = "[USE]" if (is_cons and can_use_now) else ("[FULL]" if is_cons else "[MAT]")
+				var st_txt: String = "✓ READY TO USE" if (is_cons and can_use_now) else ("• VITALS ALREADY FULL" if is_cons else "• FORGE / ALCHEMY MATERIAL")
+				var st_col: Color = col_ready_txt if (is_cons and can_use_now) else col_info_txt
 				out.append({
 					"action": "use_item", "id": iid, "droppable": true, "drop_kind": "item",
-					"label": "%s x%d  —  %.1f kg (%.1f ea)" % [str(idata.get("name", iid)), cnt, tot_wt, unit_wt],
+					"label": "%s %s x%d  —  %.1f kg (%.1f ea)" % [tag, str(idata.get("name", iid)), cnt, tot_wt, unit_wt],
 					"title": "%s (x%d)" % [str(idata.get("name", iid)), cnt],
+					"status_text": st_txt,
+					"status_color": st_col,
 					"desc": "%s\n\nWeight: %.1f kg each (%.1f kg stack).\nDrop removes 1 unit to the 3D ground (-%.1f kg, despawns after 10 min)." % [
 						str(idata.get("description", "")), unit_wt, tot_wt, unit_wt
 					],
-					"primary_label": "Use Item" if is_cons else "Material Info",
-					"tint": Color(0.92, 1.12, 0.94) if is_cons else Color.WHITE,
+					"primary_label": "✓ Use Item" if (is_cons and can_use_now) else ("Vitals Full" if is_cons else "Material Info"),
+					"primary_tint": col_ready_row if (is_cons and can_use_now) else col_max_row,
+					"tint": col_ready_row if (is_cons and can_use_now) else Color.WHITE,
 				})
 			# Live Hero Wardrobe Customization toggles!
 			var prof: Dictionary = gm.get("hero_profile") as Dictionary
@@ -572,22 +647,26 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 			out.append({
 				"action": "wardrobe", "wkey": "outfit", "wval": "peasant" if cur_outfit == "ranger" else "ranger", "droppable": false,
 				"label": "[Wardrobe] Armor Style: %s" % cur_outfit.capitalize(),
-				"title": "Switch Armor Style", "desc": "Swap live between Ranger Armor and Peasant Tunic.", "primary_label": "Switch Outfit",
+				"title": "Switch Armor Style", "status_text": "✓ COSMETIC TOGGLE", "status_color": col_info_txt,
+				"desc": "Swap live between Ranger Armor and Peasant Tunic.", "primary_label": "Switch Outfit",
 			})
 			out.append({
 				"action": "wardrobe", "wkey": "outfit_variant", "wval": 2 if cur_var == 1 else 1, "droppable": false,
 				"label": "[Wardrobe] Color Palette: Variant %d" % cur_var,
-				"title": "Switch Color Palette", "desc": "Toggle between Outfit Color Palette 1 and 2 live on your hero.", "primary_label": "Switch Palette",
+				"title": "Switch Color Palette", "status_text": "✓ COSMETIC TOGGLE", "status_color": col_info_txt,
+				"desc": "Toggle between Outfit Color Palette 1 and 2 live on your hero.", "primary_label": "Switch Palette",
 			})
 			out.append({
 				"action": "wardrobe", "wkey": "show_hood", "wval": not cur_hood, "droppable": false,
 				"label": "[Wardrobe] Ranger Hood: %s" % ("On" if cur_hood else "Off"),
-				"title": "Toggle Hood", "desc": "Equip or lower your character's Hood live in the world.", "primary_label": "Toggle Hood",
+				"title": "Toggle Hood", "status_text": "✓ COSMETIC TOGGLE", "status_color": col_info_txt,
+				"desc": "Equip or lower your character's Hood live in the world.", "primary_label": "Toggle Hood",
 			})
 			out.append({
 				"action": "wardrobe", "wkey": "show_pauldrons", "wval": not cur_paul, "droppable": false,
 				"label": "[Wardrobe] Shoulder Pauldrons: %s" % ("On" if cur_paul else "Off"),
-				"title": "Toggle Pauldrons", "desc": "Show or hide Shoulder Pauldrons on your hero.", "primary_label": "Toggle Pauldrons",
+				"title": "Toggle Pauldrons", "status_text": "✓ COSMETIC TOGGLE", "status_color": col_info_txt,
+				"desc": "Show or hide Shoulder Pauldrons on your hero.", "primary_label": "Toggle Pauldrons",
 			})
 
 	elif _mode == "forge":
@@ -602,16 +681,25 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 				var cost: Dictionary = gm.call("get_upgrade_cost", wid) as Dictionary
 				var max_r: bool = bool(cost.get("max_reached", false))
 				var next_lvl: int = int(cost.get("next_lvl", 1))
+				var g_need: int = int(cost["gold"])
+				var i_need: int = int(cost["ingots"])
+				var e_need: int = int(cost["embers"])
+				var can_forge: bool = (not max_r) and (have_gold >= g_need) and (have_ingots >= i_need) and (have_embers >= e_need)
 				var base_dmg: float = float((w_cat[wid] as Dictionary).get("damage", 18))
 				var next_dmg: int = int(round(base_dmg * (1.0 + 0.18 * float(next_lvl))))
-				var c_str: String = "MAXED (+5)" if max_r else ("%dg, %d Ingot%s" % [int(cost["gold"]), int(cost["ingots"]), (", %d Ember" % int(cost["embers"])) if int(cost["embers"]) > 0 else ""])
+				var c_str: String = "MAXED (+5)" if max_r else ("%dg, %d Ingot%s" % [g_need, i_need, (", %d Ember" % e_need) if e_need > 0 else ""])
+				var req_blk: String = "Maximum forging tier reached!" if max_r else ("Requirements:\n" + _format_requirements(have_gold, g_need, have_ingots, i_need, have_embers, e_need))
+				var row_tag: String = "[MAX]" if max_r else ("[READY]" if can_forge else "[NEED]")
 				out.append({
 					"action": "upgrade_weapon", "id": wid, "droppable": false,
-					"label": "%s  —  %s" % [disp, c_str],
+					"label": "%s %s  —  %s" % [row_tag, disp, c_str],
 					"title": "Hone %s" % disp,
-					"desc": "Masterwork Blacksmith Upgrade (+18%% base ATK per tier).\n\nCurrent ATK: %d  ->  Next Tier (+%d): %d ATK\nCost: %s" % [cur_dmg, next_lvl, next_dmg, c_str],
-					"primary_label": "Max Tier" if max_r else ("Forge +%d" % next_lvl),
-					"tint": Color(1.22, 1.08, 0.72) if not max_r else Color(0.72, 0.72, 0.76),
+					"status_text": "★ MAX TIER (+5)" if max_r else ("✓ ENOUGH TO FORGE UPGRADE" if can_forge else "✗ NOT ENOUGH TO FORGE"),
+					"status_color": col_info_txt if max_r else (col_ready_txt if can_forge else col_need_txt),
+					"desc": "Masterwork Upgrade (+18%% base ATK per tier).\nCurrent ATK: %d  ->  +%d: %d ATK\n\n%s" % [cur_dmg, next_lvl, next_dmg, req_blk],
+					"primary_label": "Max Tier" if max_r else ("✓ Forge +%d" % next_lvl if can_forge else "✗ Not Enough"),
+					"primary_tint": col_max_row if max_r else (col_ready_row if can_forge else col_need_row),
+					"tint": col_max_row if max_r else (col_ready_row if can_forge else col_need_row),
 				})
 		elif _tab_idx == 1:
 			var owned_w: Array = gm.get("unlocked_weapons") as Array
@@ -624,15 +712,22 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 				var w: Dictionary = w_cat[wid] as Dictionary
 				var price: int = maxi(25, int(w.get("cost", 50)))
 				var wt: float = float(gm.call("get_weapon_weight", wid))
+				var can_buy: bool = have_gold >= price
+				var row_tag: String = "[READY]" if can_buy else "[NEED]"
+				var req_blk: String = "Requirements:\n" + _format_requirements(have_gold, price)
 				out.append({
 					"action": "buy_weapon", "id": wid, "droppable": false,
-					"label": "%s (%s)  —  %dg  |  %d ATK" % [str(w.get("name", wid)), str(w.get("rarity", "")), price, int(w.get("damage", 18))],
+					"label": "%s %s (%s)  —  %dg  |  %d ATK" % [row_tag, str(w.get("name", wid)), str(w.get("rarity", "")), price, int(w.get("damage", 18))],
 					"title": str(w.get("name", wid)),
-					"desc": "Archetype: %s  |  Rarity: %s\nBase ATK: %d  |  Reach: %.1fm  |  Weight: %.1f kg\nPrice: %dg (auto-equips when forged)." % [
+					"status_text": "✓ ENOUGH TO FORGE" if can_buy else "✗ NOT ENOUGH GOLD TO FORGE",
+					"status_color": col_ready_txt if can_buy else col_need_txt,
+					"desc": "Archetype: %s  |  Rarity: %s\nBase ATK: %d  |  Reach: %.1fm  |  Weight: %.1f kg\n\n%s" % [
 						str(w.get("style", "melee")).capitalize(), str(w.get("rarity", "Common")),
-						int(w.get("damage", 18)), float(w.get("range", 2.5)), wt, price
+						int(w.get("damage", 18)), float(w.get("range", 2.5)), wt, req_blk
 					],
-					"primary_label": "Forge (%dg)" % price,
+					"primary_label": ("✓ Forge (%dg)" % price) if can_buy else ("✗ Need %dg" % (price - have_gold)),
+					"primary_tint": col_ready_row if can_buy else col_need_row,
+					"tint": col_ready_row if can_buy else col_need_row,
 				})
 		else:
 			var owned_o: Array = gm.get("unlocked_offhands") as Array
@@ -644,39 +739,60 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 				var price: int = maxi(25, int(s.get("cost", 50)))
 				var wt: float = float(gm.call("get_offhand_weight", oid))
 				var kind: String = str(s.get("kind", "shield"))
+				var can_buy: bool = have_gold >= price
+				var row_tag: String = "[READY]" if can_buy else "[NEED]"
+				var req_blk: String = "Requirements:\n" + _format_requirements(have_gold, price)
 				out.append({
 					"action": "buy_offhand", "id": oid, "droppable": false,
-					"label": "%s (%s)  —  %dg  |  %.1f kg" % [str(s.get("name", oid)), kind.capitalize(), price, wt],
+					"label": "%s %s (%s)  —  %dg  |  %.1f kg" % [row_tag, str(s.get("name", oid)), kind.capitalize(), price, wt],
 					"title": str(s.get("name", oid)),
-					"desc": "Type: %s  |  Defense: +%d  |  Weight: %.1f kg\nPrice: %dg." % [kind.capitalize(), int(s.get("defense", 6)), wt, price],
-					"primary_label": "Buy (%dg)" % price,
+					"status_text": "✓ ENOUGH TO FORGE" if can_buy else "✗ NOT ENOUGH GOLD TO FORGE",
+					"status_color": col_ready_txt if can_buy else col_need_txt,
+					"desc": "Type: %s  |  Defense: +%d  |  Weight: %.1f kg\n\n%s" % [kind.capitalize(), int(s.get("defense", 6)), wt, req_blk],
+					"primary_label": ("✓ Forge (%dg)" % price) if can_buy else ("✗ Need %dg" % (price - have_gold)),
+					"primary_tint": col_ready_row if can_buy else col_need_row,
+					"tint": col_ready_row if can_buy else col_need_row,
 				})
 
 	elif _mode == "alchemy":
 		if _tab_idx == 0:
 			var fl_max: int = int(gm.get("max_potions"))
 			var cap: int = int(gm.get("MAX_FLASK_CAP"))
+			var max_fl: bool = fl_max >= cap
 			var tier: int = fl_max - int(gm.get("BASE_MAX_FLASKS")) + 1
 			var fl_price: int = 120 * tier
-			var fl_str: String = "MAXED (%d/%d)" % [cap, cap] if fl_max >= cap else ("%dg + %d Ember Shard" % [fl_price, tier])
+			var can_fl: bool = (not max_fl) and (have_gold >= fl_price) and (have_embers >= tier)
+			var fl_str: String = "MAXED (%d/%d)" % [cap, cap] if max_fl else ("%dg + %d Ember" % [fl_price, tier])
+			var fl_req: String = "Crimson Flask is at maximum capacity!" if max_fl else ("Requirements:\n" + _format_requirements(have_gold, fl_price, 0, 0, have_embers, tier))
+			var fl_tag: String = "[MAX]" if max_fl else ("[READY]" if can_fl else "[NEED]")
 			out.append({
 				"action": "upgrade_flask", "id": "flask", "droppable": false,
-				"label": "Reinforce Crimson Flask (%d -> %d Charges)  —  %s" % [fl_max, mini(cap, fl_max + 1), fl_str],
+				"label": "%s Reinforce Flask (%d -> %d)  —  %s" % [fl_tag, fl_max, mini(cap, fl_max + 1), fl_str],
 				"title": "Reinforce Crimson Flask",
-				"desc": "Permanently increases your refillable Souls-like Crimson Flask capacity up to %d charges!\nCost: %s." % [cap, fl_str],
-				"primary_label": "Maxed" if fl_max >= cap else "Reinforce Flask",
-				"tint": Color(1.22, 0.96, 0.72),
+				"status_text": "★ MAX FLASKS (%d/%d)" % [cap, cap] if max_fl else ("✓ ENOUGH TO REINFORCE" if can_fl else "✗ NOT ENOUGH TO REINFORCE"),
+				"status_color": col_info_txt if max_fl else (col_ready_txt if can_fl else col_need_txt),
+				"desc": "Permanently increases refillable Crimson Flask capacity up to %d charges.\n\n%s" % [cap, fl_req],
+				"primary_label": "Maxed" if max_fl else ("✓ Reinforce Flask" if can_fl else "✗ Not Enough"),
+				"primary_tint": col_max_row if max_fl else (col_ready_row if can_fl else col_need_row),
+				"tint": col_max_row if max_fl else (col_ready_row if can_fl else col_need_row),
 			})
 			for bid in ["healing_draught", "mana_elixir", "ironbark_tonic"]:
 				var idata: Dictionary = i_cat[bid] as Dictionary
 				var bg: int = int(idata.get("brew_gold", 15))
 				var hc: int = int(idata.get("herb_cost", 1))
+				var can_brew: bool = (have_gold >= bg) and (have_herbs >= hc)
+				var b_tag: String = "[READY]" if can_brew else "[NEED]"
+				var b_req: String = "Requirements:\n" + _format_requirements(have_gold, bg, 0, 0, 0, 0, have_herbs, hc)
 				out.append({
 					"action": "brew_item", "id": bid, "droppable": false,
-					"label": "Brew %s  —  %dg + %d Sunleaf Herb" % [str(idata["name"]), bg, hc],
+					"label": "%s Brew %s  —  %dg + %d Herb (Bag: %d)" % [b_tag, str(idata["name"]), bg, hc, int(gm.call("get_item_count", bid))],
 					"title": "Brew %s" % str(idata["name"]),
-					"desc": "%s\n\nDiscounted Apothecary Brew using gathered Sunleaf Herbs! Owned: %d" % [str(idata["description"]), int(gm.call("get_item_count", bid))],
-					"primary_label": "Brew (%dg + Herb)" % bg,
+					"status_text": "✓ ENOUGH TO BREW" if can_brew else "✗ NOT ENOUGH TO BREW",
+					"status_color": col_ready_txt if can_brew else col_need_txt,
+					"desc": "%s\nOwned in Bag: %d\n\n%s" % [str(idata["description"]), int(gm.call("get_item_count", bid)), b_req],
+					"primary_label": ("✓ Brew (%dg + Herb)" % bg) if can_brew else "✗ Not Enough",
+					"primary_tint": col_ready_row if can_brew else col_need_row,
+					"tint": col_ready_row if can_brew else col_need_row,
 				})
 		else:
 			for sid in ["healing_draught", "mana_elixir", "ironbark_tonic", "travel_ration", "field_scroll", "sunleaf_herb", "iron_ingot"]:
@@ -684,12 +800,19 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 					continue
 				var idata: Dictionary = i_cat[sid] as Dictionary
 				var price: int = int(idata.get("cost", 25))
+				var can_buy: bool = have_gold >= price
+				var row_tag: String = "[READY]" if can_buy else "[NEED]"
+				var req_blk: String = "Requirements:\n" + _format_requirements(have_gold, price)
 				out.append({
 					"action": "buy_item", "id": sid, "droppable": false,
-					"label": "%s  —  %dg  (Owned: %d  |  %.1f kg)" % [str(idata["name"]), price, int(gm.call("get_item_count", sid)), float(idata["weight"])],
+					"label": "%s %s  —  %dg  (Bag: %d | %.1f kg)" % [row_tag, str(idata["name"]), price, int(gm.call("get_item_count", sid)), float(idata["weight"])],
 					"title": str(idata["name"]),
-					"desc": "%s\n\nWeight: %.1f kg  |  Price: %dg." % [str(idata["description"]), float(idata["weight"]), price],
-					"primary_label": "Buy (%dg)" % price,
+					"status_text": "✓ ENOUGH TO BUY" if can_buy else "✗ NOT ENOUGH GOLD",
+					"status_color": col_ready_txt if can_buy else col_need_txt,
+					"desc": "%s\nWeight: %.1f kg  |  Owned: %d\n\n%s" % [str(idata["description"]), float(idata["weight"]), int(gm.call("get_item_count", sid)), req_blk],
+					"primary_label": ("✓ Buy (%dg)" % price) if can_buy else ("✗ Need %dg" % (price - have_gold)),
+					"primary_tint": col_ready_row if can_buy else col_need_row,
+					"tint": col_ready_row if can_buy else col_need_row,
 				})
 
 	elif _mode == "bounty":
@@ -706,18 +829,24 @@ func _collect_entries(gm: Node) -> Array[Dictionary]:
 			var ready: bool = bool(prog["ready"])
 			var is_done: bool = done_q.has(qid)
 			var is_act: bool = act_q.has(qid)
-			var status: String = "[DONE]" if is_done else ("[CLAIM!]" if ready else (("[ACTIVE %d/%d]" % [cur, tgt]) if is_act else "[AVAILABLE]"))
+			var status: String = "[DONE]" if is_done else ("[CLAIM!]" if ready else (("[ACTIVE %d/%d]" % [cur, tgt]) if is_act else "[OPEN]"))
 			var rw_parts: PackedStringArray = PackedStringArray(["+%dg" % int(q["reward_gold"]), "+%d XP" % int(q["reward_xp"])])
 			var rw_w: String = str(q.get("reward_weapon", ""))
 			if not rw_w.is_empty() and w_cat.has(rw_w):
 				rw_parts.append(str((w_cat[rw_w] as Dictionary).get("name", rw_w)))
+			var st_txt: String = "✓ BOUNTY COMPLETED" if is_done else ("✓ READY TO CLAIM REWARD!" if ready else ("• IN PROGRESS (%d / %d)" % [cur, tgt] if is_act else "• AVAILABLE TO ACCEPT"))
+			var st_col: Color = col_max_row if is_done else (col_ready_txt if ready else (col_need_txt if is_act else col_info_txt))
+			var row_col: Color = col_max_row if is_done else (col_ready_row if ready else (Color.WHITE if is_act else Color(0.92, 1.04, 1.18)))
 			out.append({
 				"action": "quest_interact", "id": qid, "droppable": false,
 				"label": "%s  %s" % [status, str(q["title"])],
 				"title": str(q["title"]),
+				"status_text": st_txt,
+				"status_color": st_col,
 				"desc": "%s\n\nProgress: %d / %d\nRewards: %s" % [str(q["description"]), cur, tgt, ", ".join(rw_parts)],
-				"primary_label": "Completed" if is_done else ("Claim Reward!" if ready else ("Active (%d/%d)" % [cur, tgt] if is_act else "Accept Bounty")),
-				"tint": Color(0.68, 0.72, 0.70) if is_done else (Color(1.24, 1.15, 0.68) if ready else Color.WHITE),
+				"primary_label": "✓ Completed" if is_done else ("✓ Claim Reward!" if ready else ("✗ Incomplete (%d/%d)" % [cur, tgt] if is_act else "Accept Bounty")),
+				"primary_tint": col_max_row if is_done else (col_ready_row if ready else (col_need_row if is_act else Color(0.92, 1.08, 1.24))),
+				"tint": row_col,
 			})
 
 	return out
@@ -727,14 +856,19 @@ func _set_selected_entry(ent: Dictionary) -> void:
 	_selected_entry = ent
 	if ent.is_empty():
 		_detail_title.text = "Select an Entry"
+		_status_badge.text = ""
 		_detail_body.text = "Browse the list on the left to inspect stats, weights, and actions."
 		_primary_btn.visible = false
 		_drop_btn.visible = false
 		return
 	_detail_title.text = str(ent.get("title", ""))
+	_status_badge.text = str(ent.get("status_text", ""))
+	if ent.has("status_color"):
+		_status_badge.add_theme_color_override("font_color", ent["status_color"] as Color)
 	_detail_body.text = str(ent.get("desc", ""))
 	_primary_btn.visible = true
 	_primary_btn.text = str(ent.get("primary_label", "Confirm"))
+	_primary_btn.modulate = (ent["primary_tint"] as Color) if ent.has("primary_tint") else Color.WHITE
 	_drop_btn.visible = bool(ent.get("droppable", false))
 	_drop_btn.text = "Drop to Ground [X]"
 

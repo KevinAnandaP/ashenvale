@@ -188,7 +188,7 @@ static func spawn(parent: Node, preset_name: String, world_pos: Vector3, scale_m
 	return vfx
 
 
-func setup(preset_name: String, scale_mult: float = 1.0, loop_seconds: float = 0.0) -> void:
+func setup(preset_name: String, scale_mult: float = 1.0, loop_seconds: float = 0.0, spawn_light: bool = true) -> void:
 	var cfg: Dictionary = PRESETS[preset_name] as Dictionary
 	var tex_path: String = str(cfg.get("path", ""))
 	var tex: Texture2D = _load_cached(tex_path)
@@ -218,12 +218,15 @@ func setup(preset_name: String, scale_mult: float = 1.0, loop_seconds: float = 0
 	add_child(_sprite)
 
 	_base_light_energy = float(cfg.get("light_energy", 0.0))
-	if _base_light_energy > 0.05:
+	if spawn_light and _base_light_energy > 0.05:
 		_light = OmniLight3D.new()
 		_light.light_color = cfg.get("light_color", Color.WHITE) as Color
 		_light.light_energy = _base_light_energy
 		_light.omni_range = float(cfg.get("light_range", 6.0)) * clampf(scale_mult, 0.7, 2.0)
 		_light.shadow_enabled = false
+		_light.distance_fade_enabled = true
+		_light.distance_fade_begin = 38.0
+		_light.distance_fade_length = 12.0
 		add_child(_light)
 
 

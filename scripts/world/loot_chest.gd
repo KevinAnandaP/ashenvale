@@ -17,6 +17,9 @@ var _opened: bool = false
 var _mesh_root: Node3D = null
 var _beacon_orb: MeshInstance3D = null
 var _beacon_light: OmniLight3D = null
+var _player_ref: Node3D = null
+var _vis_timer: float = 0.0
+var _beacon_active: bool = true
 
 
 func _ready() -> void:
@@ -48,8 +51,10 @@ func _ready() -> void:
 
 	if not _opened:
 		_build_loot_beacon()
+		_vis_timer = randf_range(0.05, 0.55)
 	else:
 		_apply_opened_visual()
+		set_process(false)
 
 
 func _build_loot_beacon() -> void:
@@ -79,8 +84,25 @@ func _build_loot_beacon() -> void:
 	add_child(_beacon_light)
 
 
-func _process(_delta: float) -> void:
-	if _beacon_orb != null and is_instance_valid(_beacon_orb):
+func _process(delta: float) -> void:
+	if _opened or _beacon_orb == null or not is_instance_valid(_beacon_orb):
+		set_process(false)
+		return
+	_vis_timer -= delta
+	if _vis_timer <= 0.0:
+		_vis_timer = 0.55
+		if not is_instance_valid(_player_ref):
+			var tree: SceneTree = get_tree()
+			if tree != null:
+				var p: Node = tree.get_first_node_in_group("player")
+				if p is Node3D:
+					_player_ref = p as Node3D
+		if is_instance_valid(_player_ref):
+			_beacon_active = global_position.distance_squared_to(_player_ref.global_position) < 2704.0 # 52m
+			_beacon_orb.visible = _beacon_active
+			if _beacon_light != null and is_instance_valid(_beacon_light):
+				_beacon_light.visible = _beacon_active
+	if _beacon_active:
 		var t: float = float(Time.get_ticks_msec()) * 0.003
 		_beacon_orb.position.y = 1.22 + sin(t) * 0.14
 

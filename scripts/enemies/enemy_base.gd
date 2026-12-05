@@ -272,6 +272,7 @@ func _ready() -> void:
 
 	_state = State.CHASE if is_summoned_minion else State.IDLE
 	_state_timer = randf_range(1.2, 3.4)
+	_sleep_check_timer = randf_range(0.0, 0.65)
 	_patrol_target = camp_origin
 
 
@@ -447,16 +448,18 @@ func _physics_process(delta: float) -> void:
 
 	var player_node: Node3D = _get_player()
 
-	# Distance sleep culling (>92m) keeps FPS high across all 12 camps & 3 boss arenas!
+	# Distance sleep culling (>92m) keeps FPS high across all 58 camps & 3 boss arenas (zero sqrt, broadphase-culled)!
 	_sleep_check_timer += delta
-	if _sleep_check_timer >= 0.45:
+	if _sleep_check_timer >= 0.65:
 		_sleep_check_timer = 0.0
 		if player_node != null:
-			var dist_p: float = global_position.distance_to(player_node.global_position)
-			var want_sleep: bool = (dist_p > SLEEP_DISTANCE) and not _boss_hud_active
+			var dist_sq: float = global_position.distance_squared_to(player_node.global_position)
+			var want_sleep: bool = (dist_sq > (SLEEP_DISTANCE * SLEEP_DISTANCE)) and not _boss_hud_active
 			if want_sleep != _is_sleeping:
 				_is_sleeping = want_sleep
 				visible = not _is_sleeping
+				if _col_shape != null:
+					_col_shape.disabled = _is_sleeping
 				if _rig != null:
 					_rig.set_animation_paused(_is_sleeping)
 	if _is_sleeping:

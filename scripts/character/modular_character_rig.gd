@@ -591,15 +591,25 @@ func _build_handheld_torch() -> Node3D:
 	return root
 
 
-func _process(_delta: float) -> void:
+func set_animation_paused(paused: bool) -> void:
+	if _anim_player != null:
+		_anim_player.active = not paused
 	if _torch_light != null:
+		_torch_light.visible = (not paused) and _torch_enabled
+	set_process(not paused)
+
+
+func _process(_delta: float) -> void:
+	if _torch_light != null and _torch_light.visible:
 		var t: float = float(Time.get_ticks_msec()) * 0.009
 		var flick: float = sin(t) * 0.24 + sin(t * 2.3) * 0.12
 		_torch_light.light_energy = 2.45 + flick
 		if _torch_flame != null:
 			_torch_flame.scale = Vector3(1.0 + flick * 0.22, 1.0 + flick * 0.45, 1.0 + flick * 0.22)
 
-	# Animation-phase locked footstep detection: fires on the exact frame each boot hits the ground!
+	# Animation-phase locked footstep detection (only evaluated when something listens, i.e. the Player!)
+	if not footstep_planted.has_connections():
+		return
 	if _anim_player != null and _anim_player.is_playing():
 		if _current_state == "Walk" or _current_state == "Block_Walk" or _current_state == "Jog" or _current_state == "Sprint":
 			var cur_clip: String = String(_anim_player.current_animation)

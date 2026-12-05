@@ -2404,15 +2404,15 @@ func _spend_stamina(cost: float) -> bool:
 
 func _scan_nearby_interactables() -> void:
 	var best: Node = null
-	var best_d: float = 3.2
+	var best_d_sq: float = 10.24 # 3.2m squared (zero sqrt across 85+ world interactables!)
 	for node in get_tree().get_nodes_in_group("interactables"):
-		if not (node is Node3D) or not is_instance_valid(node):
+		if not is_instance_valid(node) or not (node is Node3D):
 			continue
-		if node.has_method("can_interact") and not bool(node.call("can_interact")):
-			continue
-		var d: float = global_position.distance_to((node as Node3D).global_position)
-		if d < best_d:
-			best_d = d
+		var d_sq: float = global_position.distance_squared_to((node as Node3D).global_position)
+		if d_sq < best_d_sq:
+			if node.has_method("can_interact") and not bool(node.call("can_interact")):
+				continue
+			best_d_sq = d_sq
 			best = node
 
 	_nearby_interactable = best

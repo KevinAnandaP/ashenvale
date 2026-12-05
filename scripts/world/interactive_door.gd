@@ -22,6 +22,7 @@ func configure(door_gltf_filename: String, p_title: String = "House Door", p_ope
 
 func _ready() -> void:
 	add_to_group("interactables")
+	set_process(false)
 
 
 func _build_door(door_gltf_filename: String) -> void:
@@ -54,13 +55,15 @@ func _build_door(door_gltf_filename: String) -> void:
 
 func _process(delta: float) -> void:
 	if _hinge == null:
+		set_process(false)
 		return
 	if absf(_cur_angle - _target_angle) > 0.15:
 		_cur_angle = lerpf(_cur_angle, _target_angle, clampf(delta * 9.5, 0.0, 1.0))
 		_hinge.rotation_degrees.y = _cur_angle
-	elif _cur_angle != _target_angle:
+	else:
 		_cur_angle = _target_angle
 		_hinge.rotation_degrees.y = _cur_angle
+		set_process(false)
 
 
 func can_interact() -> bool:
@@ -74,6 +77,7 @@ func get_interact_prompt() -> String:
 func interact(_player_node: Node) -> void:
 	is_open = not is_open
 	_target_angle = open_angle_deg if is_open else 0.0
+	set_process(true)
 	if _door_col != null:
 		_door_col.disabled = is_open
 	var am: Node = get_node_or_null("/root/AudioManager")

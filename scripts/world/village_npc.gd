@@ -19,6 +19,12 @@ var idle_state: String = "NPC_FoldArms"
 
 var _rig: ModularCharacterRig = null
 var _name_lbl: Label3D = null
+var _player_ref: Node3D = null
+var _sleep_timer: float = 0.0
+var _is_sleeping: bool = false
+
+const SLEEP_DIST_SQ := 5625.0 # 75m
+const LABEL_DIST_SQ := 900.0  # 30m
 
 
 func _ready() -> void:
@@ -53,6 +59,7 @@ func _ready() -> void:
 			gm.connect("quests_changed", _refresh_bounty_indicator)
 		_refresh_bounty_indicator()
 
+	_sleep_timer = randf_range(0.05, 0.55)
 	# Light body collider so the player doesn't walk straight through the NPC
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
@@ -65,6 +72,30 @@ func _ready() -> void:
 	col.position = Vector3(0.0, 0.875, 0.0)
 	body.add_child(col)
 	add_child(body)
+
+
+func _process(delta: float) -> void:
+	_sleep_timer -= delta
+	if _sleep_timer > 0.0:
+		return
+	_sleep_timer = 0.55
+	if not is_instance_valid(_player_ref):
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			var p: Node = tree.get_first_node_in_group("player")
+			if p is Node3D:
+				_player_ref = p as Node3D
+	if not is_instance_valid(_player_ref):
+		return
+	var d_sq: float = global_position.distance_squared_to(_player_ref.global_position)
+	var want_sleep: bool = d_sq > SLEEP_DIST_SQ
+	if want_sleep != _is_sleeping:
+		_is_sleeping = want_sleep
+		if _rig != null:
+			_rig.visible = not _is_sleeping
+			_rig.set_animation_paused(_is_sleeping)
+	if _name_lbl != null:
+		_name_lbl.visible = (not _is_sleeping) and (d_sq <= LABEL_DIST_SQ)
 
 
 func _refresh_bounty_indicator() -> void:

@@ -9,9 +9,11 @@ extends Node3D
 const RIG_SCENE := preload("res://scenes/character/modular_character_rig.tscn")
 const ALAGARD_PATH := "res://assets/fonts/alagard.ttf"
 
-const SLEEP_DISTANCE := 115.0
-const LABEL_DISTANCE := 26.0
+const SLEEP_DISTANCE := 110.0
+const SLEEP_DIST_SQ := 12100.0
+const LABEL_DIST_SQ := 676.0
 const MONSTER_AVOID_RADIUS := 28.0
+const MONSTER_AVOID_SQ := 784.0
 const MONSTER_PANIC_RADIUS := 16.0
 
 var npc_name: String = "Traveler"
@@ -26,6 +28,7 @@ var waypoints: Array[Vector2] = []
 
 var _rig: ModularCharacterRig = null
 var _label: Label3D = null
+var _player_ref: Node3D = null
 var _wp_idx: int = 0
 var _pause_timer: float = 0.0
 var _check_timer: float = 0.0
@@ -95,22 +98,26 @@ func _process(delta: float) -> void:
 	if waypoints.is_empty():
 		return
 
-	# 1. Distance sleep culling & proximity label check (~2 Hz)
+	# 1. Distance sleep culling & proximity label check (~1.8 Hz, zero sqrt!)
 	_check_timer -= delta
 	if _check_timer <= 0.0:
-		_check_timer = 0.45
-		var p_dist: float = _distance_to_player()
-		var want_sleep: bool = p_dist > SLEEP_DISTANCE
+		_check_timer = 0.55
+		var p_dist_sq: float = _distance_sq_to_player()
+		var want_sleep: bool = p_dist_sq > SLEEP_DIST_SQ
 		if want_sleep != _is_sleeping:
 			_is_sleeping = want_sleep
+			if not _is_sleeping and terrain_ref != null:
+				global_position.y = terrain_ref.get_height(global_position.x, global_position.z)
 			if _rig != null:
 				_rig.visible = not _is_sleeping
+				_rig.set_animation_paused(_is_sleeping)
 		if _label != null:
-			_label.visible = (not _is_sleeping) and (p_dist <= LABEL_DISTANCE)
+			_label.visible = (not _is_sleeping) and (p_dist_sq <= LABEL_DIST_SQ)
+		if _is_sleeping:
+			_advance_virtual(0.55)
 
-	# 2. Virtually advance sleeping travelers cheaply so the world stays alive everywhere!
+	# 2. Sleeping travelers pause skeletal rigs & skip per-frame terrain queries completely!
 	if _is_sleeping:
-		_advance_virtual(delta)
 		return
 
 	# 3. Night-time lantern/torch toggle (~0.4 Hz)
@@ -176,14 +183,15 @@ func _process(delta: float) -> void:
 		_rig.set_locomotion_speed(0.72 if _is_avoiding else 0.36)
 
 
-func _advance_virtual(delta: float) -> void:
+func _advance_virtual(step_dt: float) -> void:
 	var cur_xz := Vector2(global_position.x, global_position.z)
 	var tgt_xz: Vector2 = waypoints[_wp_idx]
-	var next_xz: Vector2 = cur_xz.move_toward(tgt_xz, walk_speed * delta)
-	if next_xz.distance_to(tgt_xz) < 2.5:
+	var next_xz: Vector2 = cur_xz.move_toward(tgt_xz, walk_speed * step_dt)
+	if next_xz.distance_squared_to(tgt_xz) < 6.25:
 		_wp_idx = (_wp_idx + 1) % waypoints.size()
-	var ny: float = terrain_ref.get_height(next_xz.x, next_xz.y) if terrain_ref != null else global_position.y
-	global_position = Vector3(next_xz.x, ny, next_xz.y)
+	# Skip expensive terrain.get_height() while invisible/sleeping — snaps exact height upon waking!
+	global_position.x = next_xz.x
+	global_position.z = next_xz.y
 
 
 func _scan_nearby_monsters() -> void:
@@ -194,19 +202,24 @@ func _scan_nearby_monsters() -> void:
 	if tree == null:
 		return
 	for n in tree.get_nodes_in_group("enemies"):
-		if not (n is Node3D) or not is_instance_valid(n):
+		if not is_instance_valid(n) or not (n is Node3D):
 			continue
-		if n.has_method("is_alive") and not bool(n.call("is_alive")):
-			continue
-		var ep: Vector3 = (n as Node3D).global_position
-		var diff := Vector2(my_xz.x - ep.x, my_xz.y - ep.z)
-		var dist: float = diff.length()
-		if dist < MONSTER_AVOID_RADIUS and dist > 0.05:
+		var n3: Node3D = n as Node3D
+		if not n3.visible:
+			continue # Sleeping distant enemies cannot threaten an awake traveler!
+		var ep: Vector3 = n3.global_position
+		var dx: float = my_xz.x - ep.x
+		var dz: float = my_xz.y - ep.z
+		var dist_sq: float = dx * dx + dz * dz
+		if dist_sq < MONSTER_AVOID_SQ and dist_sq > 0.0025:
+			if n.has_method("is_alive") and not bool(n.call("is_alive")):
+				continue
+			var dist: float = sqrt(dist_sq)
 			threat_found = true
 			var strength: float = clampf((MONSTER_AVOID_RADIUS - dist) / MONSTER_AVOID_RADIUS, 0.15, 1.0)
 			if dist < MONSTER_PANIC_RADIUS:
 				strength *= 1.85
-			repel += diff.normalized() * strength
+			repel += Vector2(dx / dist, dz / dist) * strength
 	_is_avoiding = threat_found
 	_avoid_vec = repel
 
@@ -215,13 +228,19 @@ func _is_point_near_monster(pt: Vector2, radius: float) -> bool:
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return false
+	var rad_sq: float = radius * radius
 	for n in tree.get_nodes_in_group("enemies"):
-		if not (n is Node3D) or not is_instance_valid(n):
+		if not is_instance_valid(n) or not (n is Node3D):
 			continue
-		if n.has_method("is_alive") and not bool(n.call("is_alive")):
+		var n3: Node3D = n as Node3D
+		if not n3.visible:
 			continue
-		var ep: Vector3 = (n as Node3D).global_position
-		if pt.distance_to(Vector2(ep.x, ep.z)) < radius:
+		var ep: Vector3 = n3.global_position
+		var dx: float = pt.x - ep.x
+		var dz: float = pt.y - ep.z
+		if (dx * dx + dz * dz) < rad_sq:
+			if n.has_method("is_alive") and not bool(n.call("is_alive")):
+				continue
 			return true
 	return false
 
@@ -241,11 +260,13 @@ func _sync_night_torch() -> void:
 		_rig.toggle_torch()
 
 
-func _distance_to_player() -> float:
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return 9999.0
-	var p: Node = tree.get_first_node_in_group("player")
-	if p is Node3D and is_instance_valid(p):
-		return global_position.distance_to((p as Node3D).global_position)
-	return 9999.0
+func _distance_sq_to_player() -> float:
+	if not is_instance_valid(_player_ref):
+		var tree: SceneTree = get_tree()
+		if tree != null:
+			var p: Node = tree.get_first_node_in_group("player")
+			if p is Node3D:
+				_player_ref = p as Node3D
+	if is_instance_valid(_player_ref):
+		return global_position.distance_squared_to(_player_ref.global_position)
+	return 99999999.0

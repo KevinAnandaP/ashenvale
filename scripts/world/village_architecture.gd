@@ -45,12 +45,35 @@ static func _put(parent: Node3D, full_path: String, pos: Vector3, yaw_deg: float
 	return inst
 
 
+static func _apply_mesh_perf(node: Node, vis_end: float, cast_shadows: bool) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		mi.visibility_range_end = vis_end
+		mi.visibility_range_end_margin = clampf(vis_end * 0.16, 4.0, 22.0)
+		mi.set_meta("tight_vis_range", vis_end)
+		if not cast_shadows:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_apply_mesh_perf(child, vis_end, cast_shadows)
+
+
 static func _v(parent: Node3D, fname: String, pos: Vector3, yaw_deg: float = 0.0, sc: Vector3 = Vector3.ONE) -> Node3D:
-	return _put(parent, V_DIR + fname, pos, yaw_deg, sc)
+	var inst: Node3D = _put(parent, V_DIR + fname, pos, yaw_deg, sc)
+	var no_shadow: bool = fname.begins_with("Floor_") or fname.begins_with("HoleCover_") or fname.begins_with("Prop_Brick") or fname.begins_with("Prop_Vine") or fname.begins_with("Corner_Interior")
+	var v_end: float = 68.0 if no_shadow else 210.0
+	_apply_mesh_perf(inst, v_end, not no_shadow)
+	return inst
 
 
 static func _p(parent: Node3D, fname: String, pos: Vector3, yaw_deg: float = 0.0, sc: Vector3 = Vector3.ONE) -> Node3D:
-	return _put(parent, P_DIR + fname, pos, yaw_deg, sc)
+	var inst: Node3D = _put(parent, P_DIR + fname, pos, yaw_deg, sc)
+	# Interior props & small wall lanterns never need long-range draw calls or shadow-map passes!
+	var is_exterior_lantern: bool = fname == "Lantern_Wall.gltf"
+	var v_end: float = 75.0 if is_exterior_lantern else 26.0
+	_apply_mesh_perf(inst, v_end, false)
+	return inst
 
 
 static func _add_box_col(body: StaticBody3D, pos: Vector3, sz: Vector3, rot_x_deg: float = 0.0) -> void:

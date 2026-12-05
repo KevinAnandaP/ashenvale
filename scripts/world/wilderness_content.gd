@@ -21,6 +21,7 @@ const ROAD_STONES: PackedStringArray = [
 ]
 
 static var _packed_cache: Dictionary = {}
+static var _shared_flame_mesh: SphereMesh = null
 
 
 static func _load_pk(path: String) -> PackedScene:
@@ -32,6 +33,20 @@ static func _load_pk(path: String) -> PackedScene:
 	if pk != null:
 		_packed_cache[path] = pk
 	return pk
+
+
+static func _apply_prop_perf(node: Node, vis_end: float, cast_shadows: bool) -> void:
+	if node == null:
+		return
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		mi.visibility_range_end = vis_end
+		mi.visibility_range_end_margin = clampf(vis_end * 0.16, 6.0, 20.0)
+		mi.set_meta("tight_vis_range", vis_end)
+		if not cast_shadows:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for child in node.get_children():
+		_apply_prop_perf(child, vis_end, cast_shadows)
 
 
 static func _place_prop(
@@ -51,6 +66,8 @@ static func _place_prop(
 	inst.rotation_degrees.y = yaw_deg
 	inst.scale = sc
 	parent.add_child(inst)
+	var is_small: bool = (not with_col) or full_path.contains("Candle") or full_path.contains("Bucket") or full_path.contains("Chain") or full_path.contains("Vase") or full_path.contains("Brick") or full_path.contains("Vine") or full_path.contains("Floor_")
+	_apply_prop_perf(inst, 62.0 if is_small else 150.0, not is_small)
 	if with_col:
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
@@ -89,18 +106,22 @@ static func _place_torch_post(parent: Node3D, terrain: StylizedTerrain, wx: floa
 	_place_prop(post_root, V_DIR + "Corner_Exterior_Wood.gltf", Vector3(0.0, -0.15, 0.0), 0.0, Vector3(0.82, 0.64, 0.82), false)
 	_place_prop(post_root, P_DIR + "Torch_Metal.gltf", Vector3(0.0, 1.46, 0.09), 0.0, Vector3(1.12, 1.12, 1.12), false)
 
+	if _shared_flame_mesh == null:
+		_shared_flame_mesh = SphereMesh.new()
+		_shared_flame_mesh.radius = 0.095
+		_shared_flame_mesh.height = 0.22
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.albedo_color = Color(1.0, 0.82, 0.28)
+		fm.emission_enabled = true
+		fm.emission = Color(1.0, 0.56, 0.12)
+		fm.emission_energy_multiplier = 4.2
+		_shared_flame_mesh.material = fm
 	var flame := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.095
-	sp.height = 0.22
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = Color(1.0, 0.82, 0.28)
-	fm.emission_enabled = true
-	fm.emission = Color(1.0, 0.56, 0.12)
-	fm.emission_energy_multiplier = 4.2
-	sp.material = fm
-	flame.mesh = sp
+	flame.mesh = _shared_flame_mesh
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.visibility_range_end = 90.0
+	flame.set_meta("tight_vis_range", 90.0)
 	flame.position = Vector3(0.0, 1.90, 0.44)
 	post_root.add_child(flame)
 
@@ -133,9 +154,10 @@ static func populate_chunk_content(
 	if terrain == null or road_net == null:
 		return
 
-	# 1. Organic Road Stepping Stones & Roadside Torch Milestones across ALL curved roads & hunter spurs!
+	# 1. Batched MultiMesh Organic Road Stepping Stones & Roadside Torch Milestones!
 	var placed_road_torch: bool = false
 	var placed_road_stop: bool = false
+	var stone_batches: Dictionary = {} # gltf_path -> Array[Transform3D]
 	var step_grid: float = 6.2
 	var cols: int = int(chunk_size / step_grid)
 	for gz in cols:
@@ -148,11 +170,22 @@ static func populate_chunk_content(
 				continue
 			var road_d: float = road_net.sample_road_distance(sx, sz)
 			if road_d < 1.65:
-				# Place terrain-aligned stepping stone following exact road tangent!
+				# Collect stepping stone transform into a single GPU-instanced MultiMesh batch (40 draw calls -> 3!)
 				if rng.randf() < 0.48:
 					var tan_v: Vector3 = road_net.get_road_tangent(sx, sz)
 					var stone: String = ROAD_STONES[(gx * 7 + gz * 13 + absi(coord.x + coord.y)) % ROAD_STONES.size()]
-					_place_slope_aligned_stone(chunk_node, terrain, N_DIR + stone, sx, sz, tan_v)
+					var full_s: String = N_DIR + stone
+					var up: Vector3 = terrain.get_terrain_normal(sx, sz)
+					var fwd: Vector3 = (tan_v - up * tan_v.dot(up)).normalized()
+					if fwd.length_squared() < 0.01:
+						fwd = Vector3.FORWARD
+					var right: Vector3 = up.cross(fwd).normalized()
+					fwd = right.cross(up).normalized()
+					var xf := Transform3D(Basis(right, up, fwd).scaled(Vector3(1.22, 1.75, 1.22)), Vector3(sx, terrain.get_height(sx, sz) - 0.04, sz))
+					if not stone_batches.has(full_s):
+						stone_batches[full_s] = []
+					var raw_arr: Array = stone_batches[full_s] as Array
+					raw_arr.append(xf)
 			elif road_d >= 4.9 and road_d <= 6.8 and not road_net.is_near_any_hub(pos2, 30.0):
 				if not placed_road_torch and rng.randf() < 0.075:
 					placed_road_torch = true
@@ -167,12 +200,19 @@ static func populate_chunk_content(
 					_build_roadside_waystop(chunk_node, terrain, sx, sz, yaw, rng)
 					out_clear_zones.append(Vector3(sx, sz, 6.2))
 
+	for s_path in stone_batches.keys():
+		var src_arr: Array = stone_batches[s_path] as Array
+		var batch_xfs: Array[Transform3D] = []
+		for item in src_arr:
+			batch_xfs.append(item as Transform3D)
+		terrain.scatter_multimesh(str(s_path), batch_xfs, Color.WHITE, chunk_node, false, 72.0)
+
 	# 2. Guaranteed Randomized Wilderness Micro-POIs (1 to 2 distinct discoveries per chunk -> ZERO empty land!)
 	var chunk_center := Vector2(ox + chunk_size * 0.5, oz + chunk_size * 0.5)
 	if chunk_center.length() > 1070.0:
 		return # Steep outer mountain rim stays wild rocky peaks
 
-	var desired_pois: int = 2 if rng.randf() < 0.58 else 1
+	var desired_pois: int = 2 if rng.randf() < 0.45 else 1
 	var built_pois: int = 0
 	for _try_i in 10:
 		if built_pois >= desired_pois:
@@ -202,8 +242,8 @@ static func populate_chunk_content(
 		var biome_id: String = _detect_biome(terrain, px, pz)
 		var yaw_deg: float = rng.randf_range(0.0, 360.0)
 		var tmpl: int = rng.randi_range(0, 7)
-		# Only spawn an enterable hermit cabin on gently sloping clearings (< 0.095 slope) so floor sits flush!
-		if tmpl == 6 and (slope > 0.095 or rng.randf() > 0.42):
+		# Only spawn an enterable hermit cabin on gently sloping clearings (< 0.095 slope) at ~14% chance to keep chunk builds snappy!
+		if tmpl == 6 and (slope > 0.095 or rng.randf() > 0.24):
 			tmpl = rng.randi_range(0, 5)
 
 		var clear_r: float = _build_micro_poi_template(chunk_node, terrain, px, pz, yaw_deg, tmpl, biome_id, rng, coord)

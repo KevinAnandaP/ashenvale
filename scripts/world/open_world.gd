@@ -106,6 +106,11 @@ var _desert_rock_tex: Texture2D = null
 var _packed_cache: Dictionary = {}
 var _convex_shape_cache: Dictionary = {} # path -> Array of {shape: Shape3D, xform: Transform3D}
 var _trunk_shape_cache: Dictionary = {}  # path -> Dictionary {radius: float, height: float, center_xz: Vector2}
+var _foliage_mat_cache: Dictionary = {}  # tex_path|tint_hex -> ShaderMaterial (batches all biome trees!)
+var _desert_rock_mat_cache: Dictionary = {} # mat_rid -> StandardMaterial3D (batches all desert rocks!)
+var _shared_smoke_proc: ParticleProcessMaterial = null
+var _shared_smoke_quad: QuadMesh = null
+var _shared_torch_flame: SphereMesh = null
 
 var _streamed_chunks: Dictionary = {} # Vector2i -> Node3D
 var _chunk_queue: Array[Vector2i] = []
@@ -167,7 +172,7 @@ func _ready() -> void:
 	_spawn_world_enemies_and_bosses()
 	_spawn_traveling_npcs()
 	_setup_ambient_world_particles()
-	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 512)
+	_map_texture = WorldMapCanvas.bake_terrain_map_texture(terrain, 384)
 
 	var ground_y: float = terrain.get_height(spawn_x, spawn_z)
 	var spawn_y: float = maxf(ground_y + 0.15, GameManager.saved_player_pos.y + 0.08) if restore_saved else (ground_y + 0.15)
@@ -267,11 +272,13 @@ func _apply_render_distance_settings(refresh_chunks: bool) -> void:
 	if player != null and player.camera != null:
 		player.camera.far = lerpf(680.0, 1800.0, t_norm)
 
-	# Update visibility ranges on already-loaded chunks immediately when sliding Render Distance!
+	# Update visibility ranges on already-loaded chunks & ALL 28 world landmarks immediately!
 	for key in _streamed_chunks.keys():
 		var cnode: Node3D = _streamed_chunks[key] as Node3D
 		if is_instance_valid(cnode):
 			_apply_chunk_vis_ranges(cnode)
+	if landmarks_root != null:
+		_apply_chunk_vis_ranges(landmarks_root)
 
 	if refresh_chunks and player != null:
 		var pc := Vector2i(int(floor(player.global_position.x / CHUNK_SIZE)), int(floor(player.global_position.z / CHUNK_SIZE)))
@@ -291,11 +298,22 @@ func _apply_chunk_vis_ranges(node: Node) -> void:
 			var v_end: float = minf(_grass_vis_range, 58.0) if is_short else _grass_vis_range
 			mmi.visibility_range_end = v_end
 			mmi.visibility_range_end_margin = clampf(v_end * 0.18, 10.0, 22.0)
+		elif child is GPUParticles3D:
+			var gp: GPUParticles3D = child as GPUParticles3D
+			gp.visibility_range_end = minf(95.0, _prop_vis_range)
+			gp.visibility_range_end_margin = 16.0
 		elif child is MeshInstance3D:
 			var mi: MeshInstance3D = child as MeshInstance3D
 			if not mi.has_meta("is_terrain_mesh"):
-				mi.visibility_range_end = _prop_vis_range
-				mi.visibility_range_end_margin = 24.0
+				var tight_v: float = float(mi.get_meta("tight_vis_range", 9999.0))
+				var v_end: float = minf(_prop_vis_range, tight_v)
+				mi.visibility_range_end = v_end
+				mi.visibility_range_end_margin = clampf(v_end * 0.16, 4.0, 24.0)
+		elif child is Node3D:
+			# Skip recursing inside sleeping NPCs/enemies whose own visibility handles culling
+			if not (child is VillageNPC) and not (child is TravelingNPC):
+				if child.get_child_count() > 0:
+					_apply_chunk_vis_ranges(child)
 		elif child.get_child_count() > 0:
 			_apply_chunk_vis_ranges(child)
 
@@ -1680,19 +1698,22 @@ func _place_torch_post(parent: Node3D, x: float, z: float, yaw_deg: float, track
 	# Wall-mounted Torch_Metal bracket attached cleanly to the upper face of the wooden post!
 	_place_in(post_root, "res://assets/models/props/Torch_Metal.gltf", Vector3(0.0, 1.48, 0.09), 0.0, Vector3(1.15, 1.15, 1.15), false)
 
-	# Glowing flame core inside the torch brazier cup
+	# Glowing flame core inside the torch brazier cup (shared SphereMesh + shadow off!)
+	if _shared_torch_flame == null:
+		_shared_torch_flame = SphereMesh.new()
+		_shared_torch_flame.radius = 0.10
+		_shared_torch_flame.height = 0.24
+		var fm := StandardMaterial3D.new()
+		fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fm.albedo_color = Color(1.0, 0.82, 0.28)
+		fm.emission_enabled = true
+		fm.emission = Color(1.0, 0.56, 0.12)
+		fm.emission_energy_multiplier = 4.5
+		_shared_torch_flame.material = fm
 	var flame := MeshInstance3D.new()
-	var sp := SphereMesh.new()
-	sp.radius = 0.10
-	sp.height = 0.24
-	var fm := StandardMaterial3D.new()
-	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.albedo_color = Color(1.0, 0.82, 0.28)
-	fm.emission_enabled = true
-	fm.emission = Color(1.0, 0.56, 0.12)
-	fm.emission_energy_multiplier = 4.5
-	sp.material = fm
-	flame.mesh = sp
+	flame.mesh = _shared_torch_flame
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.set_meta("tight_vis_range", 95.0)
 	flame.position = Vector3(0.0, 1.92, 0.45)
 	post_root.add_child(flame)
 
@@ -1759,32 +1780,34 @@ func _make_soft_circle_tex() -> GradientTexture2D:
 
 
 func _make_smoke_particles() -> GPUParticles3D:
+	if _shared_smoke_proc == null:
+		_shared_smoke_proc = ParticleProcessMaterial.new()
+		_shared_smoke_proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		_shared_smoke_proc.emission_sphere_radius = 0.22
+		_shared_smoke_proc.direction = Vector3(0.2, 1.0, 0.1)
+		_shared_smoke_proc.spread = 15.0
+		_shared_smoke_proc.initial_velocity_min = 0.9
+		_shared_smoke_proc.initial_velocity_max = 1.5
+		_shared_smoke_proc.gravity = Vector3(0.15, 0.1, 0.0)
+		_shared_smoke_proc.scale_min = 0.8
+		_shared_smoke_proc.scale_max = 2.2
+	if _shared_smoke_quad == null:
+		_shared_smoke_quad = QuadMesh.new()
+		_shared_smoke_quad.size = Vector2(0.75, 0.75)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_texture = _make_soft_circle_tex()
+		mat.albedo_color = Color(0.78, 0.80, 0.84, 0.30)
+		_shared_smoke_quad.material = mat
 	var p := GPUParticles3D.new()
-	p.amount = 18
+	p.amount = 14
 	p.lifetime = 3.8
-	var proc := ParticleProcessMaterial.new()
-	proc.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	proc.emission_sphere_radius = 0.22
-	proc.direction = Vector3(0.2, 1.0, 0.1)
-	proc.spread = 15.0
-	proc.initial_velocity_min = 0.9
-	proc.initial_velocity_max = 1.5
-	proc.gravity = Vector3(0.15, 0.1, 0.0)
-	proc.scale_min = 0.8
-	proc.scale_max = 2.2
-	p.process_material = proc
-
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.75, 0.75)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_texture = _make_soft_circle_tex()
-	mat.albedo_color = Color(0.76, 0.78, 0.82, 0.34)
-	mat.roughness = 1.0
-	quad.material = mat
-	p.draw_pass_1 = quad
+	p.process_material = _shared_smoke_proc
+	p.draw_pass_1 = _shared_smoke_quad
+	p.visibility_range_end = 95.0
+	p.visibility_range_end_margin = 16.0
 	return p
 
 
@@ -1800,12 +1823,16 @@ func _apply_tree_foliage(node: Node, tint: Color) -> void:
 				var mname: String = sm.resource_name.to_lower()
 				if mname.contains("leaves") or mname.contains("leaf") or mname.contains("pine"):
 					if _foliage_shader != null and sm.albedo_texture != null:
-						var sh := ShaderMaterial.new()
-						sh.shader = _foliage_shader
-						sh.set_shader_parameter("leaf_texture", sm.albedo_texture)
-						sh.set_shader_parameter("color_top", tint)
-						sh.set_shader_parameter("color_bottom", tint.darkened(0.38))
-						sh.set_shader_parameter("wind_strength", 0.085)
+						var key: String = str(sm.albedo_texture.get_rid().get_id()) + "|" + tint.to_html()
+						var sh: ShaderMaterial = _foliage_mat_cache.get(key, null) as ShaderMaterial
+						if sh == null:
+							sh = ShaderMaterial.new()
+							sh.shader = _foliage_shader
+							sh.set_shader_parameter("leaf_texture", sm.albedo_texture)
+							sh.set_shader_parameter("color_top", tint)
+							sh.set_shader_parameter("color_bottom", tint.darkened(0.38))
+							sh.set_shader_parameter("wind_strength", 0.085)
+							_foliage_mat_cache[key] = sh
 						mi.set_surface_override_material(surf, sh)
 	for child in node.get_children():
 		_apply_tree_foliage(child, tint)
@@ -1819,9 +1846,13 @@ func _override_albedo_texture(node: Node, tex: Texture2D) -> void:
 		for surf in mi.get_surface_override_material_count():
 			var mat: Material = mi.get_active_material(surf)
 			if mat is StandardMaterial3D:
-				var dup: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
-				dup.albedo_texture = tex
-				mi.set_surface_override_material(surf, dup)
+				var key: String = str(mat.get_rid().get_id()) + "|" + str(tex.get_rid().get_id())
+				var cached_m: StandardMaterial3D = _desert_rock_mat_cache.get(key, null) as StandardMaterial3D
+				if cached_m == null:
+					cached_m = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					cached_m.albedo_texture = tex
+					_desert_rock_mat_cache[key] = cached_m
+				mi.set_surface_override_material(surf, cached_m)
 	for child in node.get_children():
 		_override_albedo_texture(child, tex)
 

@@ -8,10 +8,14 @@ extends RefCounted
 const SKY_SHADER_PATH := "res://assets/shaders/sky/shader/main.gdshader"
 const CLOUD_01_PATH := "res://assets/shaders/sky/textures/clouds/clouds_01.tres"
 const CLOUD_02_PATH := "res://assets/shaders/sky/textures/clouds/clouds_02.tres"
+const CLOUD_03_PATH := "res://assets/shaders/sky/textures/clouds/clouds_03.tres"
+const CLOUD_04_PATH := "res://assets/shaders/sky/textures/clouds/clouds_04.tres"
 const CLOUD_05_PATH := "res://assets/shaders/sky/textures/clouds/clouds_05.tres"
+const CLOUD_06_PATH := "res://assets/shaders/sky/textures/clouds/clouds_06.tres"
+const CLOUD_07_PATH := "res://assets/shaders/sky/textures/clouds/clouds_07.tres"
 
 
-static func apply_to_environment(world_env: WorldEnvironment, cloud_density: float = 0.60) -> ShaderMaterial:
+static func apply_to_environment(world_env: WorldEnvironment, cloud_density: float = 0.60, cloud_preset: int = 0) -> ShaderMaterial:
 	if world_env == null or world_env.environment == null:
 		return null
 	if not ResourceLoader.exists(SKY_SHADER_PATH):
@@ -35,11 +39,22 @@ static func apply_to_environment(world_env: WorldEnvironment, cloud_density: flo
 	mat.set_shader_parameter("use_directional_light", true)
 	mat.set_shader_parameter("horizon_exponent", 2.2)
 
-	# Layered drifting fluffy clouds (density < 0.7 keeps wide open blue sky so Sun & Moon shine clearly!)
-	if ResourceLoader.exists(CLOUD_01_PATH):
-		mat.set_shader_parameter("cloud_tex_01", load(CLOUD_01_PATH))
-	if ResourceLoader.exists(CLOUD_02_PATH):
-		mat.set_shader_parameter("cloud_tex_02", load(CLOUD_02_PATH))
+	# Layered drifting fluffy clouds using all 7 curated cloud noise presets across scenes!
+	var c1: String = CLOUD_01_PATH
+	var c2: String = CLOUD_02_PATH
+	if cloud_preset == 1:
+		c1 = CLOUD_03_PATH
+		c2 = CLOUD_04_PATH
+	elif cloud_preset == 2:
+		c1 = CLOUD_06_PATH
+		c2 = CLOUD_07_PATH
+	elif cloud_preset == 3:
+		c1 = CLOUD_05_PATH
+		c2 = CLOUD_02_PATH
+	if ResourceLoader.exists(c1):
+		mat.set_shader_parameter("cloud_tex_01", load(c1))
+	if ResourceLoader.exists(c2):
+		mat.set_shader_parameter("cloud_tex_02", load(c2))
 	mat.set_shader_parameter("cloud_color", Color(0.96, 0.97, 0.99, 1.0))
 	mat.set_shader_parameter("cloud_tiling", Vector2(1.15, 1.15))
 	mat.set_shader_parameter("wind_speed", Vector2(0.16, 0.08))

@@ -3,13 +3,28 @@ extends Node
 ## Helton Yan Pixel Combat SFX groups (72 .wav variations) with volume settings.
 
 const UI_SOUNDS: Dictionary = {
-	"cursor": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cursor - 1.ogg",
-	"select": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Select - 1.ogg",
-	"cancel": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cancel - 1.ogg",
-	"error": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Error - 1.ogg",
-	"popup_open": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Popup Open - 1.ogg",
-	"popup_close": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Popup Close - 1.ogg",
-	"swipe": "res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Swipe - 1.ogg",
+	"cursor": [
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cursor - 1.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cursor - 2.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cursor - 3.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cursor - 4.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cursor - 5.ogg",
+	],
+	"select": [
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Select - 1.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Select - 2.ogg",
+	],
+	"cancel": [
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cancel - 1.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Cancel - 2.ogg",
+	],
+	"error": ["res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Error - 1.ogg"],
+	"popup_open": ["res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Popup Open - 1.ogg"],
+	"popup_close": ["res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Popup Close - 1.ogg"],
+	"swipe": [
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Swipe - 1.ogg",
+		"res://assets/audio/ui/JDSherbert - Ultimate UI SFX Pack - Swipe - 2.ogg",
+	],
 }
 
 const SFX_PREFIXES: Dictionary = {
@@ -52,11 +67,16 @@ func _ready() -> void:
 		_players.append(p)
 
 	for key in UI_SOUNDS.keys():
-		var path: String = str(UI_SOUNDS[key])
-		if ResourceLoader.exists(path):
-			var s: AudioStream = load(path) as AudioStream
-			if s != null:
-				_ui_cache[key] = s
+		var paths: Array = UI_SOUNDS[key] as Array
+		var ui_list: Array[AudioStream] = []
+		for p_item in paths:
+			var path: String = str(p_item)
+			if ResourceLoader.exists(path):
+				var s: AudioStream = load(path) as AudioStream
+				if s != null:
+					ui_list.append(s)
+		if not ui_list.is_empty():
+			_ui_cache[key] = ui_list
 
 	for key in SFX_PREFIXES.keys():
 		var prefix: String = str(SFX_PREFIXES[key])
@@ -72,17 +92,24 @@ func _ready() -> void:
 
 
 func get_loaded_counts() -> Vector2i:
+	var ui_total: int = 0
+	for key in _ui_cache.keys():
+		var ulist: Array = _ui_cache[key] as Array
+		ui_total += ulist.size()
 	var sfx_total: int = 0
 	for key in _sfx_cache.keys():
 		var list: Array = _sfx_cache[key] as Array
 		sfx_total += list.size()
-	return Vector2i(_ui_cache.size(), sfx_total)
+	return Vector2i(ui_total, sfx_total)
 
 
 func play_ui(key: String, volume_db: float = -6.0, pitch_scale: float = 1.0) -> void:
 	if not _ui_cache.has(key):
 		return
-	var stream: AudioStream = _ui_cache[key] as AudioStream
+	var list: Array = _ui_cache[key] as Array
+	if list.is_empty():
+		return
+	var stream: AudioStream = list[randi() % list.size()] as AudioStream
 	if stream == null:
 		return
 	var vol_gain: float = float(SaveManager.settings.get("master_volume", 0.9)) * float(SaveManager.settings.get("ui_volume", 0.85))

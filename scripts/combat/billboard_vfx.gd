@@ -135,6 +135,36 @@ const PRESETS: Dictionary = {
 		"h": 6, "v": 5, "fps": 36.0, "px": 0.0110, "tint": Color(1.0, 0.68, 0.22),
 		"light_color": Color(1.0, 0.52, 0.14), "light_energy": 3.8, "light_range": 9.0,
 	},
+	"blood_impact": {
+		"path": "res://assets/vfx/vfx_free/Effect_BloodImpact_1_69x60.png",
+		"h": 6, "v": 5, "fps": 36.0, "px": 0.0160, "tint": Color(1.0, 0.34, 0.28),
+		"light_color": Color(0.95, 0.25, 0.22), "light_energy": 1.6, "light_range": 4.2,
+	},
+	"dithered_fire": {
+		"path": "res://assets/vfx/vfx_free/Effect_DitheredFire_1_517x246.png",
+		"h": 6, "v": 5, "fps": 34.0, "px": 0.0054, "tint": Color(1.0, 0.72, 0.28),
+		"light_color": Color(1.0, 0.48, 0.14), "light_energy": 3.2, "light_range": 8.0,
+	},
+	"explosion_2": {
+		"path": "res://assets/vfx/vfx_free/Effect_Explosion2_1_355x355.png",
+		"h": 6, "v": 5, "fps": 34.0, "px": 0.0068, "tint": Color(1.0, 0.78, 0.44),
+		"light_color": Color(1.0, 0.52, 0.18), "light_energy": 3.8, "light_range": 9.5,
+	},
+	"kaboom": {
+		"path": "res://assets/vfx/vfx_free/Effect_Kabooms_1_401x325.png",
+		"h": 6, "v": 5, "fps": 36.0, "px": 0.0065, "tint": Color(1.0, 0.86, 0.46),
+		"light_color": Color(1.0, 0.66, 0.22), "light_energy": 3.6, "light_range": 9.0,
+	},
+	"power_chords": {
+		"path": "res://assets/vfx/vfx_free/Effect_PowerChords_1_517x353.png",
+		"h": 6, "v": 5, "fps": 32.0, "px": 0.0052, "tint": Color(1.0, 0.90, 0.52),
+		"light_color": Color(1.0, 0.84, 0.36), "light_energy": 3.0, "light_range": 7.5,
+	},
+	"worm_poison": {
+		"path": "res://assets/vfx/vfx_free/Effect_Worm_1_413x369.png",
+		"h": 6, "v": 5, "fps": 32.0, "px": 0.0060, "tint": Color(0.42, 0.96, 0.48),
+		"light_color": Color(0.32, 0.92, 0.44), "light_energy": 2.4, "light_range": 6.5,
+	},
 }
 
 static var _tex_cache: Dictionary = {}

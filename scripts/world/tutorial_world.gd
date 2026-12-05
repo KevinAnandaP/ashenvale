@@ -45,7 +45,7 @@ func _ready() -> void:
 	add_to_group("open_world")
 	add_to_group("tutorial_world")
 
-	_sky_mat = SkyController.apply_to_environment(world_env, 0.60)
+	_sky_mat = SkyController.apply_to_environment(world_env, 0.60, 2)
 	_apply_daylight()
 	_build_flat_arena()
 	_build_scenic_perimeter()

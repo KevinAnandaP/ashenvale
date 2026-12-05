@@ -1130,6 +1130,9 @@ func _die() -> void:
 	if am != null:
 		am.call("play_sfx", "enemy_death", -2.0 if is_boss else -5.0)
 	BillboardVFX.spawn(parent, "explosion_big" if is_boss else "dummy_stars", global_position + Vector3(0.0, 1.1, 0.0), 1.55 if is_boss else 1.1)
+	if is_boss:
+		BillboardVFX.spawn(parent, "explosion_2", global_position + Vector3(0.0, 1.4, 0.0), 1.45)
+		BillboardVFX.spawn(parent, "dithered_fire", global_position + Vector3(0.0, 0.9, 0.0), 1.35)
 
 	# Award XP & mark Boss victory!
 	var gm: Node = get_node_or_null("/root/GameManager")

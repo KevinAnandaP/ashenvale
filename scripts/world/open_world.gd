@@ -66,6 +66,29 @@ const ROCK_MODELS: Array[String] = [
 	"res://assets/models/nature/Rock_Medium_2.gltf",
 	"res://assets/models/nature/Rock_Medium_3.gltf",
 ]
+const PEBBLE_MODELS: PackedStringArray = [
+	"res://assets/models/nature/Pebble_Round_2.gltf",
+	"res://assets/models/nature/Pebble_Round_4.gltf",
+	"res://assets/models/nature/Pebble_Round_5.gltf",
+	"res://assets/models/nature/Pebble_Square_1.gltf",
+	"res://assets/models/nature/Pebble_Square_2.gltf",
+	"res://assets/models/nature/Pebble_Square_3.gltf",
+	"res://assets/models/nature/Pebble_Square_4.gltf",
+	"res://assets/models/nature/Pebble_Square_5.gltf",
+	"res://assets/models/nature/Pebble_Square_6.gltf",
+]
+const PETAL_MODELS: PackedStringArray = [
+	"res://assets/models/nature/Petal_1.gltf",
+	"res://assets/models/nature/Petal_2.gltf",
+	"res://assets/models/nature/Petal_3.gltf",
+	"res://assets/models/nature/Petal_4.gltf",
+	"res://assets/models/nature/Petal_5.gltf",
+]
+const EXTRA_ROAD_STONES: PackedStringArray = [
+	"res://assets/models/nature/RockPath_Round_Thin.gltf",
+	"res://assets/models/nature/RockPath_Square_Thin.gltf",
+	"res://assets/models/nature/RockPath_Square_Wide.gltf",
+]
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var sun: DirectionalLight3D = $Sun
@@ -523,7 +546,8 @@ func _build_chunk_at(coord: Vector2i) -> void:
 			var sx: float = rx + rng.randf_range(-0.55, 0.55)
 			var road_tan := Vector3(terrain.get_trail_center_x(rz + 1.5) - terrain.get_trail_center_x(rz - 1.5), 0.0, 3.0).normalized()
 			var pm: String = "RockPath_Round_Small_%d.gltf" % ((step_i % 3) + 1) if step_i % 2 == 0 else "RockPath_Square_Small_%d.gltf" % ((step_i % 3) + 1)
-			_place_slope_aligned(chunk_node, "res://assets/models/nature/" + pm, sx, rz, road_tan, Vector3(1.25, 1.8, 1.25), -0.05)
+			var stone_path: String = EXTRA_ROAD_STONES[(step_i + absi(coord.x)) % EXTRA_ROAD_STONES.size()] if step_i % 5 == 0 else ("res://assets/models/nature/" + pm)
+			_place_slope_aligned(chunk_node, stone_path, sx, rz, road_tan, Vector3(1.25, 1.8, 1.25), -0.05)
 
 		var ex: float = ox + float(step_i) * 3.6 + rng.randf_range(-0.4, 0.4)
 		var ez: float = terrain.get_crossroad_center_z(ex)
@@ -675,18 +699,23 @@ func _build_chunk_at(coord: Vector2i) -> void:
 
 	# Keep real shadows ON for grass, bushes, ferns & shrubs; skip shadow pass on flat 2cm flowers/clovers/pebbles!
 	var short_vis: float = minf(_grass_vis_range, 58.0)
+	var chunk_hash: int = absi(coord.x * 31 + coord.y * 17)
 	terrain.scatter_multimesh("res://assets/models/nature/Grass_Common_Short.gltf", short_green, Color(0.56, 0.94, 0.24), chunk_node, true, short_vis)
 	terrain.scatter_multimesh("res://assets/models/nature/Grass_Common_Tall.gltf", tall_green, Color(0.48, 0.86, 0.22), chunk_node, true)
 	terrain.scatter_multimesh("res://assets/models/nature/Grass_Wispy_Short.gltf", short_autumn, Color(0.98, 0.76, 0.22), chunk_node, true, short_vis)
 	terrain.scatter_multimesh("res://assets/models/nature/Grass_Wispy_Tall.gltf", tall_autumn, Color(0.96, 0.58, 0.16), chunk_node, true)
-	terrain.scatter_multimesh("res://assets/models/nature/Plant_7_Big.gltf", desert_shrubs, Color(0.86, 0.34, 0.14), chunk_node, true)
-	terrain.scatter_multimesh("res://assets/models/nature/Flower_3_Group.gltf", flowers_a, Color.WHITE, chunk_node, false, short_vis)
-	terrain.scatter_multimesh("res://assets/models/nature/Flower_4_Group.gltf", flowers_b, Color.WHITE, chunk_node, false, short_vis)
-	terrain.scatter_multimesh("res://assets/models/nature/Clover_1.gltf", clovers, Color.WHITE, chunk_node, false, short_vis)
+	var desert_model: String = "res://assets/models/nature/Plant_7_Big.gltf" if chunk_hash % 3 == 0 else ("res://assets/models/nature/Plant_7.gltf" if chunk_hash % 3 == 1 else "res://assets/models/nature/Plant_1.gltf")
+	terrain.scatter_multimesh(desert_model, desert_shrubs, Color(0.86, 0.34, 0.14), chunk_node, true)
+	var fl_a_model: String = "res://assets/models/nature/Flower_3_Group.gltf" if chunk_hash % 2 == 0 else "res://assets/models/nature/Flower_3_Single.gltf"
+	var fl_b_model: String = "res://assets/models/nature/Flower_4_Group.gltf" if chunk_hash % 3 == 0 else ("res://assets/models/nature/Flower_4_Single.gltf" if chunk_hash % 3 == 1 else PETAL_MODELS[chunk_hash % PETAL_MODELS.size()])
+	var clv_model: String = "res://assets/models/nature/Clover_1.gltf" if chunk_hash % 2 == 0 else "res://assets/models/nature/Clover_2.gltf"
+	terrain.scatter_multimesh(fl_a_model, flowers_a, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh(fl_b_model, flowers_b, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh(clv_model, clovers, Color.WHITE, chunk_node, false, short_vis)
 	terrain.scatter_multimesh("res://assets/models/nature/Fern_1.gltf", ferns, Color.WHITE, chunk_node, true)
 	terrain.scatter_multimesh("res://assets/models/nature/Bush_Common_Flowers.gltf", bushes, Color.WHITE, chunk_node, true)
 	terrain.scatter_multimesh("res://assets/models/nature/Mushroom_Common.gltf", mushrooms, Color.WHITE, chunk_node, false, short_vis)
-	terrain.scatter_multimesh("res://assets/models/nature/Pebble_Round_2.gltf", pebbles, Color.WHITE, chunk_node, false, short_vis)
+	terrain.scatter_multimesh(PEBBLE_MODELS[chunk_hash % PEBBLE_MODELS.size()], pebbles, Color.WHITE, chunk_node, false, short_vis)
 	_apply_chunk_vis_ranges(chunk_node)
 
 
@@ -1024,6 +1053,12 @@ func _build_major_world_landmarks() -> void:
 	_place_grounded("res://assets/models/village/Prop_Wagon.gltf", wb.x + 4.5, wb.y - 8.5, 28.0, Vector3.ONE, true, Vector3(2.4, 1.8, 4.0))
 	_place_grounded("res://assets/models/props/FarmCrate_Apple.gltf", wb.x - 5.2, wb.y + 4.0, 15.0, Vector3.ONE, true)
 	_place_grounded("res://assets/models/props/FarmCrate_Carrot.gltf", wb.x - 3.6, wb.y + 5.2, -20.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Table_Large.gltf", wb.x + 4.5, wb.y + 2.0, 15.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Chair_1.gltf", wb.x + 3.0, wb.y + 2.2, 80.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Stool.gltf", wb.x + 5.8, wb.y + 1.6, 0.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/Bucket_Wooden_1.gltf", wb.x - 6.0, wb.y - 2.0, 0.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/Bag.gltf", wb.x + 2.6, wb.y - 6.2, 45.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/Rope_1.gltf", wb.x + 3.4, wb.y - 6.8, 0.0, Vector3.ONE, false)
 	_place_torch_post(landmarks_root, wb.x - 4.0, wb.y - 6.0, 0.0)
 	_place_torch_post(landmarks_root, wb.x + 5.0, wb.y + 6.5, 180.0)
 	_spawn_loot_chest(
@@ -1044,7 +1079,15 @@ func _build_major_world_landmarks() -> void:
 	_build_complete_cottage(Vector3(gl.x + 10.5, terrain.get_height(gl.x + 10.5, gl.y + 7.5), gl.y + 7.5), -155.0)
 	_spawn_sanctuary_bonfire("Goldleaf Hearth", gl.x, gl.y)
 	_place_grounded("res://assets/models/props/Anvil.gltf", gl.x - 5.0, gl.y + 4.5, 30.0, Vector3(1.15, 1.15, 1.15), true)
+	_place_grounded("res://assets/models/props/Anvil_Log.gltf", gl.x - 6.3, gl.y + 5.0, 10.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/Barrel_Holder.gltf", gl.x - 3.0, gl.y - 6.0, 20.0, Vector3.ONE, true)
 	_place_grounded("res://assets/models/props/Cauldron.gltf", gl.x + 5.5, gl.y - 4.0, 0.0, Vector3(1.15, 1.15, 1.15), true)
+	_place_grounded("res://assets/models/props/Shelf_Small_Bottles.gltf", gl.x + 7.2, gl.y - 3.2, -120.0, Vector3.ONE, true)
+	_place_grounded("res://assets/models/props/BookStand.gltf", gl.x + 4.4, gl.y - 5.2, -135.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/CandleStick_Triple.gltf", gl.x + 4.8, gl.y + 3.6, 0.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/Vase_2.gltf", gl.x - 4.8, gl.y - 5.5, 0.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/Pot_1.gltf", gl.x + 2.2, gl.y + 4.8, 0.0, Vector3.ONE, false)
+	_place_grounded("res://assets/models/props/Mug.gltf", gl.x + 3.0, gl.y + 4.6, 0.0, Vector3.ONE, false)
 	_place_torch_post(landmarks_root, gl.x - 6.5, gl.y - 2.0, 45.0)
 	_place_torch_post(landmarks_root, gl.x + 6.5, gl.y + 3.0, -135.0)
 	_spawn_npc(

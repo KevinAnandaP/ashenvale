@@ -33,7 +33,7 @@ func _process(delta: float) -> void:
 
 
 func _setup_sky_shader() -> void:
-	_sky_mat = SkyController.apply_to_environment(world_env, 0.58)
+	_sky_mat = SkyController.apply_to_environment(world_env, 0.58, 1)
 	_refresh_sky_lighting()
 	if SaveManager != null and not SaveManager.settings_changed.is_connected(_refresh_sky_lighting):
 		SaveManager.settings_changed.connect(_refresh_sky_lighting)

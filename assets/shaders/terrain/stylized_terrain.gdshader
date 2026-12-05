@@ -35,7 +35,7 @@ uniform bool is_open_world = false;
 uniform bool is_horizon_backdrop = false;
 uniform vec4 active_bounds = vec4(-80.0, -80.0, 80.0, 80.0);
 uniform bool use_road_field = false;
-uniform sampler2D road_field_tex : filter_linear, repeat_clamp;
+uniform sampler2D road_field_tex : hint_default_white, filter_linear, repeat_disable;
 uniform float road_field_size = 2560.0;
 uniform float road_field_max_dist = 14.0;
 

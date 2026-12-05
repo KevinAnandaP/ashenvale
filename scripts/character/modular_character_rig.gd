@@ -422,9 +422,9 @@ func has_shield_equipped() -> bool:
 	return str(sdata.get("kind", "shield")) == "shield"
 
 
-## Returns true when the character is actively holding an off-hand Spellbook / Grimoire.
+## Returns true when the character has an off-hand Spellbook / Grimoire equipped (works even with Torch lit!).
 func has_book_equipped() -> bool:
-	if _weapons_sheathed or _torch_enabled or _current_offhand_id.is_empty():
+	if _weapons_sheathed or _current_offhand_id.is_empty():
 		return false
 	var gm: Node = get_node_or_null("/root/GameManager")
 	var shield_catalog: Dictionary = gm.get("SHIELD_CATALOG") as Dictionary if gm != null else {}
@@ -454,6 +454,8 @@ func toggle_torch() -> bool:
 	else:
 		if _left_weapon_node != null and not _weapons_sheathed:
 			_left_weapon_node.visible = true
+		elif not _weapons_sheathed and not _current_offhand_id.is_empty():
+			equip_weapons(_current_weapon_id, _current_offhand_id)
 	refresh_idle_stance(0.20)
 	return _torch_enabled
 

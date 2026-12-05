@@ -429,6 +429,7 @@ var equipped_combat_skills: Array[String] = ["cyclone_slash", "guardbreaker_slam
 var equipped_spell_skills: Array[String] = ["aegis_blessing", "arcane_mend"]
 var active_quests: Array[String] = ["bounty_scouts"]
 var completed_quests: Array[String] = []
+var _notified_ready_quests: Array[String] = []
 var opened_chests: Array[String] = []
 var defeated_bosses: Array[String] = []
 var tutorial_completed: bool = false
@@ -524,6 +525,7 @@ func apply_new_hero_profile(profile: Dictionary) -> void:
 			equipped_spell_skills = ["aegis_blessing", "arcane_mend"]
 	active_quests = ["bounty_scouts"]
 	completed_quests.clear()
+	_notified_ready_quests.clear()
 	opened_chests.clear()
 	defeated_bosses.clear()
 	weapon_upgrades.clear()
@@ -1129,13 +1131,27 @@ func claim_quest_reward(quest_id: String) -> bool:
 	return true
 
 
+func has_any_quest_ready_to_claim() -> bool:
+	for qid in QUEST_ORDER:
+		if completed_quests.has(qid):
+			continue
+		var prog: Dictionary = get_quest_progress(qid)
+		if bool(prog.get("ready", false)):
+			return true
+	return false
+
+
 func _check_active_quest_notifications() -> void:
 	quests_changed.emit()
 	for qid in active_quests:
+		if _notified_ready_quests.has(qid):
+			continue
 		var prog: Dictionary = get_quest_progress(qid)
 		if bool(prog.get("ready", false)):
+			_notified_ready_quests.append(qid)
 			var title: String = str((QUEST_CATALOG.get(qid, {}) as Dictionary).get("title", qid))
-			notify("Bounty Ready to Claim at Rowan: %s!" % title)
+			AudioManager.play_sfx("coin", -3.0)
+			notify("✓ QUEST COMPLETE: %s — Return to Rowan to claim reward!" % title)
 			break
 
 

@@ -165,6 +165,7 @@ func refresh_hero_appearance() -> void:
 	if gm == null or hero_rig == null:
 		return
 	var was_sheathed: bool = hero_rig.is_weapons_sheathed()
+	var was_torch: bool = hero_rig.is_torch_enabled()
 	hero_rig.apply_profile(
 		gm.get("hero_profile") as Dictionary,
 		str(gm.get("equipped_weapon_id")),
@@ -172,6 +173,9 @@ func refresh_hero_appearance() -> void:
 	)
 	if was_sheathed:
 		hero_rig.set_weapons_sheathed(true)
+	if was_torch and not hero_rig.is_torch_enabled():
+		hero_rig.toggle_torch()
+		torch_state_changed.emit(true)
 
 
 func set_rpg_modal_open(open: bool) -> void:
@@ -1710,9 +1714,7 @@ func _ensure_book_for_spell() -> bool:
 		return false
 	if hero_rig.is_weapons_sheathed():
 		hero_rig.set_weapons_sheathed(false)
-	if hero_rig.is_torch_enabled():
-		hero_rig.toggle_torch()
-		torch_state_changed.emit(false)
+	# Keep handheld Torch lit while channeling Grimoire spells so players never lose light in the dark!
 	_emit_attuned_skills_state()
 	return hero_rig.has_book_equipped()
 
@@ -1930,6 +1932,7 @@ func _cast_skill_by_id(sid: String) -> void:
 			BillboardVFX.spawn(get_parent(), "sanctuary_ring", global_position + Vector3(0.0, 1.05, 0.0), 1.45)
 			if _aegis_aura_vfx != null and is_instance_valid(_aegis_aura_vfx):
 				_aegis_aura_vfx.queue_free()
+			BillboardVFX.spawn(get_parent(), "power_chords", global_position + Vector3(0.0, 1.15, 0.0), 1.25)
 			_aegis_aura_vfx = BillboardVFX.spawn(self, "aegis_aura", global_position + Vector3(0.0, 1.10, 0.0), 1.0, AEGIS_DURATION)
 			if _aegis_aura_vfx != null:
 				_aegis_aura_vfx.position = Vector3(0.0, 1.10, 0.0)
@@ -2048,6 +2051,7 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 	if mode == "briar_eruption":
 		var target_pos: Vector3 = _find_spell_target_pos(16.0, 8.0)
 		BillboardVFX.spawn(world_node, "nature_tentacles", target_pos + Vector3(0.0, 0.85, 0.0), 1.45)
+		BillboardVFX.spawn(world_node, "worm_poison", target_pos + Vector3(0.0, 0.65, 0.0), 1.15)
 		BillboardVFX.spawn(world_node, "nature_burst", target_pos + Vector3(0.0, 0.55, 0.0), 1.55)
 		var am_n: Node = _am()
 		if am_n != null:
@@ -2146,6 +2150,7 @@ func _execute_attack_payload(payload: Dictionary) -> void:
 		BillboardVFX.spawn(world_node, "heavy_hit", slam_pos, 1.40)
 		if custom_kind == "breaker":
 			BillboardVFX.spawn(world_node, "sanctuary_ring", slam_pos + Vector3(0.0, 0.15, 0.0), 1.45)
+			BillboardVFX.spawn(world_node, "kaboom", slam_pos + Vector3(0.0, 0.55, 0.0), 1.20)
 		add_camera_shake(0.24 if custom_kind == "breaker" else 0.18)
 		var am_slam: Node = _am()
 		if am_slam != null:
@@ -2223,6 +2228,8 @@ func _damage_targets_in_sphere(
 		tgt.call("take_damage", damage, push, dmg_kind, is_heavy)
 		if dmg_kind == "normal" or dmg_kind == "crit":
 			BillboardVFX.spawn(get_parent(), "heavy_hit" if is_heavy else "slash_hit", hit_vfx_pos, 1.15 if is_heavy else 0.9)
+			if dmg_kind == "crit":
+				BillboardVFX.spawn(get_parent(), "blood_impact", hit_vfx_pos, 1.25)
 	return damaged.size()
 
 

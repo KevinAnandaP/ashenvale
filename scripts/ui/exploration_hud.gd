@@ -176,6 +176,9 @@ var _rpg_modals: RPGModals = null
 var _inv_pause_btn: Button = null
 var _world_jump_btn: Button = null
 var _is_tutorial_mode: bool = false
+var _quest_panel: PanelContainer = null
+var _quest_header_lbl: Label = null
+var _quest_list_box: VBoxContainer = null
 
 
 func _ready() -> void:
@@ -311,6 +314,7 @@ func _ready() -> void:
 	GameManager.offhand_changed.connect(_on_offhand_changed)
 	GameManager.loadout_changed.connect(_on_loadout_changed)
 	GameManager.inventory_changed.connect(_refresh_gold_and_weight)
+	GameManager.quests_changed.connect(_refresh_quest_tracker)
 	GameManager.gold_changed.connect(_on_gold_changed)
 	GameManager.potion_changed.connect(_on_potion_changed)
 	GameManager.flask_changed.connect(_on_flask_changed)
@@ -379,6 +383,9 @@ func _ready() -> void:
 		pause_box.add_child(_world_jump_btn)
 		pause_box.move_child(_world_jump_btn, menu_btn.get_index())
 
+	# Live Active Quest Tracker Card (compact panel beneath Top-Left Vitals!)
+	_build_quest_tracker_hud()
+
 	# Controller-first RPG Modals (Inventory, Blacksmith Forge, Alchemy Apothecary, Bounty Board)
 	_rpg_modals = RPGModals.new()
 	root_control.add_child(_rpg_modals)
@@ -390,14 +397,128 @@ func _ready() -> void:
 	_refresh_bars()
 	_refresh_combat_loadout(GameManager.get_equipped_weapon())
 	_refresh_gold_and_weight()
+	_refresh_quest_tracker()
 	_on_flask_changed(GameManager.potions, GameManager.max_potions)
 	_refresh_input_glyphs()
 	_rebuild_loadout_lists()
 
 
+func _build_quest_tracker_hud() -> void:
+	_quest_panel = PanelContainer.new()
+	_quest_panel.add_theme_stylebox_override("panel", UIThemeFactory.make_compact_hud_panel_style())
+	_quest_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_quest_panel.offset_left = 14.0
+	_quest_panel.offset_top = 136.0
+	_quest_panel.offset_right = 274.0
+	_quest_panel.offset_bottom = 180.0
+	_quest_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root_control.add_child(_quest_panel)
+	# Keep below fullscreen overlays (Pause / Map / Loadout / RPGModals / Death)
+	root_control.move_child(_quest_panel, 1)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 3)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quest_panel.add_child(vbox)
+
+	_quest_header_lbl = Label.new()
+	_quest_header_lbl.text = "ACTIVE BOUNTIES"
+	_quest_header_lbl.add_theme_font_size_override("font_size", 14)
+	_quest_header_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.46))
+	_quest_header_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_quest_header_lbl)
+
+	_quest_list_box = VBoxContainer.new()
+	_quest_list_box.add_theme_constant_override("separation", 3)
+	_quest_list_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_quest_list_box)
+
+
+func _refresh_quest_tracker() -> void:
+	if _quest_panel == null or _quest_list_box == null:
+		return
+	if _is_tutorial_mode:
+		_quest_panel.visible = false
+		return
+	_quest_panel.visible = true
+
+	for child in _quest_list_box.get_children():
+		child.queue_free()
+
+	var any_ready: bool = false
+	var shown: int = 0
+	for qid in GameManager.active_quests:
+		if not GameManager.QUEST_CATALOG.has(qid) or GameManager.completed_quests.has(qid):
+			continue
+		var q: Dictionary = GameManager.QUEST_CATALOG[qid] as Dictionary
+		var prog: Dictionary = GameManager.get_quest_progress(qid)
+		var cur: int = int(prog["current"])
+		var tgt: int = int(prog["target"])
+		var ready: bool = bool(prog["ready"])
+		if ready:
+			any_ready = true
+		var lbl := Label.new()
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl.custom_minimum_size = Vector2(236.0, 0.0)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if ready:
+			lbl.text = "✓ %s\n   [FINISHED — Claim at Rowan!]" % str(q["title"])
+			lbl.add_theme_color_override("font_color", Color(0.48, 1.0, 0.56))
+		else:
+			lbl.text = "• %s (%d/%d)" % [str(q["title"]), cur, tgt]
+			lbl.add_theme_color_override("font_color", Color(0.94, 0.92, 0.84))
+		_quest_list_box.add_child(lbl)
+		shown += 1
+
+	# Also surface any unaccepted bounty that is ALREADY completed by exploration!
+	for qid in GameManager.QUEST_ORDER:
+		if GameManager.completed_quests.has(qid) or GameManager.active_quests.has(qid):
+			continue
+		var prog: Dictionary = GameManager.get_quest_progress(qid)
+		if bool(prog["ready"]):
+			any_ready = true
+			var q: Dictionary = GameManager.QUEST_CATALOG[qid] as Dictionary
+			var rlbl := Label.new()
+			rlbl.add_theme_font_size_override("font_size", 12)
+			rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rlbl.custom_minimum_size = Vector2(236.0, 0.0)
+			rlbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rlbl.text = "✓ %s\n   [FINISHED — Claim at Rowan!]" % str(q["title"])
+			rlbl.add_theme_color_override("font_color", Color(0.48, 1.0, 0.56))
+			_quest_list_box.add_child(rlbl)
+			shown += 1
+
+	if shown == 0:
+		var remaining: int = GameManager.QUEST_ORDER.size() - GameManager.completed_quests.size()
+		var hint := Label.new()
+		hint.add_theme_font_size_override("font_size", 12)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.custom_minimum_size = Vector2(236.0, 0.0)
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if remaining <= 0:
+			hint.text = "★ All %d Ashenvale Bounties Completed!" % GameManager.QUEST_ORDER.size()
+			hint.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
+		else:
+			hint.text = "• Talk to Rowan at Outpost\n  (%d bounties available)" % remaining
+			hint.add_theme_color_override("font_color", Color(0.84, 0.86, 0.80))
+		_quest_list_box.add_child(hint)
+
+	if any_ready:
+		_quest_header_lbl.text = "★ QUEST COMPLETE — CLAIM!"
+		_quest_header_lbl.add_theme_color_override("font_color", Color(0.52, 1.0, 0.58))
+		_quest_panel.modulate = Color(1.06, 1.16, 0.96, 1.0)
+	else:
+		_quest_header_lbl.text = "ACTIVE BOUNTIES"
+		_quest_header_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.46))
+		_quest_panel.modulate = Color.WHITE
+
+
 func set_tutorial_mode(enabled: bool) -> void:
 	_is_tutorial_mode = enabled
 	minimap_panel.visible = not enabled
+	if _quest_panel != null:
+		_quest_panel.visible = not enabled
 	if _world_jump_btn != null:
 		_world_jump_btn.text = "Skip Tutorial -> Enter Ashenvale" if enabled else "Visit Training Grounds"
 

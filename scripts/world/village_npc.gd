@@ -18,6 +18,7 @@ var hold_torch: bool = false
 var idle_state: String = "NPC_FoldArms"
 
 var _rig: ModularCharacterRig = null
+var _name_lbl: Label3D = null
 
 
 func _ready() -> void:
@@ -33,18 +34,24 @@ func _ready() -> void:
 	_rig.travel(idle_state, 0.0)
 
 	# Crisp Alagard floating name plate above the NPC
-	var lbl := Label3D.new()
-	lbl.text = "%s\n<%s>" % [npc_name, npc_role]
-	lbl.position = Vector3(0.0, 2.18, 0.0)
-	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lbl.modulate = Color(0.98, 0.91, 0.68, 0.95)
-	lbl.outline_modulate = Color(0.06, 0.05, 0.07, 1.0)
-	lbl.outline_size = 8
-	lbl.font_size = 24
-	lbl.pixel_size = 0.0065
+	_name_lbl = Label3D.new()
+	_name_lbl.text = "%s\n<%s>" % [npc_name, npc_role]
+	_name_lbl.position = Vector3(0.0, 2.18, 0.0)
+	_name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_name_lbl.modulate = Color(0.98, 0.91, 0.68, 0.95)
+	_name_lbl.outline_modulate = Color(0.06, 0.05, 0.07, 1.0)
+	_name_lbl.outline_size = 8
+	_name_lbl.font_size = 24
+	_name_lbl.pixel_size = 0.0065
 	if ResourceLoader.exists(ALAGARD_PATH):
-		lbl.font = load(ALAGARD_PATH) as Font
-	add_child(lbl)
+		_name_lbl.font = load(ALAGARD_PATH) as Font
+	add_child(_name_lbl)
+
+	if interact_action == "bounty":
+		var gm: Node = get_node_or_null("/root/GameManager")
+		if gm != null and gm.has_signal("quests_changed"):
+			gm.connect("quests_changed", _refresh_bounty_indicator)
+		_refresh_bounty_indicator()
 
 	# Light body collider so the player doesn't walk straight through the NPC
 	var body := StaticBody3D.new()
@@ -58,6 +65,21 @@ func _ready() -> void:
 	col.position = Vector3(0.0, 0.875, 0.0)
 	body.add_child(col)
 	add_child(body)
+
+
+func _refresh_bounty_indicator() -> void:
+	if _name_lbl == null or interact_action != "bounty":
+		return
+	var gm: Node = get_node_or_null("/root/GameManager")
+	var has_ready: bool = gm != null and gm.has_method("has_any_quest_ready_to_claim") and bool(gm.call("has_any_quest_ready_to_claim"))
+	if has_ready:
+		_name_lbl.text = "[!] BOUNTY READY [!]\n%s\n<%s>" % [npc_name, npc_role]
+		_name_lbl.modulate = Color(0.54, 1.0, 0.58, 1.0)
+		_name_lbl.position = Vector3(0.0, 2.38, 0.0)
+	else:
+		_name_lbl.text = "%s\n<%s>" % [npc_name, npc_role]
+		_name_lbl.modulate = Color(0.98, 0.91, 0.68, 0.95)
+		_name_lbl.position = Vector3(0.0, 2.18, 0.0)
 
 
 func can_interact() -> bool:
